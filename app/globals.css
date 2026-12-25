@@ -674,10 +674,10 @@ select {
 }
 
 .chat-workspace {
-  background-color: #080b10;
+  background-color: #020408;
   background-image:
-    linear-gradient(rgba(7, 11, 18, 0.32), rgba(7, 11, 18, 0.42)),
-    url('../839288080575578381.jpg');
+    linear-gradient(rgba(3, 6, 10, 0.8), rgba(2, 4, 8, 0.84)),
+    url('/839288080575578381.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;

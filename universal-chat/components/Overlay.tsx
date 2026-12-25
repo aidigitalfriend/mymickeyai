@@ -879,9 +879,6 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
       className={`cyber-welcome cyber-welcome--intel fixed inset-0 z-[150] flex flex-col overflow-hidden bg-[#020408] font-sans text-[#e2e8f0] transition-all duration-700 will-change-transform ${
         active ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0 pointer-events-none'
       }`}
-      style={{
-        backgroundImage: 'linear-gradient(180deg, #020408 0%, #04070d 55%, #020409 100%)',
-      }}
       aria-hidden={!active}
     >
       {/* Scoped GPU-accelerated glass HUD animations */}
@@ -1027,6 +1024,17 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           }
         }
       `}</style>
+
+      {/* Full-bleed background artwork + deep-dark smoked scrim */}
+      <div
+        className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020408]/78 via-[#040812]/76 to-[#020408]/84 backdrop-blur-[2px]"
+        aria-hidden="true"
+      />
 
       {/* Restrained Deep-Void Ambient Accents (keeps obsidian canvas dark) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">

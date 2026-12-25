@@ -1839,10 +1839,6 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   return (
     <main
       className="chat-workspace relative flex-grow flex flex-col overflow-hidden z-10 bg-[#020408]"
-      style={{
-        backgroundImage:
-          'radial-gradient(ellipse 55% 40% at 20% 0%, rgba(0, 240, 255, 0.025), transparent 65%), radial-gradient(ellipse 45% 35% at 85% 15%, rgba(168, 85, 247, 0.02), transparent 62%), linear-gradient(180deg, #020408 0%, #03060b 55%, #020409 100%)',
-      }}
     >
       {/* Scoped 60fps GPU-accelerated electric HUD animations */}
       <style>{`
@@ -1904,6 +1900,21 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           }
         }
       `}</style>
+
+      {/* Pinned full-bleed background artwork + deep-dark obsidian scrim */}
+      <div
+        className="pointer-events-none absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 z-0 bg-[#03060a]/80"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 65% 55% at 50% 45%, rgba(3, 6, 10, 0.12) 0%, rgba(2, 4, 8, 0.62) 100%), radial-gradient(ellipse 55% 40% at 20% 0%, rgba(0, 240, 255, 0.045), transparent 65%), radial-gradient(ellipse 45% 35% at 85% 15%, rgba(168, 85, 247, 0.04), transparent 62%)',
+        }}
+        aria-hidden="true"
+      />
 
       {/* Faint cyan coordinate grid */}
       <div
