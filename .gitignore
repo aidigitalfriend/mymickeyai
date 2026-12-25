@@ -30,6 +30,8 @@ cloudflare-auth.json
 # Build output and generated artifacts
 .next/
 **/.next/
+.open-next/
+**/.open-next/
 dist/
 **/dist/
 build/

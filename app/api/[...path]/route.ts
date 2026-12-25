@@ -8,6 +8,10 @@ const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const DEFAULT_MAX_UPLOAD_MB = Math.max(1, Number(process.env.NEXT_PUBLIC_MAX_FILE_SIZE) || 10);
 const MAX_UPLOAD_BYTES = DEFAULT_MAX_UPLOAD_MB * 1024 * 1024;
 
+function envBaseUrl(name: string, fallback: string): string {
+  return (process.env[name] || fallback).replace(/\/+$/, '');
+}
+
 interface SessionIdentity {
   id: string;
   expiresAt: number;
@@ -244,7 +248,7 @@ async function callGeminiChat(
   };
   if (system) body.system_instruction = { parts: [{ text: system }] };
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    `${envBaseUrl('GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta')}/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
@@ -266,7 +270,8 @@ async function callOpenAiChat(
     options.model && (options.model.startsWith('gpt-') || options.model.startsWith('o'))
       ? options.model
       : (process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini');
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+  const openAiBaseUrl = envBaseUrl('OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
+  const response = await fetch(`${openAiBaseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
@@ -333,7 +338,7 @@ async function runLiveWebSearch(query: string, maxResults = 4): Promise<SearchSo
   const tavilyKey = process.env.TAVILY_API_KEY;
   if (tavilyKey) {
     try {
-      const res = await fetch('https://api.tavily.com/search', {
+      const res = await fetch(`${envBaseUrl('TAVILY_API_BASE_URL', 'https://api.tavily.com')}/search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ api_key: tavilyKey, query: safeQuery, max_results: maxResults }),
@@ -364,8 +369,9 @@ async function runLiveWebSearch(query: string, maxResults = 4): Promise<SearchSo
   const braveKey = process.env.BRAVE_SEARCH_API_KEY;
   if (braveKey) {
     try {
+      const braveBaseUrl = envBaseUrl('BRAVE_SEARCH_API_BASE_URL', 'https://api.search.brave.com/res/v1');
       const res = await fetch(
-        `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(safeQuery)}&count=${maxResults}`,
+        `${braveBaseUrl}/web/search?q=${encodeURIComponent(safeQuery)}&count=${maxResults}`,
         { headers: { 'X-Subscription-Token': braveKey, Accept: 'application/json' } },
       );
       if (res.ok) {
@@ -394,7 +400,7 @@ async function runLiveWebSearch(query: string, maxResults = 4): Promise<SearchSo
   const serperKey = process.env.SERPER_API_KEY;
   if (serperKey) {
     try {
-      const res = await fetch('https://google.serper.dev/search', {
+      const res = await fetch(`${envBaseUrl('SERPER_API_BASE_URL', 'https://google.serper.dev')}/search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-API-KEY': serperKey },
         body: JSON.stringify({ q: safeQuery, num: maxResults }),
@@ -461,7 +467,7 @@ async function generateLiveImage(prompt: string): Promise<{ url: string; provide
   if (!openaiKey) return null;
   try {
     const model = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1';
-    const res = await fetch('https://api.openai.com/v1/images/generations', {
+    const res = await fetch(`${envBaseUrl('OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/images/generations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
       body: JSON.stringify({ model, prompt: prompt.slice(0, 1000), n: 1, size: '1024x1024' }),
@@ -1025,7 +1031,8 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     }
     const body = await readJson(request);
     const instructions = typeof body.systemPrompt === 'string' ? body.systemPrompt.slice(0, 20_000) : 'You are a helpful conversational assistant.';
-    const upstream = await fetch('https://api.openai.com/v1/realtime/client_secrets', {
+    const openAiBaseUrl = envBaseUrl('OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
+    const upstream = await fetch(`${openAiBaseUrl}/realtime/client_secrets`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
       body: JSON.stringify({
@@ -1049,7 +1056,8 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     const token = result.value || result.client_secret?.value;
     if (!token) return json({ mode: 'preview', token: null, wsUrl: null });
     const model = result.session?.model || result.model || 'gpt-realtime';
-    return json({ mode: 'live', token, wsUrl: `wss://api.openai.com/v1/realtime?model=${encodeURIComponent(model)}` });
+    const wsBaseUrl = openAiBaseUrl.startsWith('https://') ? openAiBaseUrl.replace(/^https:/, 'wss:') : openAiBaseUrl;
+    return json({ mode: 'live', token, wsUrl: `${wsBaseUrl}/realtime?model=${encodeURIComponent(model)}` });
   }
 
   // OpenAI TTS endpoint (signals client to use browser speech synthesis in preview mode)
@@ -1061,7 +1069,7 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     const body = await readJson(request);
     const text = typeof body.text === 'string' ? body.text.trim().slice(0, 5000) : '';
     if (!text) return json({ error: 'Text is required.' }, 400);
-    const upstream = await fetch('https://api.openai.com/v1/audio/speech', {
+    const upstream = await fetch(`${envBaseUrl('OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/audio/speech`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
       body: JSON.stringify({ model: 'gpt-4o-mini-tts', input: text, voice: 'alloy', response_format: 'mp3' }),
