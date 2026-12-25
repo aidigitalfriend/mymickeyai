@@ -1,5 +1,6 @@
 
 import { SettingsState, NavItem } from './types';
+import { AGENT_PERSONAS, type AgentPersonaDefinition } from '../src/agents';
 
 /**
  * PROVIDER_CONFIG - Display only; backend decides actual provider per agent
@@ -91,9 +92,4 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Canvas App', icon: '💻', tool: 'canvas_app', description: 'Build apps with code' }
 ];
 
-export const NEURAL_PRESETS: Record<string, { prompt: string; temp: number }> = {
-  educational: { prompt: "You are an educational mentor. Use clear logic and analogies.", temp: 0.5 },
-  professional: { prompt: "You are a professional business advisor. Use formal language and precise data.", temp: 0.3 },
-  creative: { prompt: "You are a creative visionary. Generate imaginative and novel thoughts.", temp: 1.5 },
-  coding: { prompt: "You are a senior software engineer. Provide clean, documented code.", temp: 0.4 }
-};
+export const NEURAL_PRESETS: Record<string, AgentPersonaDefinition> = AGENT_PERSONAS;

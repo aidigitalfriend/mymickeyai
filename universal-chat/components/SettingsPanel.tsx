@@ -1,7 +1,70 @@
 import React from 'react';
-import { Settings, Sliders, Cpu, RefreshCw, Zap, Activity } from 'lucide-react';
-import { SettingsState } from '../types';
-import { NEURAL_PRESETS } from '../constants';
+import { Settings, Sliders, Cpu, RefreshCw, Zap, Activity, Heart, Moon, Compass, Crown, Radio, Sparkles } from 'lucide-react';
+import { SettingsState, NeuralPresetConfig } from '../types';
+import { AGENTS, getAgentConfig } from '../../src/agents';
+
+const PERSONA_ICONS: Record<NeuralPresetConfig['icon'], React.ComponentType<{ size?: number; className?: string }>> = {
+  heart: Heart,
+  moon: Moon,
+  compass: Compass,
+  crown: Crown,
+  radio: Radio,
+  sparkles: Sparkles,
+};
+
+const PERSONA_ACCENT_STYLES: Record<
+  NeuralPresetConfig['accentColor'],
+  { active: string; idle: string; text: string; dot: string; corner: string; glow: string }
+> = {
+  pink: {
+    active: 'border-fuchsia-400/70 bg-[#140614] text-fuchsia-200 shadow-[0_0_16px_rgba(244,114,182,0.18),inset_0_0_16px_rgba(244,114,182,0.08)]',
+    idle: 'border-slate-800/90 bg-[#04080f] text-[#94a3b8] hover:border-fuchsia-400/45 hover:bg-[#100612] hover:text-fuchsia-200',
+    text: 'text-fuchsia-300',
+    dot: 'bg-fuchsia-400 shadow-[0_0_6px_#e879f9]',
+    corner: 'border-fuchsia-400',
+    glow: 'from-transparent via-fuchsia-400/12 to-transparent',
+  },
+  slate: {
+    active: 'border-slate-400/65 bg-[#0b1018] text-slate-100 shadow-[0_0_14px_rgba(148,163,184,0.16),inset_0_0_14px_rgba(148,163,184,0.06)]',
+    idle: 'border-slate-800/90 bg-[#04080f] text-[#94a3b8] hover:border-slate-500/50 hover:bg-[#090e16] hover:text-slate-200',
+    text: 'text-slate-300',
+    dot: 'bg-slate-300 shadow-[0_0_6px_#cbd5e1]',
+    corner: 'border-slate-300',
+    glow: 'from-transparent via-slate-300/10 to-transparent',
+  },
+  emerald: {
+    active: 'border-[#00ff88]/70 bg-[#03120c] text-[#a7f3d0] shadow-[0_0_16px_rgba(0,255,136,0.18),inset_0_0_16px_rgba(0,255,136,0.08)]',
+    idle: 'border-slate-800/90 bg-[#04080f] text-[#94a3b8] hover:border-[#00ff88]/45 hover:bg-[#03100b] hover:text-[#00ff88]',
+    text: 'text-[#00ff88]',
+    dot: 'bg-[#00ff88] shadow-[0_0_6px_#00ff88]',
+    corner: 'border-[#00ff88]',
+    glow: 'from-transparent via-[#00ff88]/12 to-transparent',
+  },
+  amber: {
+    active: 'border-[#ffaa00]/70 bg-[#120c02] text-amber-200 shadow-[0_0_16px_rgba(255,170,0,0.18),inset_0_0_16px_rgba(255,170,0,0.08)]',
+    idle: 'border-slate-800/90 bg-[#04080f] text-[#94a3b8] hover:border-[#ffaa00]/45 hover:bg-[#100a02] hover:text-[#ffaa00]',
+    text: 'text-[#ffaa00]',
+    dot: 'bg-[#ffaa00] shadow-[0_0_6px_#ffaa00]',
+    corner: 'border-[#ffaa00]',
+    glow: 'from-transparent via-[#ffaa00]/12 to-transparent',
+  },
+  violet: {
+    active: 'border-violet-400/70 bg-[#0c0614] text-violet-200 shadow-[0_0_16px_rgba(167,139,250,0.18),inset_0_0_16px_rgba(167,139,250,0.08)]',
+    idle: 'border-slate-800/90 bg-[#04080f] text-[#94a3b8] hover:border-violet-400/45 hover:bg-[#0a0512] hover:text-violet-300',
+    text: 'text-violet-300',
+    dot: 'bg-violet-400 shadow-[0_0_6px_#a78bfa]',
+    corner: 'border-violet-400',
+    glow: 'from-transparent via-violet-400/12 to-transparent',
+  },
+  cyan: {
+    active: 'border-[#00f0ff]/70 bg-[#031018] text-cyan-200 shadow-[0_0_16px_rgba(0,240,255,0.18),inset_0_0_16px_rgba(0,240,255,0.08)]',
+    idle: 'border-slate-800/90 bg-[#04080f] text-[#94a3b8] hover:border-[#00f0ff]/45 hover:bg-[#030e16] hover:text-[#00f0ff]',
+    text: 'text-[#00f0ff]',
+    dot: 'bg-[#00f0ff] shadow-[0_0_6px_#00f0ff]',
+    corner: 'border-[#00f0ff]',
+    glow: 'from-transparent via-[#00f0ff]/12 to-transparent',
+  },
+};
 
 interface SettingsPanelProps {
   settings: SettingsState;
@@ -12,9 +75,9 @@ interface SettingsPanelProps {
 }
 
 const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApplyPreset, onReset, isOpen }) => {
-  // Determine which preset is currently active (if any)
-  const activePreset = Object.entries(NEURAL_PRESETS).find(
-    ([, p]) => p.prompt === settings.customPrompt && p.temp === settings.temperature
+  // Determine which preset is currently active (if any) directly from its dedicated module
+  const activePreset = Object.entries(AGENTS).find(
+    ([, p]) => p.prompt === settings.customPrompt
   )?.[0];
 
   return (
@@ -193,30 +256,61 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
           </div>
         </div>
 
-        {/* Neural Presets */}
+        {/* Agent Persona Modes (Quick Presets) */}
         <div className="space-y-2.5">
-          <h3 className="text-[#ffaa00] font-bold uppercase text-[9px] tracking-[0.2em]">| Quick Presets</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[#ffaa00] font-bold uppercase text-[9px] tracking-[0.2em]">| Persona Modes</h3>
+            {(() => {
+              const current = activePreset ? getAgentConfig(activePreset) : null;
+              const style = current ? PERSONA_ACCENT_STYLES[current.accentColor] : null;
+              return (
+                <span className={`inline-flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-[0.14em] px-1.5 py-0.5 rounded bg-[#03060c] border border-slate-800/90 ${style ? style.text : 'text-[#64748b]'}`}>
+                  <span className={`sp-motion w-1.5 h-1.5 rounded-full ${style ? `${style.dot} animate-pulse` : 'bg-slate-600'}`} aria-hidden="true" />
+                  {current ? current.label : 'Custom'}
+                </span>
+              );
+            })()}
+          </div>
           <div className="grid grid-cols-2 gap-2">
-            {Object.keys(NEURAL_PRESETS).map((t) => {
-              const isActive = activePreset === t;
+            {Object.entries(AGENTS).map(([key, preset]) => {
+              const isActive = activePreset === key;
+              const Icon = PERSONA_ICONS[preset.icon];
+              const accent = PERSONA_ACCENT_STYLES[preset.accentColor];
               return (
                 <button
-                  key={t}
-                  onClick={() => onApplyPreset(t)}
-                  className={`group relative text-[9px] uppercase p-2.5 rounded-lg border transition-all font-bold tracking-[0.16em] overflow-hidden active:scale-[0.98] ${
-                    isActive
-                      ? 'border-[#00f0ff]/60 bg-[#031018] text-[#00f0ff] shadow-[inset_0_0_16px_rgba(0,240,255,0.08)]'
-                      : 'border-slate-800/90 bg-[#04080f] text-[#64748b] hover:border-[#00f0ff]/45 hover:bg-[#031018] hover:text-[#e2e8f0]'
+                  key={key}
+                  type="button"
+                  onClick={() => onApplyPreset(key)}
+                  aria-pressed={isActive}
+                  title={preset.tagline}
+                  className={`group relative flex flex-col items-start text-left gap-1.5 p-2.5 rounded-xl border transition-all overflow-hidden active:scale-[0.98] ${
+                    isActive ? accent.active : accent.idle
                   }`}
                 >
                   <span
-                    className="sp-motion pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 skew-x-[-20deg] bg-gradient-to-r from-transparent via-cyan-400/10 to-transparent -translate-x-full group-hover:translate-x-[400%] transition-transform duration-700 ease-out"
+                    className={`sp-motion pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 skew-x-[-20deg] bg-gradient-to-r ${accent.glow} -translate-x-full group-hover:translate-x-[400%] transition-transform duration-700 ease-out`}
                     aria-hidden="true"
                   />
                   {isActive && (
-                    <span className="absolute top-0 left-0 w-1.5 h-1.5 border-t border-l border-[#00f0ff]" />
+                    <>
+                      <span className={`pointer-events-none absolute top-0 left-0 w-2 h-2 border-t border-l ${accent.corner}`} aria-hidden="true" />
+                      <span className={`pointer-events-none absolute bottom-0 right-0 w-2 h-2 border-b border-r ${accent.corner}`} aria-hidden="true" />
+                    </>
                   )}
-                  {t}
+                  <div className="w-full flex items-center justify-between gap-1">
+                    <Icon size={13} className={isActive ? accent.text : 'text-[#64748b] group-hover:text-current'} />
+                    <span className={`text-[7.5px] font-bold tracking-[0.14em] uppercase ${isActive ? accent.text : 'text-[#475569]'}`}>
+                      {preset.badgeLabel}
+                    </span>
+                  </div>
+                  <div className="w-full min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] truncate">
+                      {preset.label}
+                    </div>
+                    <div className="text-[8px] text-[#64748b] leading-tight line-clamp-1 mt-0.5">
+                      {preset.tagline}
+                    </div>
+                  </div>
                 </button>
               );
             })}

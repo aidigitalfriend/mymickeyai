@@ -16,6 +16,9 @@ import Footer from './components/Footer';
 // Fix: Import WorkspaceMode which was missing and causing a reference error on line 312
 import { ChatSession, Message, SettingsState, NavItem, CanvasState, WorkspaceMode } from './types';
 import { DEFAULT_SETTINGS, NEURAL_PRESETS } from './constants';
+import { getAgentConfig } from '../src/agents';
+import { generateCyberPreviewArt } from './components/lab/labTypes';
+import { synthesizePreviewVideoBlobUrl } from './components/chat/ModeWidgets';
 import { sendMessage, sendMessageStream, formatConversationHistory, ImageData, extractDocumentText, FileOperation, AgentUIEvent } from './services/chatService';
 import { sessionService } from './services/sessionService';
 import { sessionApiService } from './services/sessionApiService';
@@ -450,6 +453,13 @@ const App: React.FC<AppProps> = ({
     abortControllerRef.current = new AbortController();
 
     // Create placeholder message for streaming
+    const activeComposerMode =
+      activeSession.settings.activeTool === 'web_search' ? 'web-search' :
+      activeSession.settings.activeTool === 'deep_research' ? 'deep-search' :
+      activeSession.settings.activeTool === 'thinking' ? 'thinking' :
+      activeSession.settings.activeTool === 'image_gen' ? 'create-image' :
+      activeSession.settings.activeTool === 'video_generate' ? 'create-video' :
+      'chat';
     const agentMsgId = (Date.now() + 1).toString();
     const streamingMsg: Message = {
       id: agentMsgId,
@@ -457,6 +467,13 @@ const App: React.FC<AppProps> = ({
       text: '',
       timestamp: new Date().toLocaleTimeString(),
       isStreaming: true,
+      mode: activeComposerMode,
+      ...(activeComposerMode === 'web-search' || activeComposerMode === 'deep-search'
+        ? { researchStage: 'querying' as const }
+        : {}),
+      ...(activeComposerMode === 'create-image' || activeComposerMode === 'create-video'
+        ? { mediaProgress: 8, mediaStatusLabel: activeComposerMode === 'create-video' ? 'Initializing video synth...' : 'Initializing image synth...' }
+        : {}),
     };
 
     // Add empty agent message immediately for streaming
@@ -518,7 +535,109 @@ const App: React.FC<AppProps> = ({
                 } : s
               ));
             },
-            onComplete: (fullText: string, provider: string) => {
+            onMeta: (meta) => {
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId
+                      ? { ...m, dataMode: meta.dataMode ?? m.dataMode, provider: meta.provider ?? m.provider, mode: meta.mode ?? m.mode }
+                      : m
+                  )
+                } : s
+              ));
+            },
+            onThinkingStep: (step: string) => {
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId
+                      ? { ...m, thinkingSteps: [...(m.thinkingSteps || []), step] }
+                      : m
+                  )
+                } : s
+              ));
+            },
+            onResearchStage: (stage) => {
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId ? { ...m, researchStage: stage } : m
+                  )
+                } : s
+              ));
+            },
+            onSources: (sources) => {
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId ? { ...m, sources } : m
+                  )
+                } : s
+              ));
+            },
+            onMediaProgress: (progress, label) => {
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId ? { ...m, mediaProgress: progress, mediaStatusLabel: label } : m
+                  )
+                } : s
+              ));
+            },
+            onMedia: (media) => {
+              const promptLabel = media.prompt || text;
+              if (media.url.startsWith('preview://image')) {
+                const artUrl = generateCyberPreviewArt(promptLabel, 'Digital Art');
+                setSessions(prev => prev.map(s =>
+                  s.active ? {
+                    ...s,
+                    messages: s.messages.map(m =>
+                      m.id === agentMsgId
+                        ? { ...m, media: { ...media, url: artUrl }, mediaProgress: 100 }
+                        : m
+                    )
+                  } : s
+                ));
+              } else if (media.url.startsWith('preview://video')) {
+                setSessions(prev => prev.map(s =>
+                  s.active ? {
+                    ...s,
+                    messages: s.messages.map(m =>
+                      m.id === agentMsgId
+                        ? { ...m, mediaProgress: 94, mediaStatusLabel: 'Encoding playable preview clip...' }
+                        : m
+                    )
+                  } : s
+                ));
+                synthesizePreviewVideoBlobUrl(promptLabel).then((blobUrl) => {
+                  setSessions(prev => prev.map(s =>
+                    s.active ? {
+                      ...s,
+                      messages: s.messages.map(m =>
+                        m.id === agentMsgId
+                          ? { ...m, media: { ...media, url: blobUrl || media.url }, mediaProgress: 100 }
+                          : m
+                      )
+                    } : s
+                  ));
+                });
+              } else {
+                setSessions(prev => prev.map(s =>
+                  s.active ? {
+                    ...s,
+                    messages: s.messages.map(m =>
+                      m.id === agentMsgId ? { ...m, media, mediaProgress: 100 } : m
+                    )
+                  } : s
+                ));
+              }
+            },
+            onComplete: (fullText: string, provider: string, meta) => {
               console.log(`[My Mickey AI] Streaming complete from: ${provider}`);
               // Set final complete text and mark done
               setSessions(prev => prev.map(s =>
@@ -526,7 +645,15 @@ const App: React.FC<AppProps> = ({
                   ...s,
                   messages: s.messages.map(m =>
                     m.id === agentMsgId
-                      ? { ...m, text: fullText, isStreaming: false }
+                      ? {
+                          ...m,
+                          text: fullText,
+                          isStreaming: false,
+                          provider: provider || m.provider,
+                          dataMode: meta?.dataMode ?? m.dataMode,
+                          mode: meta?.mode ?? m.mode,
+                          researchStage: m.researchStage ? 'done' : m.researchStage,
+                        }
                       : m
                   )
                 } : s
@@ -1301,9 +1428,16 @@ const App: React.FC<AppProps> = ({
   };
 
   const handleApplyPreset = (type: string) => {
-    const preset = NEURAL_PRESETS[type];
+    const preset = getAgentConfig(type) || NEURAL_PRESETS[type];
     if (!preset) return;
-    updateActiveSettings({ ...activeSession.settings, customPrompt: preset.prompt, temperature: preset.temp });
+    const nextTemperature = preset.temperature ?? preset.temp;
+    updateActiveSettings({
+      ...activeSession.settings,
+      customPrompt: preset.prompt,
+      ...(typeof nextTemperature === 'number' ? { temperature: nextTemperature } : {}),
+      ...(preset.provider ? { provider: preset.provider } : {}),
+      ...(preset.model ? { model: preset.model } : {}),
+    });
   };
 
   const createNewSession = () => {

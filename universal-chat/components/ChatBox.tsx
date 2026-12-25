@@ -6,6 +6,14 @@ import { agentMemoryService } from '../services/agentMemoryService';
 import { ttsService } from '../services/ttsService';
 import MickeyCoinIcon from './MickeyCoinIcon';
 import {
+  DataModeBadge,
+  ThinkingProcessAccordion,
+  ResearchProgressCard,
+  SourceCitationCards,
+  MediaScannerCard,
+  GeneratedVideoCard,
+} from './chat/ModeWidgets';
+import {
   Send,
   Upload,
   Mic,
@@ -303,6 +311,13 @@ const CollapsibleImage: React.FC<{
             <ExternalLink size={12} />
           </button>
           <button
+            onClick={(e) => { e.stopPropagation(); onShare(src); }}
+            className="p-1.5 text-[#64748b] hover:text-violet-300 hover:bg-[#0c0614] border border-transparent hover:border-violet-400/35 rounded-md transition-all"
+            title="Copy / Share"
+          >
+            <Copy size={12} />
+          </button>
+          <button
             onClick={(e) => { e.stopPropagation(); onDownload(src); }}
             className="p-1.5 text-[#64748b] hover:text-[#00ff88] hover:bg-[#03120c] border border-transparent hover:border-[#00ff88]/35 rounded-md transition-all"
             title="Download"
@@ -584,7 +599,7 @@ const MODE_OPTIONS: { id: NeuralTool; Icon: LucideIcon; label: string; desc: str
   { id: 'deep_research', Icon: Globe, label: 'Deep Research', desc: 'In-depth analysis', tone: 'violet' },
   { id: 'thinking', Icon: Brain, label: 'Thinking', desc: 'Step-by-step reasoning', tone: 'amber' },
   { id: 'image_gen', Icon: ImageIcon, label: 'Create Image', desc: 'Generate images with AI', tone: 'pink' },
-  { id: 'video_generate', Icon: Video, label: 'Generate Video', desc: 'Generate videos with RunwayML', tone: 'rose' },
+  { id: 'video_generate', Icon: Video, label: 'Create Video', desc: 'Generate video previews with AI', tone: 'rose' },
 ];
 
 const ChatBox: React.FC<ChatBoxProps> = ({
@@ -2057,6 +2072,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     {msg.sender === 'AGENT' ? agentSettings.agentName : msg.sender}
                   </span>
                   <span className="font-mono text-[9.5px] text-[#64748b] select-none tabular-nums">[{msg.timestamp}]</span>
+                  {msg.sender === 'AGENT' && msg.dataMode && (
+                    <DataModeBadge dataMode={msg.dataMode} provider={msg.provider} />
+                  )}
                 </div>
 
                 <div
@@ -2156,24 +2174,73 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       )}
                     </div>
                   ) : (
-                    <div className="markdown-body text-[15px] leading-[1.7] text-[#e2e8f0] max-w-none">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
-                        rehypePlugins={[rehypeKatex]}
-                        components={markdownComponents}
-                        skipHtml
-                        urlTransform={defaultUrlTransform}
-                      >
-                        {msg.text}
-                      </ReactMarkdown>
-                      {/* Glowing electric cyan block streaming cursor */}
-                      {msg.isStreaming && (
-                        <span
-                          className="chat-hud-cursor inline-block w-2.5 h-[1.15em] ml-1.5 align-middle bg-[#00f0ff] rounded-[1px]"
-                          aria-hidden="true"
+                    <>
+                      {/* Mode-specific progress / reasoning widgets */}
+                      {msg.sender === 'AGENT' && (msg.mode === 'web-search' || msg.mode === 'deep-search') && (
+                        <ResearchProgressCard
+                          mode={msg.mode}
+                          stage={msg.researchStage}
+                          isStreaming={msg.isStreaming}
                         />
                       )}
-                    </div>
+                      {msg.sender === 'AGENT' && msg.mode === 'thinking' && msg.thinkingSteps && msg.thinkingSteps.length > 0 && (
+                        <ThinkingProcessAccordion
+                          steps={msg.thinkingSteps}
+                          isStreaming={msg.isStreaming && !msg.text}
+                        />
+                      )}
+                      {msg.sender === 'AGENT' && (msg.mode === 'create-image' || msg.mode === 'create-video') && !msg.media && (
+                        <MediaScannerCard
+                          kind={msg.mode === 'create-video' ? 'video' : 'image'}
+                          progress={msg.mediaProgress}
+                          label={msg.mediaStatusLabel}
+                        />
+                      )}
+                      {msg.sender === 'AGENT' && msg.media?.kind === 'image' && (
+                        <CollapsibleImage
+                          src={msg.media.url}
+                          alt={msg.media.alt || 'Generated Image'}
+                          onLightbox={setLightboxImage}
+                          onShare={handleShareImage}
+                          onDownload={handleDownloadImage}
+                        />
+                      )}
+                      {msg.sender === 'AGENT' && msg.media?.kind === 'video' && (
+                        <GeneratedVideoCard
+                          media={msg.media}
+                          dataMode={msg.dataMode}
+                          onDownload={(url, filename) => {
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = filename;
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                          }}
+                        />
+                      )}
+                      <div className="markdown-body text-[15px] leading-[1.7] text-[#e2e8f0] max-w-none">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
+                          rehypePlugins={[rehypeKatex]}
+                          components={markdownComponents}
+                          skipHtml
+                          urlTransform={defaultUrlTransform}
+                        >
+                          {msg.text}
+                        </ReactMarkdown>
+                        {/* Glowing electric cyan block streaming cursor */}
+                        {msg.isStreaming && (
+                          <span
+                            className="chat-hud-cursor inline-block w-2.5 h-[1.15em] ml-1.5 align-middle bg-[#00f0ff] rounded-[1px]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                      {msg.sender === 'AGENT' && msg.sources && msg.sources.length > 0 && (
+                        <SourceCitationCards sources={msg.sources} onOpenPortal={mountPortal} />
+                      )}
+                    </>
                   )}
                   {msg.groundingUrls && msg.groundingUrls.length > 0 && (
                     <div className="mt-4 flex flex-wrap gap-2">

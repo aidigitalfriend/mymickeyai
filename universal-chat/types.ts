@@ -8,6 +8,42 @@ export interface FileAttachment {
   meta?: string; // e.g. "5,000 rows, 60 columns" or "12 pages"
 }
 
+export type ComposerMode =
+  | 'chat'
+  | 'web-search'
+  | 'deep-search'
+  | 'thinking'
+  | 'create-image'
+  | 'create-video';
+
+export type ResearchStage = 'querying' | 'analyzing' | 'synthesizing' | 'done';
+
+export interface SearchSource {
+  title: string;
+  url: string;
+  snippet?: string;
+  domain?: string;
+}
+
+export interface GeneratedMedia {
+  kind: 'image' | 'video';
+  url: string;
+  prompt?: string;
+  alt?: string;
+  durationSec?: number;
+  aspectRatio?: string;
+}
+
+export interface NeuralPresetConfig {
+  label: string;
+  icon: 'heart' | 'moon' | 'compass' | 'crown' | 'radio' | 'sparkles';
+  accentColor: 'pink' | 'slate' | 'emerald' | 'amber' | 'violet' | 'cyan';
+  temp: number;
+  tagline: string;
+  badgeLabel: string;
+  prompt: string;
+}
+
 export interface Message {
   id: string;
   sender: Sender;
@@ -18,6 +54,16 @@ export interface Message {
   groundingUrls?: string[];
   imagePreview?: string; // Base64 image for display only (not sent to API)
   fileAttachment?: FileAttachment; // Uploaded file metadata for display
+  // Mode-specific metadata (optional, backwards-compatible)
+  mode?: ComposerMode;
+  dataMode?: 'live' | 'preview';
+  provider?: string;
+  thinkingSteps?: string[];
+  researchStage?: ResearchStage;
+  sources?: SearchSource[];
+  media?: GeneratedMedia;
+  mediaProgress?: number;
+  mediaStatusLabel?: string;
 }
 
 export interface ChatSession {

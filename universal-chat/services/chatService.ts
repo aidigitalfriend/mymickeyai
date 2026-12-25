@@ -8,7 +8,24 @@
  * Now with multimodal vision support and real-time streaming! 🔥
  */
 
-import { SettingsState } from '../types';
+import { SettingsState, ComposerMode, ResearchStage, SearchSource, GeneratedMedia, NeuralTool } from '../types';
+
+export function toolToComposerMode(tool?: NeuralTool): ComposerMode {
+  switch (tool) {
+    case 'web_search':
+      return 'web-search';
+    case 'deep_research':
+      return 'deep-search';
+    case 'thinking':
+      return 'thinking';
+    case 'image_gen':
+      return 'create-image';
+    case 'video_generate':
+      return 'create-video';
+    default:
+      return 'chat';
+  }
+}
 
 // API Base URL - uses Next.js API routes
 const API_BASE = '/api';
@@ -46,10 +63,16 @@ export interface ChatResponse {
 // Streaming callbacks
 export interface StreamCallbacks {
   onToken: (token: string) => void;
-  onComplete: (fullText: string, provider: string) => void;
+  onComplete: (fullText: string, provider: string, meta?: { dataMode?: 'live' | 'preview'; mode?: ComposerMode }) => void;
   onError: (error: Error) => void;
   onFileOperation?: (op: FileOperation) => void;
   onAgentUI?: (event: AgentUIEvent) => void;
+  onThinkingStep?: (step: string) => void;
+  onResearchStage?: (stage: ResearchStage) => void;
+  onSources?: (sources: SearchSource[]) => void;
+  onMediaProgress?: (progress: number, label: string) => void;
+  onMedia?: (media: GeneratedMedia) => void;
+  onMeta?: (meta: { dataMode?: 'live' | 'preview'; provider?: string; mode?: ComposerMode }) => void;
 }
 
 // File operation event from server
@@ -118,6 +141,8 @@ export const sendMessageStream = async (
 ): Promise<void> => {
   let fullText = '';
   let provider = settings.provider;
+  let dataMode: 'live' | 'preview' | undefined;
+  const mode = toolToComposerMode(settings.activeTool);
   try {
     const response = await fetch(`${API_BASE}/studio/chat`, {
       method: 'POST',
@@ -127,6 +152,7 @@ export const sendMessageStream = async (
       },
       body: JSON.stringify({
         message: prompt,
+        mode,
         stream: true,
         conversationHistory,
         provider: settings.provider,
@@ -153,6 +179,11 @@ export const sendMessageStream = async (
 
     const decoder = new TextDecoder();
     provider = response.headers.get('X-Provider') || settings.provider;
+    const headerDataMode = response.headers.get('X-Data-Mode');
+    if (headerDataMode === 'live' || headerDataMode === 'preview') {
+      dataMode = headerDataMode;
+      callbacks.onMeta?.({ dataMode, provider, mode });
+    }
 
     let pending = '';
     while (true) {
@@ -167,7 +198,7 @@ export const sendMessageStream = async (
           .join('\n');
         if (!data) continue;
         if (data === '[DONE]') {
-          callbacks.onComplete(fullText, provider);
+          callbacks.onComplete(fullText, provider, { dataMode, mode });
           return;
         }
 
@@ -179,6 +210,34 @@ export const sendMessageStream = async (
           }
           if (parsed.type === 'agent_ui' && callbacks.onAgentUI) {
             callbacks.onAgentUI(parsed as AgentUIEvent);
+            continue;
+          }
+          if (parsed.type === 'meta') {
+            if (parsed.dataMode === 'live' || parsed.dataMode === 'preview') {
+              dataMode = parsed.dataMode;
+            }
+            if (typeof parsed.provider === 'string') provider = parsed.provider;
+            callbacks.onMeta?.({ dataMode, provider, mode });
+            continue;
+          }
+          if (parsed.type === 'thinking_step' && typeof parsed.step === 'string') {
+            callbacks.onThinkingStep?.(parsed.step);
+            continue;
+          }
+          if (parsed.type === 'research_stage' && typeof parsed.stage === 'string') {
+            callbacks.onResearchStage?.(parsed.stage as ResearchStage);
+            continue;
+          }
+          if (parsed.type === 'sources' && Array.isArray(parsed.sources)) {
+            callbacks.onSources?.(parsed.sources as SearchSource[]);
+            continue;
+          }
+          if (parsed.type === 'media_progress') {
+            callbacks.onMediaProgress?.(Number(parsed.progress) || 0, String(parsed.label || 'Rendering...'));
+            continue;
+          }
+          if (parsed.type === 'media' && parsed.media) {
+            callbacks.onMedia?.(parsed.media as GeneratedMedia);
             continue;
           }
           const content = parsed.delta || parsed.token || parsed.content;
@@ -195,7 +254,7 @@ export const sendMessageStream = async (
       if (done) break;
     }
 
-    callbacks.onComplete(fullText, provider);
+    callbacks.onComplete(fullText, provider, { dataMode, mode });
   } catch (error: any) {
     if (error.name === 'AbortError') {
       callbacks.onComplete(fullText || '⏹️ Generation stopped.', 'system');
@@ -240,6 +299,7 @@ export const sendMessage = async (
       },
       body: JSON.stringify({
         message: prompt,
+        mode: toolToComposerMode(settings.activeTool),
         conversationHistory,
         provider: settings.provider,           // gemini or openai
         model: settings.model,                 // User's selected model
@@ -247,7 +307,7 @@ export const sendMessage = async (
         imageData,                             // Vision support for images
         temperature: settings.temperature,     // User's temperature setting
         maxTokens: settings.maxTokens,         // User's max tokens setting
-        activeTool: settings.activeTool || 'none', // Mode: none, web_search, deep_research, thinking, image_gen
+        activeTool: settings.activeTool || 'none', // Mode: none, web_search, deep_research, thinking, image_gen, video_generate
         agentId: settings.agentId || undefined, // Agent ID for strict personality lookup
         sessionId: sessionId || undefined,
         userId: userId || undefined,

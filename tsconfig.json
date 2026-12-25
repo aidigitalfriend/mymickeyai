@@ -34,6 +34,8 @@
     "app/**/*.tsx",
     "contexts/**/*.ts",
     "contexts/**/*.tsx",
+    "src/**/*.ts",
+    "src/**/*.tsx",
     "universal-chat/**/*.ts",
     "universal-chat/**/*.tsx",
     ".next/types/**/*.ts",

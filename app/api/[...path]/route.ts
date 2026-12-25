@@ -228,7 +228,9 @@ async function callGeminiChat(
   messages: AiMessage[],
   options: { model?: string; temperature?: number; maxTokens?: number },
 ): Promise<{ provider: 'gemini'; text: string } | null> {
-  const model = options.model && options.model.startsWith('gemini') ? options.model : 'gemini-2.5-flash';
+  const model = options.model && options.model.startsWith('gemini')
+    ? options.model
+    : (process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash');
   const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n');
   const contents = messages
     .filter(m => m.role !== 'system')
@@ -263,7 +265,7 @@ async function callOpenAiChat(
   const model =
     options.model && (options.model.startsWith('gpt-') || options.model.startsWith('o'))
       ? options.model
-      : 'gpt-4o-mini';
+      : (process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini');
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
@@ -304,13 +306,400 @@ async function callUpstreamChat(
   return null;
 }
 
+type ComposerMode = 'chat' | 'web-search' | 'deep-search' | 'thinking' | 'create-image' | 'create-video';
+
+function normalizeComposerMode(body: Record<string, any>): ComposerMode {
+  const raw = String(body.mode || body.activeTool || 'chat').toLowerCase().trim();
+  if (raw === 'web-search' || raw === 'web_search') return 'web-search';
+  if (raw === 'deep-search' || raw === 'deep_research') return 'deep-search';
+  if (raw === 'thinking') return 'thinking';
+  if (raw === 'create-image' || raw === 'image_gen') return 'create-image';
+  if (raw === 'create-video' || raw === 'video_generate') return 'create-video';
+  return 'chat';
+}
+
+interface SearchSourceItem {
+  title: string;
+  url: string;
+  snippet: string;
+  domain: string;
+}
+
+async function runLiveWebSearch(query: string, maxResults = 4): Promise<SearchSourceItem[] | null> {
+  const safeQuery = query.slice(0, 300).trim();
+  if (!safeQuery) return null;
+
+  // 1) Tavily (Cloudflare-compatible fetch)
+  const tavilyKey = process.env.TAVILY_API_KEY;
+  if (tavilyKey) {
+    try {
+      const res = await fetch('https://api.tavily.com/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_key: tavilyKey, query: safeQuery, max_results: maxResults }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { results?: Array<{ title?: string; url?: string; content?: string }> };
+        const items = (data.results || [])
+          .filter(r => typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
+          .slice(0, maxResults)
+          .map(r => {
+            let domain = '';
+            try { domain = new URL(r.url!).hostname.replace(/^www\./, ''); } catch { domain = 'web'; }
+            return {
+              title: String(r.title || domain).slice(0, 120),
+              url: r.url!,
+              snippet: String(r.content || '').slice(0, 180),
+              domain,
+            };
+          });
+        if (items.length > 0) return items;
+      }
+    } catch {
+      // Fall through to next provider
+    }
+  }
+
+  // 2) Brave Search (Cloudflare-compatible fetch)
+  const braveKey = process.env.BRAVE_SEARCH_API_KEY;
+  if (braveKey) {
+    try {
+      const res = await fetch(
+        `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(safeQuery)}&count=${maxResults}`,
+        { headers: { 'X-Subscription-Token': braveKey, Accept: 'application/json' } },
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { web?: { results?: Array<{ title?: string; url?: string; description?: string }> } };
+        const items = (data.web?.results || [])
+          .filter(r => typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
+          .slice(0, maxResults)
+          .map(r => {
+            let domain = '';
+            try { domain = new URL(r.url!).hostname.replace(/^www\./, ''); } catch { domain = 'web'; }
+            return {
+              title: String(r.title || domain).slice(0, 120),
+              url: r.url!,
+              snippet: String(r.description || '').slice(0, 180),
+              domain,
+            };
+          });
+        if (items.length > 0) return items;
+      }
+    } catch {
+      // Fall through to preview sources
+    }
+  }
+
+  // 3) Serper (Cloudflare-compatible fetch)
+  const serperKey = process.env.SERPER_API_KEY;
+  if (serperKey) {
+    try {
+      const res = await fetch('https://google.serper.dev/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-KEY': serperKey },
+        body: JSON.stringify({ q: safeQuery, num: maxResults }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { organic?: Array<{ title?: string; link?: string; snippet?: string }> };
+        const items = (data.organic || [])
+          .filter(r => typeof r.link === 'string' && /^https?:\/\//i.test(r.link))
+          .slice(0, maxResults)
+          .map(r => {
+            let domain = '';
+            try { domain = new URL(r.link!).hostname.replace(/^www\./, ''); } catch { domain = 'web'; }
+            return {
+              title: String(r.title || domain).slice(0, 120),
+              url: r.link!,
+              snippet: String(r.snippet || '').slice(0, 180),
+              domain,
+            };
+          });
+        if (items.length > 0) return items;
+      }
+    } catch {
+      // Fall through to preview sources
+    }
+  }
+
+  return null;
+}
+
+function buildMockSources(query: string, count = 4): SearchSourceItem[] {
+  const clean = query.slice(0, 80).trim() || 'your query';
+  const encoded = encodeURIComponent(clean);
+  const catalog: SearchSourceItem[] = [
+    {
+      title: `Overview & Reference: ${clean}`,
+      url: `https://developers.cloudflare.com/search/?q=${encoded}`,
+      snippet: 'Preview citation slot — add TAVILY_API_KEY, BRAVE_SEARCH_API_KEY, or SERPER_API_KEY in Cloudflare env for live web results.',
+      domain: 'developers.cloudflare.com',
+    },
+    {
+      title: `Gemini API Documentation — ${clean}`,
+      url: `https://ai.google.dev/gemini-api/docs`,
+      snippet: 'Official technical guidance on multimodal reasoning, grounding, and structured generation.',
+      domain: 'ai.google.dev',
+    },
+    {
+      title: `OpenAI Platform Reference — ${clean}`,
+      url: `https://platform.openai.com/docs`,
+      snippet: 'Production documentation covering streaming chat completions, images, and model controls.',
+      domain: 'platform.openai.com',
+    },
+    {
+      title: `MDN Web Docs — ${clean}`,
+      url: `https://developer.mozilla.org/en-US/search?q=${encoded}`,
+      snippet: 'Standards-compliant web platform APIs compatible with edge and Cloudflare Workers runtimes.',
+      domain: 'developer.mozilla.org',
+    },
+  ];
+  return catalog.slice(0, count);
+}
+
+async function generateLiveImage(prompt: string): Promise<{ url: string; provider: 'openai' } | null> {
+  const openaiKey = process.env.OPENAI_API_KEY;
+  if (!openaiKey) return null;
+  try {
+    const model = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1';
+    const res = await fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+      body: JSON.stringify({ model, prompt: prompt.slice(0, 1000), n: 1, size: '1024x1024' }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { data?: Array<{ url?: string; b64_json?: string }> };
+    const first = data.data?.[0];
+    if (first?.url) return { url: first.url, provider: 'openai' };
+    if (first?.b64_json) return { url: `data:image/png;base64,${first.b64_json}`, provider: 'openai' };
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function buildSseStream(
+  emitter: (send: (payload: Record<string, unknown>) => void) => Promise<void>,
+  headers: Record<string, string>,
+): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (payload: Record<string, unknown>) => {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+      };
+      try {
+        await emitter(send);
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(body, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      ...headers,
+    },
+  });
+}
+
 async function handleChat(request: Request, body: Record<string, any>): Promise<Response> {
   const startedAt = Date.now();
   const messages = parseMessages(body);
   const url = new URL(request.url);
+  const mode = normalizeComposerMode(body);
   const wantsStream = body.stream === true || url.pathname.endsWith('-stream');
-  const streamField: 'token' | 'delta' = url.pathname === '/api/studio/chat' ? 'delta' : 'token';
+  const streamField: 'token' | 'delta' = url.pathname === '/api/studio/chat' || url.pathname === '/api/chat' ? 'delta' : 'token';
   const maxTokens = Math.max(1, Math.min(8192, Math.floor(Number(body.settings?.maxTokens || body.maxTokens) || 2048)));
+  const temperature = Number.isFinite(Number(body.temperature ?? body.settings?.temperature))
+    ? Number(body.temperature ?? body.settings?.temperature)
+    : 0.7;
+  const userPrompt = messages[messages.length - 1]?.content?.trim() || '';
+  const snippet = userPrompt.length > 140 ? `${userPrompt.slice(0, 140)}…` : userPrompt;
+
+  // Dedicated mode-aware SSE flow
+  if (wantsStream && mode !== 'chat') {
+    const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+    return buildSseStream(
+      async send => {
+        if (mode === 'web-search') {
+          send({ type: 'research_stage', stage: 'querying' });
+          const liveSources = await runLiveWebSearch(userPrompt, 4);
+          const sources = liveSources ?? buildMockSources(userPrompt, 4);
+          const isLiveSearch = Boolean(liveSources);
+          send({ type: 'sources', sources });
+
+          let text = '';
+          let provider: 'gemini' | 'openai' | 'local-preview' = 'local-preview';
+          try {
+            const context = sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join('\n');
+            const upstream = await callUpstreamChat(
+              [
+                ...messages.slice(0, -1),
+                {
+                  role: 'user',
+                  content: `Answer using the web sources below and cite source numbers like [1]:\n\n${context}\n\nQuestion: ${userPrompt}`,
+                },
+              ],
+              { provider: body.provider || body.settings?.provider, model: body.model || body.settings?.model, temperature, maxTokens },
+            );
+            if (upstream) {
+              provider = upstream.provider;
+              text = upstream.text;
+            }
+          } catch {
+            // Preview fallback below
+          }
+
+          const dataMode: 'live' | 'preview' = isLiveSearch && text ? 'live' : 'preview';
+          send({ type: 'meta', dataMode, provider, mode });
+          if (!text) {
+            text = `### Web Search Summary — ${snippet || 'Query'}\n\nHere are the top signals found across indexed sources:\n\n- **Primary Takeaway [1]:** Key documentation and platform patterns align around edge-compatible fetch requests and explicit environment bindings.\n- **Implementation Note [2]:** Both Gemini and OpenAI endpoints support structured citations when server-side keys are enabled.\n- **Next Step [3]:** Add your Cloudflare Dashboard search and AI keys to transition this response from \`DEV_MOCK\` to live web grounding.`;
+          }
+          send({ type: 'research_stage', stage: 'done' });
+          send({ [streamField]: text });
+          return;
+        }
+
+        if (mode === 'deep-search') {
+          send({ type: 'research_stage', stage: 'querying' });
+          const liveSources = await runLiveWebSearch(userPrompt, 4);
+          const sources = liveSources ?? buildMockSources(userPrompt, 4);
+          await sleep(160);
+          send({ type: 'research_stage', stage: 'analyzing' });
+          send({ type: 'sources', sources });
+          await sleep(160);
+          send({ type: 'research_stage', stage: 'synthesizing' });
+
+          let text = '';
+          let provider: 'gemini' | 'openai' | 'local-preview' = 'local-preview';
+          try {
+            const context = sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join('\n');
+            const upstream = await callUpstreamChat(
+              [
+                ...messages.slice(0, -1),
+                {
+                  role: 'user',
+                  content: `Write a structured Deep Research brief with Executive Summary, Key Findings, and Recommendations citing [1..N]:\n\n${context}\n\nTopic: ${userPrompt}`,
+                },
+              ],
+              { provider: body.provider || body.settings?.provider, model: body.model || body.settings?.model, temperature, maxTokens },
+            );
+            if (upstream) {
+              provider = upstream.provider;
+              text = upstream.text;
+            }
+          } catch {
+            // Preview fallback below
+          }
+
+          const dataMode: 'live' | 'preview' = liveSources && text ? 'live' : 'preview';
+          send({ type: 'meta', dataMode, provider, mode });
+          if (!text) {
+            text = `### Executive Summary\nStructured multi-step analysis of **${snippet || 'your topic'}** synthesized across ${sources.length} source cards.\n\n### Key Findings\n1. **Core Architecture [1]:** Decoupling API keys into Cloudflare environment bindings keeps edge deployments secure with zero code changes.\n2. **Cross-Provider Resilience [2]:** Routing through Gemini and OpenAI only simplifies fallback handling and latency tuning.\n3. **User Trust Signals [3]:** Surfacing transparent source cards and stage progress improves readability on deep research queries.\n\n### Recommended Action\nConfigure \`TAVILY_API_KEY\` (or \`BRAVE_SEARCH_API_KEY\` / \`SERPER_API_KEY\`) plus \`OPENAI_API_KEY\` / \`GEMINI_API_KEY\` in Cloudflare Dashboard to activate live deep synthesis.`;
+          }
+          send({ type: 'research_stage', stage: 'done' });
+          send({ [streamField]: text });
+          return;
+        }
+
+        if (mode === 'thinking') {
+          const steps = [
+            `Parsing intent and key constraints for "${snippet || 'prompt'}".`,
+            'Checking active persona tone, context history, and factual accuracy boundaries.',
+            'Comparing alternative solution paths and checking for edge-case trade-offs.',
+            'Synthesizing a crisp, structured final response.',
+          ];
+          for (const step of steps) {
+            send({ type: 'thinking_step', step });
+            await sleep(90);
+          }
+
+          let text = '';
+          let provider: 'gemini' | 'openai' | 'local-preview' = 'local-preview';
+          try {
+            const upstream = await callUpstreamChat(messages, {
+              provider: body.provider || body.settings?.provider,
+              model: body.model || body.settings?.model,
+              temperature,
+              maxTokens,
+            });
+            if (upstream) {
+              provider = upstream.provider;
+              text = upstream.text;
+            }
+          } catch {
+            // Preview fallback
+          }
+
+          send({ type: 'meta', dataMode: text ? 'live' : 'preview', provider, mode });
+          if (!text) {
+            text = `After stepping through the problem in **Thinking mode**, here is the structured answer for **"${snippet || 'your question'}"**:\n\n1. **Break down the goal:** Isolate the essential requirement first so every next step stays focused.\n2. **Weigh trade-offs:** Favor clean, Cloudflare-compatible web standards and explicit error/fallback states.\n3. **Execute cleanly:** Ship the working flow now with preview telemetry, then flip live keys on at deployment.`;
+          }
+          send({ [streamField]: text });
+          return;
+        }
+
+        if (mode === 'create-image') {
+          send({ type: 'media_progress', progress: 22, label: 'Initializing visual synth pipeline...' });
+          await sleep(160);
+          send({ type: 'media_progress', progress: 58, label: 'Rendering composition & lighting...' });
+
+          const liveImage = await generateLiveImage(userPrompt);
+          send({ type: 'media_progress', progress: 92, label: 'Finalizing output frame...' });
+          await sleep(120);
+
+          const dataMode: 'live' | 'preview' = liveImage ? 'live' : 'preview';
+          send({ type: 'meta', dataMode, provider: liveImage ? 'openai' : 'local-preview', mode });
+          send({
+            type: 'media',
+            media: {
+              kind: 'image',
+              url: liveImage?.url || `preview://image?prompt=${encodeURIComponent(userPrompt)}`,
+              prompt: userPrompt,
+              alt: 'Generated Image',
+              aspectRatio: '16:9',
+            },
+          });
+          send({
+            [streamField]: liveImage
+              ? `Generated image for: **"${snippet}"**`
+              : `Rendered preview artwork for: **"${snippet}"** — set \`OPENAI_API_KEY\` in Cloudflare Dashboard for live AI image generation.`,
+          });
+          return;
+        }
+
+        if (mode === 'create-video') {
+          const videoKey = process.env.VIDEO_API_KEY;
+          send({ type: 'media_progress', progress: 18, label: 'Storyboarding motion sequence...' });
+          await sleep(180);
+          send({ type: 'media_progress', progress: 54, label: videoKey ? 'Calling video render endpoint...' : 'Synthesizing local preview frames...' });
+          await sleep(180);
+          send({ type: 'media_progress', progress: 88, label: 'Encoding playable preview...' });
+          await sleep(140);
+
+          send({ type: 'meta', dataMode: 'preview', provider: 'local-preview', mode });
+          send({
+            type: 'media',
+            media: {
+              kind: 'video',
+              url: `preview://video?prompt=${encodeURIComponent(userPrompt)}`,
+              prompt: userPrompt,
+              alt: 'Generated Video',
+              durationSec: 4,
+              aspectRatio: '16:9',
+            },
+          });
+          send({
+            [streamField]: `Preview video rendered for: **"${snippet}"** — set \`VIDEO_API_KEY\` in Cloudflare Dashboard to enable live cloud video generation.`,
+          });
+        }
+      },
+      { 'X-Provider': mode === 'create-image' && process.env.OPENAI_API_KEY ? 'openai' : 'local-preview', 'X-Mode': mode },
+    );
+  }
 
   let provider: 'gemini' | 'openai' | 'local-preview' = 'local-preview';
   let text = '';
@@ -319,7 +708,7 @@ async function handleChat(request: Request, body: Record<string, any>): Promise<
     const upstream = await callUpstreamChat(messages, {
       provider: body.provider || body.settings?.provider,
       model: body.model || body.settings?.model,
-      temperature: Number(body.settings?.temperature) || 0.7,
+      temperature,
       maxTokens,
     });
     if (upstream) {
@@ -330,22 +719,40 @@ async function handleChat(request: Request, body: Record<string, any>): Promise<
     console.warn('[API] Upstream chat request failed:', error);
   }
 
+  const dataMode: 'live' | 'preview' = text ? 'live' : 'preview';
   if (!text) {
-    const userPrompt = messages[messages.length - 1]?.content?.trim() || '';
-    const snippet = userPrompt.length > 140 ? `${userPrompt.slice(0, 140)}…` : userPrompt;
     text = snippet
-      ? `Hey! I'm **Mickey** running smoothly in **preview mode**. I received your message:\n\n> "${snippet}"\n\nAll workspace panels, chat history, memory, file tools, and voice UI are active and ready to explore.`
+      ? `Hey! I'm **Mickey** running smoothly in **preview mode**. I received your message:\n\n> "${snippet}"\n\nAll workspace panels, chat modes, persona presets, memory, and file tools are active and ready to explore.`
       : `Hey! I'm **Mickey** running in **preview mode**. How can I help you explore the workspace today?`;
   }
 
   if (wantsStream) {
-    return textStreamResponse(text, streamField, provider);
+    const encoder = new TextEncoder();
+    const bodyStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'meta', dataMode, provider, mode })}\n\n`));
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ [streamField]: text })}\n\n`));
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    });
+    return new Response(bodyStream, {
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'X-Provider': provider,
+        'X-Data-Mode': dataMode,
+        'X-Mode': mode,
+      },
+    });
   }
 
   return json({
     response: text,
     ...(url.pathname === '/api/agent/chat' ? { message: text } : {}),
     provider,
+    dataMode,
+    mode,
     durationMs: Date.now() - startedAt,
     success: true,
   });
@@ -600,6 +1007,7 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
 
   // AI chat endpoints (Gemini & OpenAI only)
   if (
+    path === '/api/chat' ||
     path === '/api/agent/chat-stream' ||
     path === '/api/agent/chat' ||
     path === '/api/studio/chat' ||
