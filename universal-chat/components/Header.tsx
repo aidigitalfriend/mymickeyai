@@ -8,11 +8,13 @@ interface HeaderProps {
   onToggleFiles?: () => void;
   onToggleMap: () => void;
   onToggleHelp: () => void;
+  onToggleInfo: () => void;
   onClear: () => void;
   onLock: () => void;
   leftOpen: boolean;
   rightOpen: boolean;
   helpOpen: boolean;
+  infoOpen?: boolean;
   navOpen?: boolean;
   mapOpen?: boolean;
   fileCount?: number;
@@ -25,11 +27,13 @@ const Header: React.FC<HeaderProps> = ({
   onToggleFiles,
   onToggleMap,
   onToggleHelp,
+  onToggleInfo,
   onClear,
   onLock,
   leftOpen,
   rightOpen,
   helpOpen,
+  infoOpen = false,
   navOpen = false,
   mapOpen = false,
   fileCount = 0
@@ -114,12 +118,17 @@ const Header: React.FC<HeaderProps> = ({
         </button>
 
         <button
-          onClick={() => window.open('https://mymickey.ai/agents', '_blank')}
-          className="header-control header-control--cyan p-1.5 rounded-lg border bg-[#020408] border-slate-800/90 text-slate-400 hover:text-[#00f0ff] hover:border-[#00f0ff]/45 hover:bg-[#031018]/70 hover:shadow-[0_0_10px_rgba(0,240,255,0.2)] transition-all"
-          aria-label="Open My Mickey AI"
-          title="Open My Mickey AI"
+          onClick={onToggleInfo}
+          className={`header-control header-control--cyan p-1.5 rounded-lg border transition-all ${
+            infoOpen
+              ? 'is-active bg-[#031018] border-[#00f0ff]/70 text-[#00f0ff] shadow-[0_0_12px_rgba(0,240,255,0.34),inset_0_0_8px_rgba(0,240,255,0.14)]'
+              : 'bg-[#020408] border-slate-800/90 text-slate-400 hover:text-[#00f0ff] hover:border-[#00f0ff]/45 hover:bg-[#031018]/70 hover:shadow-[0_0_10px_rgba(0,240,255,0.2)]'
+          }`}
+          aria-label="System Info and Legal Hub"
+          aria-pressed={infoOpen}
+          title="System Info & Legal Hub"
         >
-          <ExternalLink size={15} strokeWidth={1.65} />
+          <ExternalLink size={15} strokeWidth={1.65} className={infoOpen ? 'drop-shadow-[0_0_6px_rgba(0,240,255,0.75)]' : ''} />
         </button>
       </div>
 

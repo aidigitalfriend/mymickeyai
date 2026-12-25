@@ -4,6 +4,7 @@ import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import SettingsPanel from './components/SettingsPanel';
 import HelpPanel from './components/HelpPanel';
+import LegalInfoHub from './components/LegalInfoHub';
 import ChatBox from './components/ChatBox';
 import NavigationDrawer from './components/NavigationDrawer';
 import ToastContainer, { toast } from './components/Toast';
@@ -149,6 +150,7 @@ const App: React.FC<AppProps> = ({
   const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(false);
   const [isRightPanelOpen, setIsRightPanelOpen] = useState(false);
   const [isHelpPanelOpen, setIsHelpPanelOpen] = useState(false);
+  const [isInfoHubOpen, setIsInfoHubOpen] = useState(false);
   const [isNavDrawerOpen, setIsNavDrawerOpen] = useState(false);
 
   const [isFilePanelOpen, setIsFilePanelOpen] = useState(false);
@@ -164,6 +166,7 @@ const App: React.FC<AppProps> = ({
     setIsLeftPanelOpen(false);
     setIsRightPanelOpen(false);
     setIsHelpPanelOpen(false);
+    setIsInfoHubOpen(false);
     setIsMapPanelOpen(false);
     setIsFilePanelOpen(false);
     setIsNavDrawerOpen(false);
@@ -178,10 +181,11 @@ const App: React.FC<AppProps> = ({
   }, []);
 
   const openOnlyOuterPanel = useCallback(
-    (panel: 'left' | 'right' | 'help' | 'map' | 'files' | 'nav') => {
+    (panel: 'left' | 'right' | 'help' | 'info' | 'map' | 'files' | 'nav') => {
       setIsLeftPanelOpen(panel === 'left');
       setIsRightPanelOpen(panel === 'right');
       setIsHelpPanelOpen(panel === 'help');
+      setIsInfoHubOpen(panel === 'info');
       setIsMapPanelOpen(panel === 'map');
       setIsFilePanelOpen(panel === 'files');
       setIsNavDrawerOpen(panel === 'nav');
@@ -191,11 +195,12 @@ const App: React.FC<AppProps> = ({
   );
 
   const toggleOuterPanel = useCallback(
-    (panel: 'left' | 'right' | 'help' | 'map' | 'files' | 'nav') => {
+    (panel: 'left' | 'right' | 'help' | 'info' | 'map' | 'files' | 'nav') => {
       const isCurrentlyOpen =
         (panel === 'left' && isLeftPanelOpen) ||
         (panel === 'right' && isRightPanelOpen) ||
         (panel === 'help' && isHelpPanelOpen) ||
+        (panel === 'info' && isInfoHubOpen) ||
         (panel === 'map' && isMapPanelOpen) ||
         (panel === 'files' && isFilePanelOpen) ||
         (panel === 'nav' && isNavDrawerOpen);
@@ -210,6 +215,7 @@ const App: React.FC<AppProps> = ({
       isLeftPanelOpen,
       isRightPanelOpen,
       isHelpPanelOpen,
+      isInfoHubOpen,
       isMapPanelOpen,
       isFilePanelOpen,
       isNavDrawerOpen,
@@ -1374,6 +1380,7 @@ const App: React.FC<AppProps> = ({
             toggleOuterPanel('map');
           }}
           onToggleHelp={() => toggleOuterPanel('help')}
+          onToggleInfo={() => toggleOuterPanel('info')}
           fileCount={Object.keys(projectFiles).length}
           onClear={() => {
             const active = sessions.find(s => s.active);
@@ -1390,6 +1397,7 @@ const App: React.FC<AppProps> = ({
             setIsOverlayActive(true);
           }}
           leftOpen={isLeftPanelOpen} rightOpen={isRightPanelOpen} helpOpen={isHelpPanelOpen}
+          infoOpen={isInfoHubOpen}
           navOpen={isNavDrawerOpen} mapOpen={isMapPanelOpen}
         />
         <div className="flex-grow flex relative overflow-hidden z-10">
@@ -1436,6 +1444,7 @@ const App: React.FC<AppProps> = ({
           />
           <SettingsPanel settings={activeSession.settings} onChange={updateActiveSettings} onApplyPreset={handleApplyPreset} onReset={() => updateActiveSettings({ ...activeSession.settings, ...DEFAULT_SETTINGS })} isOpen={isRightPanelOpen} />
           <HelpPanel isOpen={isHelpPanelOpen} onClose={() => setIsHelpPanelOpen(false)} userEmail={undefined} userId={getUserId() || undefined} />
+          <LegalInfoHub isOpen={isInfoHubOpen} onClose={() => setIsInfoHubOpen(false)} />
           <MapPanel
             isOpen={isMapPanelOpen}
             tabs={mapTabs}
