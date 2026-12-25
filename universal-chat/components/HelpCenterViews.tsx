@@ -36,6 +36,7 @@ import {
   FileText,
 } from 'lucide-react';
 import ToolsHub from './ToolsHub';
+import LabHub from './LabHub';
 
 export type HelpViewId = 'bug' | 'support' | 'tools' | 'lab' | 'stats';
 
@@ -1615,131 +1616,9 @@ export const AiToolsView: React.FC<{ onCloseAll?: () => void }> = ({ onCloseAll 
 // ─────────────────────────────────────────────────────────────────────────────
 // 4. AI Lab View (/lab)
 // ─────────────────────────────────────────────────────────────────────────────
-const MOCK_EXPERIMENTS = [
-  {
-    id: 'multi-agent-grid',
-    name: 'Multi-Agent Task Graph',
-    stage: 'ALPHA',
-    impact: 'High',
-    desc: 'Chain specialized reasoning nodes in a visual execution timeline with live checkpoints.',
-    defaultEnabled: true,
-  },
-  {
-    id: 'neural-memory-v3',
-    name: 'Contextual Memory v3',
-    stage: 'BETA',
-    impact: 'High',
-    desc: 'Adaptive long-term preference recall with per-session privacy controls and pruning.',
-    defaultEnabled: false,
-  },
-  {
-    id: 'speculative-stream',
-    name: 'Adaptive Stream Buffer',
-    stage: 'BETA',
-    impact: 'Medium',
-    desc: 'Smoothed token rendering curve for steadier reading speed on high-throughput streams.',
-    defaultEnabled: true,
-  },
-  {
-    id: 'hud-telemetry-voice',
-    name: 'Ambient Voice Commands',
-    stage: 'RESEARCH',
-    impact: 'Experimental',
-    desc: 'Hands-free panel switching via short spoken trigger phrases inside the terminal.',
-    defaultEnabled: false,
-  },
-];
-
-export const AiLabView: React.FC = () => {
-  const [enabledMap, setEnabledMap] = useState<Record<string, boolean>>(() =>
-    MOCK_EXPERIMENTS.reduce<Record<string, boolean>>((acc, exp) => {
-      acc[exp.id] = exp.defaultEnabled;
-      return acc;
-    }, {})
-  );
-
-  const activeCount = Object.values(enabledMap).filter(Boolean).length;
-
-  return (
-    <div className="space-y-5">
-      <div className="relative rounded-xl bg-[#04080f] border border-[#ffaa00]/35 p-4 flex flex-wrap items-center justify-between gap-3">
-        <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#ffaa00]/75" />
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-[#120c02] border border-[#ffaa00]/45 text-[#ffaa00]">
-            <Sliders size={16} />
-          </div>
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
-              Experimental Feature Flags
-            </h2>
-            <p className="text-[10px] text-[#64748b] mt-0.5">
-              Local mock toggles ready for future backend feature-flag wiring.
-            </p>
-          </div>
-        </div>
-        <span className="text-[10px] px-3 py-1 rounded-full bg-[#120c02] border border-[#ffaa00]/40 text-[#ffaa00] font-bold tracking-widest">
-          {activeCount}/{MOCK_EXPERIMENTS.length} ACTIVE
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {MOCK_EXPERIMENTS.map((exp) => {
-          const isOn = !!enabledMap[exp.id];
-          return (
-            <div
-              key={exp.id}
-              className={`relative rounded-xl bg-[#04080f] border p-5 space-y-3 transition-all ${
-                isOn ? 'border-[#ffaa00]/50 shadow-[0_0_20px_rgba(255,170,0,0.08)]' : 'border-slate-800/90'
-              }`}
-            >
-              <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#ffaa00]/60" />
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#e2e8f0]">
-                      {exp.name}
-                    </h3>
-                    <span className="text-[8px] px-2 py-0.5 rounded-full bg-[#120c02] border border-[#ffaa00]/40 text-[#ffaa00] font-bold tracking-widest">
-                      {exp.stage}
-                    </span>
-                  </div>
-                  <p className="text-[10.5px] text-[#64748b] leading-relaxed">{exp.desc}</p>
-                </div>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isOn}
-                  aria-label={`Toggle ${exp.name}`}
-                  onClick={() => setEnabledMap((prev) => ({ ...prev, [exp.id]: !prev[exp.id] }))}
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
-                    isOn
-                      ? 'bg-[#120c02] border-[#ffaa00]/75'
-                      : 'bg-[#020408] border-slate-700'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 rounded-full transition-transform ${
-                      isOn
-                        ? 'translate-x-6 bg-[#ffaa00] shadow-[0_0_8px_rgba(255,170,0,0.7)]'
-                        : 'translate-x-1 bg-slate-500'
-                    }`}
-                  />
-                </button>
-              </div>
-              <div className="pt-2 border-t border-slate-800/75 flex items-center justify-between text-[9px] text-[#64748b] uppercase tracking-wider">
-                <span>Impact: {exp.impact}</span>
-                <span className={isOn ? 'text-[#00ff88]' : 'text-[#64748b]'}>
-                  {isOn ? 'Enabled (mock)' : 'Standby'}
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
+export const AiLabView: React.FC<{ onCloseAll?: () => void }> = ({ onCloseAll }) => (
+  <LabHub onCloseAll={onCloseAll} />
+);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 5. Stats View (/stats) — Digital Analytics & System Status HUD
@@ -2358,14 +2237,14 @@ export const HELP_VIEW_META: Record<
   },
   tools: {
     title: 'AI_TOOLS',
-    subtitle: '9 SECURITY, NETWORK & UTILITY DIAGNOSTICS',
+    subtitle: '11 SECURITY, NETWORK & UTILITY DIAGNOSTICS',
     routePath: '/tools',
     accentColor: 'purple',
     icon: Wrench,
   },
   lab: {
     title: 'AI_LAB',
-    subtitle: 'EXPERIMENTAL FEATURE SANDBOX // BETA',
+    subtitle: '7 INTERACTIVE AI EXPERIMENTS // CREATIVE, ARENA, ORACLE & MIND',
     routePath: '/lab',
     accentColor: 'amber',
     icon: FlaskConical,

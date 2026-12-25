@@ -119,6 +119,9 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
       if (activeView === 'tools' && (e.state?.helpView === 'tools' || window.location.pathname === '/tools')) {
         return;
       }
+      if (activeView === 'lab' && (e.state?.helpView === 'lab' || window.location.pathname === '/lab')) {
+        return;
+      }
       if (activeView) {
         closeOverlayView(false);
         previousUrlRef.current = null;
@@ -346,7 +349,7 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
         )}
         {renderedView === 'support' && <LiveSupportView userEmail={userEmail} />}
         {renderedView === 'tools' && <AiToolsView onCloseAll={handleCloseAll} />}
-        {renderedView === 'lab' && <AiLabView />}
+        {renderedView === 'lab' && <AiLabView onCloseAll={handleCloseAll} />}
         {renderedView === 'stats' && <StatsView />}
       </HelpOverlayShell>
     );

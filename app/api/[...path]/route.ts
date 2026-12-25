@@ -1231,6 +1231,136 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     }
   }
 
+  // AI Lab endpoints (/api/lab/*) — validated, Gemini/OpenAI only, Cloudflare-safe fetch, graceful preview fallback
+  if (path.startsWith('/api/lab/') && request.method === 'POST') {
+    const body = await readJson(request);
+    const hasProviderKey = Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY);
+
+    if (path === '/api/lab/image-generation') {
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 800) : '';
+      if (!prompt) return json({ error: 'A prompt is required.' }, 400);
+      return json({ mode: 'preview', prompt });
+    }
+
+    if (path === '/api/lab/music-generation') {
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 500) : '';
+      const duration = Math.max(15, Math.min(60, Number(body.duration) || 30));
+      if (!prompt) return json({ error: 'A music description is required.' }, 400);
+      return json({ mode: 'preview', duration });
+    }
+
+    if (path === '/api/lab/future-prediction') {
+      const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 200) : '';
+      const timeframe = typeof body.timeframe === 'string' ? body.timeframe.trim().slice(0, 32) : '3 Years';
+      if (!topic) return json({ error: 'A forecast topic is required.' }, 400);
+      if (hasProviderKey) {
+        const res = await callUpstreamChat(
+          [
+            { role: 'system', content: 'Return a concise 1-sentence headline forecast only.' },
+            { role: 'user', content: `Forecast "${topic}" over ${timeframe}.` },
+          ],
+          { maxTokens: 120, temperature: 0.6 },
+        );
+        if (res?.text) {
+          return json({
+            mode: 'live',
+            headline: res.text.trim(),
+            provider: res.provider,
+          });
+        }
+      }
+      return json({ mode: 'preview' });
+    }
+
+    if (path === '/api/lab/dream-analysis') {
+      const dream = typeof body.dream === 'string' ? body.dream.trim().slice(0, 2500) : '';
+      if (dream.length < 5) return json({ error: 'Please describe your dream.' }, 400);
+      if (hasProviderKey) {
+        const res = await callUpstreamChat(
+          [
+            { role: 'system', content: 'Give a warm, reflective 2-3 sentence dream interpretation.' },
+            { role: 'user', content: dream },
+          ],
+          { maxTokens: 200, temperature: 0.7 },
+        );
+        if (res?.text) {
+          return json({
+            mode: 'live',
+            theme: 'Subconscious Reflection',
+            interpretation: res.text.trim(),
+            provider: res.provider,
+          });
+        }
+      }
+      return json({ mode: 'preview' });
+    }
+
+    if (path === '/api/lab/emotion-visualizer' || path.startsWith('/api/lab/emotion-visualizer/')) {
+      const text = typeof body.text === 'string' ? body.text.trim().slice(0, 2000) : '';
+      if (!text) return json({ error: 'Text is required for emotion analysis.' }, 400);
+      return json({ mode: 'preview' });
+    }
+
+    if (path === '/api/lab/debate-arena') {
+      const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 200) : '';
+      if (!topic) return json({ error: 'A debate topic is required.' }, 400);
+      if (process.env.GEMINI_API_KEY && process.env.OPENAI_API_KEY) {
+        const [proRes, conRes] = await Promise.all([
+          callGeminiChat(
+            process.env.GEMINI_API_KEY,
+            [
+              { role: 'system', content: 'You are Nova arguing PRO in 2 concise sentences.' },
+              { role: 'user', content: topic },
+            ],
+            { maxTokens: 140, temperature: 0.7 },
+          ),
+          callOpenAiChat(
+            process.env.OPENAI_API_KEY,
+            [
+              { role: 'system', content: 'You are Blaze arguing CON in 2 concise sentences.' },
+              { role: 'user', content: topic },
+            ],
+            { maxTokens: 140, temperature: 0.7 },
+          ),
+        ]);
+        if (proRes?.text && conRes?.text) {
+          return json({ mode: 'live', novaArg: proRes.text.trim(), blazeArg: conRes.text.trim() });
+        }
+      }
+      return json({ mode: 'preview' });
+    }
+
+    if (path === '/api/lab/battle-arena') {
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 300) : '';
+      if (!prompt) return json({ error: 'A battle prompt is required.' }, 400);
+      if (process.env.GEMINI_API_KEY && process.env.OPENAI_API_KEY) {
+        const [openaiRes, geminiRes] = await Promise.all([
+          callOpenAiChat(
+            process.env.OPENAI_API_KEY,
+            [{ role: 'user', content: `Respond concisely in 2 sentences: ${prompt}` }],
+            { maxTokens: 140, temperature: 0.7 },
+          ),
+          callGeminiChat(
+            process.env.GEMINI_API_KEY,
+            [{ role: 'user', content: `Respond concisely in 2 sentences: ${prompt}` }],
+            { maxTokens: 140, temperature: 0.7 },
+          ),
+        ]);
+        if (openaiRes?.text && geminiRes?.text) {
+          const leftIsGemini = body.leftId === 'quantum' || body.leftId === 'nova';
+          return json({
+            mode: 'live',
+            leftOutput: (leftIsGemini ? geminiRes.text : openaiRes.text).trim(),
+            rightOutput: (leftIsGemini ? openaiRes.text : geminiRes.text).trim(),
+          });
+        }
+      }
+      return json({ mode: 'preview' });
+    }
+
+    return json({ error: 'Unknown AI Lab endpoint.' }, 404);
+  }
+
   return json({ error: 'API endpoint not found.' }, 404);
 }
 
