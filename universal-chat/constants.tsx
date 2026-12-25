@@ -7,20 +7,32 @@ import { SettingsState, NavItem } from './types';
  */
 export const PROVIDER_CONFIG = [
   {
-    id: 'mistral',
-    name: 'My Mickey AI',
+    id: 'gemini',
+    name: 'Google Gemini',
+    icon: '✨',
+    models: [
+      { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
+      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }
+    ],
+    defaultModel: 'gemini-2.5-flash',
+    description: 'Powered by Google Gemini API',
+    status: 'active'
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
     icon: '🧠',
     models: [
-      { id: 'mistral-small-latest', name: 'Mistral Small' },
-      { id: 'mistral-large-latest', name: 'Mistral Large' }
+      { id: 'gpt-4o-mini', name: 'GPT-4o mini' },
+      { id: 'gpt-4o', name: 'GPT-4o' }
     ],
-    defaultModel: 'mistral-small-latest',
-    description: 'Powered by My Mickey AI with automatic fallback',
+    defaultModel: 'gpt-4o-mini',
+    description: 'Powered by OpenAI API',
     status: 'active'
   }
 ];
 
-// Agent Voice Mapping - ElevenLabs voice IDs for each agent
+// Agent Voice Mapping - legacy voice IDs retained for TTS fallback compatibility
 // Female agents use female voices, Male agents use male voices
 export const AGENT_VOICE_MAP: Record<string, { voiceId: string; name: string; gender: 'female' | 'male' }> = {
   // Female Agents (6)
@@ -56,7 +68,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   temperature: 0.7,
   maxTokens: 8192,
   provider: 'openai',
-  model: 'gpt-4o',
+  model: 'gpt-4o-mini',
   activeTool: 'none',
   workspaceMode: 'CHAT',
   portalUrl: 'https://www.google.com/search?igu=1',

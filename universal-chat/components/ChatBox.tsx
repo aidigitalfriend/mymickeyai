@@ -89,7 +89,7 @@ import rehypeKatex from 'rehype-katex';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/cjs/styles/prism';
 import { Message, NeuralTool, SettingsState, WorkspaceMode, FileAttachment } from '../types';
-import { PROVIDER_CONFIG, AGENT_VOICE_MAP } from '../constants';
+import { AGENT_VOICE_MAP } from '../constants';
 import VoiceCallModal from './VoiceCallModal';
 
 // ============================================================================
@@ -141,48 +141,57 @@ try{${codeString}}catch(e){_log('Error: '+e.message,'error');}
   };
 
   return (
-    <div className="my-4 rounded-xl overflow-hidden bg-[#0d0d0d] border border-[#262626] shadow-2xl">
+    <div className="relative my-4 rounded-xl overflow-hidden bg-[#03060c] border border-slate-800/90 shadow-[0_12px_36px_rgba(0,0,0,0.85)]">
+      {/* Animated cyan-to-violet top hairline */}
+      <div className="relative h-[1px] w-full overflow-hidden bg-gradient-to-r from-[#00f0ff]/35 via-violet-500/25 to-[#00ff88]/30" aria-hidden="true">
+        <span className="chat-hud-beam absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[#00f0ff]/80 to-transparent" />
+      </div>
+      {/* Corner reticle brackets */}
+      <span className="pointer-events-none absolute top-[1px] left-0 h-2.5 w-2.5 border-t border-l border-[#00f0ff]/60 z-10" aria-hidden="true" />
+      <span className="pointer-events-none absolute top-[1px] right-0 h-2.5 w-2.5 border-t border-r border-violet-400/55 z-10" aria-hidden="true" />
+      <span className="pointer-events-none absolute bottom-0 left-0 h-2.5 w-2.5 border-b border-l border-[#00f0ff]/40 z-10" aria-hidden="true" />
+      <span className="pointer-events-none absolute bottom-0 right-0 h-2.5 w-2.5 border-b border-r border-[#00ff88]/40 z-10" aria-hidden="true" />
       {/* Header Bar — clickable to toggle */}
       <div
-        className="flex items-center justify-between px-4 py-3 bg-[#161616] border-b border-[#262626] cursor-pointer select-none hover:bg-[#1a1a1a] transition-colors"
+        className="flex items-center justify-between px-3.5 py-2.5 bg-[#020408] border-b border-slate-800/85 cursor-pointer select-none hover:bg-[#050b12] transition-colors"
         onClick={() => setCollapsed(!collapsed)}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {/* Collapse arrow */}
           <ChevronRight
-            size={16}
-            className={`text-gray-500 transition-transform duration-200 ${collapsed ? '' : 'rotate-90'}`}
+            size={15}
+            className={`text-[#64748b] transition-transform duration-200 ${collapsed ? '' : 'rotate-90'}`}
           />
-          {/* macOS-style dots */}
-          <div className="flex items-center gap-1.5">
-            <div className="w-3 h-3 rounded-full bg-[#ff5f57]"></div>
-            <div className="w-3 h-3 rounded-full bg-[#febc2e]"></div>
-            <div className="w-3 h-3 rounded-full bg-[#28c840]"></div>
+          {/* Cyber terminal telemetry bars */}
+          <div className="flex items-center gap-1" aria-hidden="true">
+            <span className="w-1.5 h-3 rounded-[1px] bg-[#00f0ff]/80" />
+            <span className="w-1.5 h-2.5 rounded-[1px] bg-violet-400/70" />
+            <span className="w-1.5 h-2 rounded-[1px] bg-[#00ff88]/75" />
           </div>
           {/* Language badge */}
-          <span className="text-xs font-medium text-gray-400 bg-[#262626] px-2.5 py-1 rounded-md">
+          <span className="text-[10px] font-mono font-bold tracking-[0.16em] text-[#00f0ff] bg-[#031018] border border-[#00f0ff]/30 px-2 py-0.5 rounded">
             {language.toUpperCase() || 'CODE'}
           </span>
-          <span className="text-[10px] text-gray-600">{lineCount} lines</span>
+          <span className="text-[10px] font-mono text-[#64748b] tabular-nums">{lineCount} LN</span>
         </div>
         <div className="flex items-center gap-1.5">
           {/* Run / Preview button for supported languages */}
           {isPreviewable && (
             <button
               onClick={(e) => { e.stopPropagation(); setShowPreview(!showPreview); setCollapsed(false); }}
-              className={`flex items-center gap-1.5 text-xs transition-all duration-200 px-3 py-1.5 rounded-lg ${showPreview ? 'text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20' : 'text-gray-500 hover:text-emerald-400 hover:bg-emerald-500/10'}`}
+              className={`flex items-center gap-1.5 text-[11px] font-mono tracking-wide border transition-all duration-200 px-2.5 py-1 rounded-md ${showPreview ? 'text-[#00ff88] bg-[#03120c] border-[#00ff88]/50 shadow-[0_0_8px_rgba(0,255,136,0.16)]' : 'text-[#00ff88]/85 border-slate-800 bg-[#03060b] hover:text-[#00ff88] hover:border-[#00ff88]/45 hover:bg-[#03120c]'}`}
               title={showPreview ? 'Hide preview' : 'Run & preview'}
             >
-              {showPreview ? <Square size={13} /> : <Monitor size={13} />}
+              {showPreview ? <Square size={12} /> : <span className="w-1.5 h-1.5 rounded-full bg-[#00ff88] animate-pulse" />}
               <span>{showPreview ? 'Stop' : 'Run'}</span>
             </button>
           )}
           {/* Copy button — stop propagation so clicking copy doesn't toggle collapse */}
           <button
             onClick={(e) => { e.stopPropagation(); onCopy(msgId + '-code-' + Math.random(), codeString); }}
-            className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-white transition-all duration-200 px-3 py-1.5 rounded-lg hover:bg-white/5"
+            className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 hover:text-[#00f0ff] border border-transparent hover:border-[#00f0ff]/35 bg-transparent hover:bg-[#031018] transition-all duration-200 px-2.5 py-1 rounded-md"
           >
-            <Copy size={14} />
+            <Copy size={12} />
             <span>Copy</span>
           </button>
         </div>
@@ -197,18 +206,18 @@ try{${codeString}}catch(e){_log('Error: '+e.message,'error');}
           lineNumberStyle={{
             minWidth: '3em',
             paddingRight: '1em',
-            color: '#4a4a5a',
+            color: '#334155',
             textAlign: 'right',
             userSelect: 'none',
-            borderRight: '1px solid #262626',
+            borderRight: '1px solid rgba(30, 41, 59, 0.85)',
             marginRight: '1em',
           }}
           customStyle={{
             margin: 0,
-            padding: '1.25rem',
+            padding: '1.15rem 1.25rem',
             maxWidth: '100%',
             overflowX: 'auto',
-            background: '#0d0d0d',
+            background: '#020408',
             fontSize: '13px',
             lineHeight: '1.6',
             fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace',
@@ -223,14 +232,17 @@ try{${codeString}}catch(e){_log('Error: '+e.message,'error');}
       {/* Live Preview — sandboxed iframe */}
       {showPreview && (
         <div className="relative">
-          <div className="flex items-center justify-between px-3 py-1.5 bg-[#0a0a0a] border-b border-[#262626]">
-            <span className="text-[10px] text-emerald-400 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <div className="flex items-center justify-between px-3 py-1.5 bg-[#020408] border-b border-slate-800/85">
+            <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#00ff88] flex items-center gap-1.5">
+              <span className="relative flex h-2 w-2 items-center justify-center">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-65 animate-ping" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#00ff88]" />
+              </span>
               Live Preview
             </span>
             <button
               onClick={() => { setShowPreview(false); }}
-              className="text-[10px] text-gray-500 hover:text-gray-300 flex items-center gap-1 px-2 py-0.5 rounded hover:bg-white/5 transition-colors"
+              className="text-[10px] font-mono text-slate-400 hover:text-[#00f0ff] flex items-center gap-1 px-2 py-0.5 rounded border border-slate-800 hover:border-[#00f0ff]/40 hover:bg-[#031018] transition-colors"
             >
               <FileCode size={10} /> Show Code
             </button>
@@ -263,33 +275,35 @@ const CollapsibleImage: React.FC<{
   const isGeneratedImage = alt === 'Generated Image';
 
   return (
-    <div className="my-3 rounded-xl overflow-hidden border border-[#262626] shadow-lg">
+    <div className="relative my-3 rounded-xl overflow-hidden bg-[#03060c] border border-slate-800/90 shadow-[0_12px_32px_rgba(0,0,0,0.85)]">
+      <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00f0ff]/60 z-10" aria-hidden="true" />
+      <span className="pointer-events-none absolute top-0 right-0 h-2 w-2 border-t border-r border-violet-400/55 z-10" aria-hidden="true" />
       {/* Header — clickable to toggle */}
       <div
-        className="flex items-center justify-between px-3 py-2 bg-[#161616] border-b border-[#262626] cursor-pointer select-none hover:bg-[#1a1a1a] transition-colors"
+        className="flex items-center justify-between px-3 py-2 bg-[#020408] border-b border-slate-800/85 cursor-pointer select-none hover:bg-[#050b12] transition-colors"
         onClick={() => setCollapsed(!collapsed)}
       >
         <div className="flex items-center gap-2">
           <ChevronRight
             size={14}
-            className={`text-gray-500 transition-transform duration-200 ${collapsed ? '' : 'rotate-90'}`}
+            className={`text-[#64748b] transition-transform duration-200 ${collapsed ? '' : 'rotate-90'}`}
           />
-          <ImageIcon size={14} className="text-purple-400" />
-          <span className="text-xs text-gray-400">
-            {isGeneratedImage ? 'AI Generated Image' : (alt || 'Image')}
+          <ImageIcon size={13} className="text-violet-400" />
+          <span className="text-[11px] font-mono tracking-wide text-[#e2e8f0]">
+            {isGeneratedImage ? 'AI_GENERATED_IMAGE' : (alt || 'IMAGE_ASSET')}
           </span>
         </div>
         <div className="flex items-center gap-1">
           <button
             onClick={(e) => { e.stopPropagation(); onLightbox(src); }}
-            className="p-1.5 text-gray-500 hover:text-white hover:bg-white/10 rounded-lg transition-all"
+            className="p-1.5 text-[#64748b] hover:text-[#00f0ff] hover:bg-[#031018] border border-transparent hover:border-[#00f0ff]/35 rounded-md transition-all"
             title="View full size"
           >
             <ExternalLink size={12} />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); onDownload(src); }}
-            className="p-1.5 text-gray-500 hover:text-cyan-400 hover:bg-cyan-500/10 rounded-lg transition-all"
+            className="p-1.5 text-[#64748b] hover:text-[#00ff88] hover:bg-[#03120c] border border-transparent hover:border-[#00ff88]/35 rounded-md transition-all"
             title="Download"
           >
             <Download size={12} />
@@ -306,27 +320,27 @@ const CollapsibleImage: React.FC<{
             loading="lazy"
           />
           {/* Hover overlay */}
-          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover/imgbox:opacity-100 transition-opacity duration-200 flex items-center justify-center gap-3">
+          <div className="absolute inset-0 bg-[#020408]/80 backdrop-blur-[1px] opacity-0 group-hover/imgbox:opacity-100 transition-opacity duration-200 flex items-center justify-center gap-3">
             <button
               onClick={() => onLightbox(src)}
-              className="p-2.5 bg-white/20 hover:bg-white/30 rounded-full transition-all text-white"
+              className="p-2.5 bg-[#03060c] hover:bg-[#05141f] border border-[#00f0ff]/40 rounded-lg transition-all text-[#00f0ff]"
               title="View full size"
             >
-              <ExternalLink size={18} />
+              <ExternalLink size={17} />
             </button>
             <button
               onClick={() => onShare(src)}
-              className="p-2.5 bg-white/20 hover:bg-white/30 rounded-full transition-all text-white"
+              className="p-2.5 bg-[#03060c] hover:bg-[#10071a] border border-violet-400/40 rounded-lg transition-all text-violet-300"
               title="Share"
             >
-              <Share2 size={18} />
+              <Share2 size={17} />
             </button>
             <button
               onClick={() => onDownload(src)}
-              className="p-2.5 bg-cyan-500/30 hover:bg-cyan-500/50 rounded-full transition-all text-white"
+              className="p-2.5 bg-[#03060c] hover:bg-[#04170f] border border-[#00ff88]/40 rounded-lg transition-all text-[#00ff88]"
               title="Download"
             >
-              <Download size={18} />
+              <Download size={17} />
             </button>
           </div>
         </div>
@@ -406,30 +420,32 @@ const LinkPreviewCard: React.FC<{
 
   // Inline embedded browser view
   const EmbeddedBrowser = () => (
-    <span className="block mt-2 rounded-xl overflow-hidden border border-[#262626] bg-[#111] shadow-xl">
+    <span className="relative block mt-2 rounded-xl overflow-hidden border border-slate-800/90 bg-[#03060c] shadow-[0_14px_40px_rgba(0,0,0,0.88)]">
+      <span className="pointer-events-none absolute top-0 left-0 h-2.5 w-2.5 border-t border-l border-[#00f0ff]/60 z-10" aria-hidden="true" />
+      <span className="pointer-events-none absolute top-0 right-0 h-2.5 w-2.5 border-t border-r border-violet-400/55 z-10" aria-hidden="true" />
       {/* Browser toolbar */}
-      <span className="flex items-center gap-2 px-3 py-2 bg-[#161616] border-b border-[#262626]">
-        <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-red-500/80"></span>
-          <span className="w-2.5 h-2.5 rounded-full bg-yellow-500/80"></span>
-          <span className="w-2.5 h-2.5 rounded-full bg-green-500/80"></span>
+      <span className="flex items-center gap-2 px-3 py-2 bg-[#020408] border-b border-slate-800/85">
+        <span className="flex items-center gap-1" aria-hidden="true">
+          <span className="w-1.5 h-2.5 rounded-[1px] bg-[#00f0ff]/80" />
+          <span className="w-1.5 h-2 rounded-[1px] bg-violet-400/70" />
+          <span className="w-1.5 h-1.5 rounded-[1px] bg-[#00ff88]/75" />
         </span>
         {/* URL bar */}
-        <span className="flex-1 flex items-center gap-2 px-3 py-1 bg-[#0d0d0d] rounded-lg border border-[#333] text-[11px] text-gray-400 truncate font-mono">
-          <Globe size={10} className="text-gray-500 flex-shrink-0" />
+        <span className="flex-1 flex items-center gap-2 px-3 py-1 bg-[#04070d] rounded-md border border-slate-800 text-[11px] text-slate-300 truncate font-mono">
+          <Globe size={10} className="text-[#00f0ff]/80 flex-shrink-0" />
           {href}
         </span>
         {/* Actions */}
         <button
           onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}
-          className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-cyan-400 transition-colors"
+          className="p-1 rounded border border-transparent hover:border-[#00f0ff]/35 hover:bg-[#031018] text-[#64748b] hover:text-[#00f0ff] transition-colors"
           title="Open in new tab"
         >
           <ExternalLink size={13} />
         </button>
         <button
           onClick={() => { setShowEmbed(false); setIframeLoading(false); }}
-          className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-red-400 transition-colors"
+          className="p-1 rounded border border-transparent hover:border-red-500/35 hover:bg-[#140507] text-[#64748b] hover:text-red-400 transition-colors"
           title="Close browser"
         >
           <X size={13} />
@@ -437,9 +453,10 @@ const LinkPreviewCard: React.FC<{
       </span>
       {/* Loading indicator */}
       {iframeLoading && (
-        <span className="flex items-center justify-center gap-2 py-3 bg-[#0d0d0d]">
-          <Loader2 size={14} className="animate-spin text-cyan-400" />
-          <span className="text-[11px] text-gray-500">Loading page...</span>
+        <span className="relative overflow-hidden flex items-center justify-center gap-2 py-3 bg-[#020408]">
+          <span className="chat-hud-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[#00f0ff]/12 to-transparent" aria-hidden="true" />
+          <Loader2 size={14} className="animate-spin text-[#00f0ff]" />
+          <span className="text-[11px] font-mono text-[#64748b]">ESTABLISHING_LINK...</span>
         </span>
       )}
       {/* Iframe */}
@@ -488,43 +505,46 @@ const LinkPreviewCard: React.FC<{
       {!showEmbed && (
         <>
           {loading ? (
-            <span className="flex items-center gap-2 mt-2 px-3 py-2 bg-[#161616] border border-[#262626] rounded-lg">
-              <Loader2 size={12} className="animate-spin text-gray-500" />
-              <span className="text-[10px] text-gray-600">Loading preview...</span>
+            <span className="relative overflow-hidden flex items-center gap-2 mt-2 px-3 py-2 bg-[#03060c] border border-slate-800/90 rounded-lg">
+              <span className="chat-hud-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[#00f0ff]/12 to-transparent" aria-hidden="true" />
+              <Loader2 size={12} className="animate-spin text-[#00f0ff] relative" />
+              <span className="text-[10px] font-mono tracking-wider text-[#64748b] relative">RESOLVING_PREVIEW...</span>
             </span>
           ) : preview ? (
-            <span className="block mt-2 rounded-xl overflow-hidden border border-[#262626] bg-[#111] hover:border-purple-500/30 transition-all shadow-lg">
+            <span className="relative block mt-2 rounded-xl overflow-hidden border border-slate-800/90 bg-[#03060c] hover:border-violet-500/45 hover:shadow-[0_0_16px_rgba(168,85,247,0.12)] transition-all shadow-[0_10px_28px_rgba(0,0,0,0.82)]">
+              <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00f0ff]/55 z-10" aria-hidden="true" />
+              <span className="pointer-events-none absolute top-0 right-0 h-2 w-2 border-t border-r border-violet-400/55 z-10" aria-hidden="true" />
               {/* Card header — clickable */}
               <span
-                className="flex items-center gap-2 px-3 py-2 bg-[#161616] border-b border-[#262626] cursor-pointer select-none hover:bg-[#1a1a1a] transition-colors"
+                className="flex items-center gap-2 px-3 py-2 bg-[#020408] border-b border-slate-800/85 cursor-pointer select-none hover:bg-[#050b12] transition-colors"
                 onClick={() => setCollapsed(!collapsed)}
               >
                 <ChevronRight
                   size={12}
-                  className={`text-gray-500 transition-transform duration-200 ${collapsed ? '' : 'rotate-90'}`}
+                  className={`text-[#64748b] transition-transform duration-200 ${collapsed ? '' : 'rotate-90'}`}
                 />
                 {preview.favicon && (
-                  <img src={preview.favicon} alt="" className="w-4 h-4 rounded" loading="lazy" />
+                  <img src={preview.favicon} alt="" className="w-4 h-4 rounded-sm" loading="lazy" />
                 )}
-                <span className="text-[10px] text-gray-500 truncate">{preview.domain}</span>
+                <span className="text-[10px] font-mono tracking-wide text-[#00f0ff]/80 truncate">{preview.domain}</span>
               </span>
               {/* Card body — collapsible, opens inline browser on click */}
               {!collapsed && (
                 <span
                   onClick={handleLinkClick}
-                  className="flex gap-3 p-3 no-underline hover:bg-white/[0.02] transition-colors cursor-pointer"
+                  className="flex gap-3 p-3 no-underline hover:bg-[#050b12] transition-colors cursor-pointer"
                 >
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-medium text-gray-200 truncate">{preview.title}</span>
+                    <span className="block text-sm font-medium text-[#e2e8f0] truncate">{preview.title}</span>
                     {preview.description && (
-                      <span className="block text-xs text-gray-500 mt-1 line-clamp-2">{preview.description}</span>
+                      <span className="block text-xs text-[#64748b] mt-1 line-clamp-2">{preview.description}</span>
                     )}
                   </span>
                   {preview.image && (
                     <img
                       src={preview.image}
                       alt=""
-                      className="w-20 h-20 object-cover rounded-lg flex-shrink-0 bg-[#1a1a1a]"
+                      className="w-20 h-20 object-cover rounded-lg border border-slate-800 flex-shrink-0 bg-[#020408]"
                       loading="lazy"
                       onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
                     />
@@ -641,6 +661,67 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   const [showPromptTemplates, setShowPromptTemplates] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [showMemoryPanel, setShowMemoryPanel] = useState(false);
+
+  // Single-active-panel coordination across ChatBox inline panels & App drawers
+  const closeAllInlinePanels = useCallback(() => {
+    setShowExportMenu(false);
+    setShowKeyboardShortcuts(false);
+    setShowPromptTemplates(false);
+    setShowStats(false);
+    setShowMemoryPanel(false);
+    setShowVoiceCall(false);
+  }, []);
+
+  const toggleInlinePanel = useCallback(
+    (panel: 'export' | 'shortcuts' | 'templates' | 'stats' | 'memory' | 'voiceCall') => {
+      const isCurrentlyOpen =
+        (panel === 'export' && showExportMenu) ||
+        (panel === 'shortcuts' && showKeyboardShortcuts) ||
+        (panel === 'templates' && showPromptTemplates) ||
+        (panel === 'stats' && showStats) ||
+        (panel === 'memory' && showMemoryPanel) ||
+        (panel === 'voiceCall' && showVoiceCall);
+
+      if (isCurrentlyOpen) {
+        closeAllInlinePanels();
+        return;
+      }
+
+      setShowExportMenu(panel === 'export');
+      setShowKeyboardShortcuts(panel === 'shortcuts');
+      setShowPromptTemplates(panel === 'templates');
+      setShowStats(panel === 'stats');
+      setShowMemoryPanel(panel === 'memory');
+      setShowVoiceCall(panel === 'voiceCall');
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('universal-chat:panel-opened', { detail: { source: 'chatbox', panel } })
+        );
+      }
+    },
+    [
+      showExportMenu,
+      showKeyboardShortcuts,
+      showPromptTemplates,
+      showStats,
+      showMemoryPanel,
+      showVoiceCall,
+      closeAllInlinePanels,
+    ]
+  );
+
+  // Close all inline/modal panels when any outer panel opens in App
+  useEffect(() => {
+    const handlePanelOpened = (e: Event) => {
+      const detail = (e as CustomEvent<{ source?: string; panel?: string }>).detail;
+      if (detail?.source === 'app') {
+        closeAllInlinePanels();
+      }
+    };
+    window.addEventListener('universal-chat:panel-opened', handlePanelOpened);
+    return () => window.removeEventListener('universal-chat:panel-opened', handlePanelOpened);
+  }, [closeAllInlinePanels]);
   const [memoryTab, setMemoryTab] = useState<'intro' | 'agent'>('intro');
   const [memoryProfile, setMemoryProfile] = useState({ name: '', dateOfBirth: '', gender: '', nationality: '', language: '', profession: '', workplace: '', interests: '', hobbies: '' });
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
@@ -660,16 +741,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   const toolbarScrollRef = useRef<HTMLDivElement>(null);
   const [toolbarScrollHint, setToolbarScrollHint] = useState(false);
 
-  // Session stats tracking
+  // Session stats tracking (initialized client-side to avoid hydration mismatch)
   const [sessionStats, setSessionStats] = useState({
     totalMessages: 0,
     totalRequests: 0,
     totalErrors: 0,
     totalTokensUsed: 0,
-    sessionStartTime: Date.now(),
+    sessionStartTime: 0,
     requestLog: [] as Array<{ timestamp: number; tokens: number; latencyMs: number; success: boolean }>,
   });
-  const sessionIdRef = useRef<string>(`studio-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const sessionIdRef = useRef<string>('');
   const prevMessageCountRef = useRef(0);
   const statsLoadedRef = useRef(false);
 
@@ -684,6 +765,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     if (statsLoadedRef.current) return;
     statsLoadedRef.current = true;
 
+    const now = Date.now();
+    if (!sessionIdRef.current) {
+      sessionIdRef.current = `studio-${now}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+    setSessionStats(prev => (prev.sessionStartTime ? prev : { ...prev, sessionStartTime: now }));
     const sid = sessionIdRef.current;
     if (!sid) return;
 
@@ -1130,10 +1216,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       }
       // Escape: Close modals, stop editing
       if (e.key === 'Escape') {
-        setShowKeyboardShortcuts(false);
-        setShowExportMenu(false);
-        setShowStats(false);
-        setShowPromptTemplates(false);
+        closeAllInlinePanels();
         setLightboxImage(null);
         if (editingMessageId) {
           cancelEdit();
@@ -1142,12 +1225,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       // Ctrl/Cmd + /: Show keyboard shortcuts
       if ((e.ctrlKey || e.metaKey) && e.key === '/') {
         e.preventDefault();
-        setShowKeyboardShortcuts(prev => !prev);
+        toggleInlinePanel('shortcuts');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [inputText, isThinking, editingMessageId, onStopGeneration]);
+  }, [inputText, isThinking, editingMessageId, onStopGeneration, closeAllInlinePanels, toggleInlinePanel]);
 
   // Export chat functionality
   const exportChat = useCallback((format: 'md' | 'json' | 'txt') => {
@@ -1212,7 +1295,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
   // Get context limit for token display
   const getContextLimit = () => {
-    return 200000; // Anthropic Claude context window
+    return 200000; // Default context window (Gemini / OpenAI)
   };
 
   const contextLimit = getContextLimit();
@@ -1604,12 +1687,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     setSpeakingMessageId(messageId);
 
     try {
-      // Call ElevenLabs TTS API
+      // Call TTS API (returns 204 in preview mode to use browser speech synthesis)
       const response = await ttsService.synthesize(text, voiceConfig.voiceId);
 
-      if (!response.ok) {
-        // Fallback to browser speech synthesis if API fails
-        console.warn('ElevenLabs TTS failed, using browser fallback');
+      if (!response.ok || response.status === 204) {
         setIsTTSLoading(null);
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.rate = 1;
@@ -1756,63 +1837,182 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   };
 
   return (
-    <main className="chat-workspace relative flex-grow bg-black/20 flex flex-col overflow-hidden z-10">
+    <main
+      className="chat-workspace relative flex-grow flex flex-col overflow-hidden z-10 bg-[#020408]"
+      style={{
+        backgroundImage:
+          'radial-gradient(ellipse 55% 40% at 20% 0%, rgba(0, 240, 255, 0.025), transparent 65%), radial-gradient(ellipse 45% 35% at 85% 15%, rgba(168, 85, 247, 0.02), transparent 62%), linear-gradient(180deg, #020408 0%, #03060b 55%, #020409 100%)',
+      }}
+    >
+      {/* Scoped 60fps GPU-accelerated electric HUD animations */}
+      <style>{`
+        @keyframes chatHudScan {
+          0% { transform: translateY(-22%); opacity: 0; }
+          12% { opacity: 0.9; }
+          88% { opacity: 0.9; }
+          100% { transform: translateY(120vh); opacity: 0; }
+        }
+        @keyframes chatHudBeam {
+          0% { transform: translateX(-120%); opacity: 0; }
+          18% { opacity: 1; }
+          82% { opacity: 1; }
+          100% { transform: translateX(240%); opacity: 0; }
+        }
+        @keyframes chatHudShimmer {
+          0% { transform: translateX(-120%) skewX(-20deg); }
+          100% { transform: translateX(300%) skewX(-20deg); }
+        }
+        @keyframes chatHudCursorPulse {
+          0%, 48% { opacity: 1; box-shadow: 0 0 10px #00f0ff, 0 0 18px rgba(0,240,255,0.65); }
+          52%, 100% { opacity: 0.25; box-shadow: 0 0 3px rgba(0,240,255,0.3); }
+        }
+        @keyframes chatHudWaveBar {
+          0%, 100% { transform: scaleY(0.3); opacity: 0.65; }
+          50% { transform: scaleY(1); opacity: 1; }
+        }
+        @keyframes chatHudComposerPulse {
+          0%, 100% { box-shadow: 0 0 0 1px rgba(0,240,255,0.45), 0 0 16px rgba(0,240,255,0.18), inset 0 0 12px rgba(0,240,255,0.05); }
+          50% { box-shadow: 0 0 0 1px rgba(0,240,255,0.85), 0 0 26px rgba(0,240,255,0.32), inset 0 0 16px rgba(0,240,255,0.1); }
+        }
+        @keyframes chatHudRecordPulse {
+          0%, 100% { box-shadow: 0 0 0 1px rgba(248,113,113,0.55), 0 0 16px rgba(239,68,68,0.22); }
+          50% { box-shadow: 0 0 0 1px rgba(248,113,113,0.95), 0 0 26px rgba(239,68,68,0.42); }
+        }
+        @keyframes chatHudDotPulse {
+          0%, 100% { opacity: 0.65; transform: scale(0.9); }
+          50% { opacity: 1; transform: scale(1.2); }
+        }
+        .chat-hud-scan { animation: chatHudScan 11s linear infinite; }
+        .chat-hud-beam { animation: chatHudBeam 4.4s ease-in-out infinite; }
+        .chat-hud-shimmer { animation: chatHudShimmer 2.4s ease-in-out infinite; }
+        .chat-hud-cursor { animation: chatHudCursorPulse 1s steps(1, end) infinite; }
+        .chat-hud-wave-bar { transform-origin: center; animation: chatHudWaveBar 1s ease-in-out infinite; }
+        .chat-hud-dot-pulse { animation: chatHudDotPulse 2.1s ease-in-out infinite; }
+        .chat-hud-input:focus { animation: chatHudComposerPulse 2.6s ease-in-out infinite; }
+        .chat-hud-input--recording { animation: chatHudRecordPulse 1.3s ease-in-out infinite; }
 
+        @media (prefers-reduced-motion: reduce) {
+          .chat-hud-scan,
+          .chat-hud-beam,
+          .chat-hud-shimmer,
+          .chat-hud-cursor,
+          .chat-hud-wave-bar,
+          .chat-hud-dot-pulse,
+          .chat-hud-input:focus,
+          .chat-hud-input--recording {
+            animation: none !important;
+          }
+        }
+      `}</style>
 
-      <div className="flex-1 flex flex-col relative overflow-hidden bg-black/10 min-h-0">
+      {/* Faint cyan coordinate grid */}
+      <div
+        className="pointer-events-none absolute inset-0 z-0"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(0,240,255,0.022) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.022) 1px, transparent 1px)',
+          backgroundSize: '44px 44px',
+        }}
+        aria-hidden="true"
+      />
+      {/* Ultra-subtle horizontal scanline texture */}
+      <div
+        className="pointer-events-none absolute inset-0 z-0 opacity-[0.018]"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(0deg, #00f0ff 0px, #00f0ff 1px, transparent 1px, transparent 4px)',
+        }}
+        aria-hidden="true"
+      />
+      {/* Slow vertical electric sweep */}
+      <div
+        className="chat-hud-scan pointer-events-none absolute inset-x-0 top-0 z-0 h-20"
+        style={{
+          background:
+            'linear-gradient(180deg, transparent 0%, rgba(0,240,255,0.015) 72%, rgba(0,240,255,0.06) 98%, transparent 100%)',
+        }}
+        aria-hidden="true"
+      />
+
+      <div className="flex-1 flex flex-col relative overflow-hidden min-h-0 z-10">
         {/* CHAT VIEW */}
         <div className={`absolute inset-0 flex flex-col overflow-y-auto custom-scrollbar transition-opacity duration-300 ${agentSettings.workspaceMode === 'CHAT' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`} ref={scrollRef}>
-          {/* Message count header - non-sticky so it scrolls with content */}
+          {/* Message count telemetry header - non-sticky so it scrolls with content */}
           {messages.length > 0 && (
-            <div className="flex-shrink-0 flex items-center justify-between px-4 sm:px-6 py-2 border-b border-white/5">
-              <div className="flex items-center gap-2">
-                <MessageSquare size={14} className="text-gray-500" />
-                <span className="text-xs text-gray-400 font-medium">{messages.length} message{messages.length !== 1 ? 's' : ''}</span>
+            <div className="relative flex-shrink-0 flex items-center justify-between px-4 sm:px-6 py-2 bg-[#020408]/92 backdrop-blur-sm border-b border-slate-800/80">
+              <div className="flex items-center gap-2.5">
+                <span className="relative flex h-2 w-2 items-center justify-center" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-65 animate-ping" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#00f0ff] shadow-[0_0_6px_#00f0ff]" />
+                </span>
+                <span className="font-mono text-[10px] sm:text-[11px] tracking-[0.2em] uppercase text-[#e2e8f0]/90">
+                  MESSAGE_STREAM <span className="text-slate-700 mx-1">//</span>{' '}
+                  <span className="text-[#00ff88] tabular-nums">{messages.length}</span>{' '}
+                  <span className="text-[#64748b]">PACKET{messages.length !== 1 ? 'S' : ''}</span>
+                </span>
               </div>
-              <button onClick={handleToggleSearch} className={`transition-colors p-1 ${searchOpen ? 'text-cyan-400' : 'text-gray-500 hover:text-gray-300'}`} title="Search messages">
-                <Search size={14} />
+              <button
+                onClick={handleToggleSearch}
+                className={`relative flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] tracking-wider transition-all ${
+                  searchOpen
+                    ? 'border-[#00f0ff]/55 bg-[#031018] text-[#00f0ff] shadow-[0_0_10px_rgba(0,240,255,0.18)]'
+                    : 'border-slate-800 bg-[#03060b] text-[#64748b] hover:border-[#00f0ff]/40 hover:text-[#00f0ff] hover:bg-[#031018]'
+                }`}
+                title="Search messages"
+              >
+                <Search size={12} />
+                <span className="hidden sm:inline uppercase">Scan</span>
               </button>
             </div>
           )}
 
           {/* Search Bar (slides open) */}
           {searchOpen && (
-            <div className="flex-shrink-0 px-4 sm:px-6 py-2 border-b border-white/5 bg-[#0a0a0a]/60 animate-in fade-in slide-in-from-top-2 duration-200">
+            <div className="relative flex-shrink-0 px-4 sm:px-6 py-2.5 border-b border-slate-800/85 bg-[#03060b]/95 backdrop-blur-md shadow-[0_6px_24px_rgba(0,0,0,0.75)] animate-in fade-in slide-in-from-top-2 duration-200">
+              <span className="pointer-events-none absolute bottom-0 left-0 h-2 w-2 border-b border-l border-[#00f0ff]/60" aria-hidden="true" />
+              <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#00f0ff]/60" aria-hidden="true" />
               <div className="relative flex items-center">
-                <Search size={13} className="absolute left-3 text-gray-500" />
+                <span className="absolute left-3 h-1.5 w-1.5 rounded-full bg-[#00f0ff] shadow-[0_0_5px_#00f0ff] animate-pulse" aria-hidden="true" />
                 <input
                   ref={searchInputRef}
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search messages..."
-                  className="w-full bg-[#151515] border border-gray-800 rounded-lg pl-9 pr-8 py-1.5 text-xs text-gray-200 placeholder:text-gray-600 focus:outline-none focus:border-cyan-500/50 transition-colors"
+                  placeholder="SCAN_STREAM // Filter message packets..."
+                  className="w-full bg-[#020408] border border-slate-800 rounded-lg pl-8 pr-8 py-1.5 font-mono text-xs text-[#e2e8f0] placeholder:text-[#475569] focus:outline-none focus:border-[#00f0ff]/60 focus:shadow-[0_0_10px_rgba(0,240,255,0.14)] transition-all"
                 />
                 {searchQuery && (
-                  <button onClick={() => setSearchQuery("")} className="absolute right-2 text-gray-500 hover:text-gray-300 transition-colors">
+                  <button onClick={() => setSearchQuery("")} className="absolute right-2.5 text-[#64748b] hover:text-[#00f0ff] transition-colors">
                     <X size={12} />
                   </button>
                 )}
               </div>
               {searchQuery && (
-                <span className="text-[10px] text-gray-600 mt-1 block">{filteredMessages.length} result{filteredMessages.length !== 1 ? 's' : ''}</span>
+                <span className="font-mono text-[10px] tracking-[0.14em] uppercase text-[#00f0ff]/80 mt-1.5 block">
+                  {filteredMessages.length} MATCH{filteredMessages.length !== 1 ? 'ES' : ''} FOUND
+                </span>
               )}
             </div>
           )}
 
           {/* Pinned Messages Section */}
           {pinnedMessages.length > 0 && !searchOpen && (
-            <div className="flex-shrink-0 px-4 sm:px-6 py-2 border-b border-amber-500/10 bg-amber-500/[0.02]">
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <Pin size={11} className="text-amber-400" />
-                <span className="text-[10px] text-amber-400/80 font-medium uppercase tracking-widest">Pinned</span>
+            <div className="relative flex-shrink-0 px-4 sm:px-6 py-2 border-b border-[#ffaa00]/30 bg-[#090602]/92 backdrop-blur-sm">
+              <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#ffaa00]/65" aria-hidden="true" />
+              <span className="pointer-events-none absolute top-0 right-0 h-2 w-2 border-t border-r border-[#ffaa00]/65" aria-hidden="true" />
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#ffaa00] shadow-[0_0_5px_#ffaa00] animate-pulse" aria-hidden="true" />
+                <Pin size={11} className="text-[#ffaa00]" />
+                <span className="font-mono text-[10px] text-[#ffaa00]/90 font-semibold uppercase tracking-[0.2em]">
+                  Pinned_Packets // {pinnedMessages.length}
+                </span>
               </div>
               <div className="space-y-1 max-h-24 overflow-y-auto custom-scrollbar">
                 {pinnedMessages.map(pm => (
-                  <div key={pm.id} className="flex items-start gap-2 group/pin">
-                    <span className="text-[10px] text-gray-500 shrink-0 mt-0.5">[{pm.timestamp}]</span>
-                    <p className="text-[11px] text-gray-400 truncate flex-1">{pm.text.slice(0, 120)}{pm.text.length > 120 ? '...' : ''}</p>
-                    <button onClick={() => handleTogglePin(pm.id)} className="opacity-0 group-hover/pin:opacity-100 text-gray-600 hover:text-amber-400 transition-all shrink-0">
+                  <div key={pm.id} className="flex items-start gap-2 group/pin px-2 py-1 rounded bg-[#030508] border border-slate-800/80 hover:border-[#ffaa00]/35 transition-colors">
+                    <span className="font-mono text-[10px] text-[#ffaa00]/75 shrink-0 mt-0.5 tabular-nums">[{pm.timestamp}]</span>
+                    <p className="text-[11px] text-[#e2e8f0]/85 truncate flex-1">{pm.text.slice(0, 120)}{pm.text.length > 120 ? '...' : ''}</p>
+                    <button onClick={() => handleTogglePin(pm.id)} className="opacity-0 group-hover/pin:opacity-100 text-[#64748b] hover:text-[#ffaa00] transition-all shrink-0">
                       <X size={10} />
                     </button>
                   </div>
@@ -1822,15 +2022,52 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           )}
           <div className="flex flex-col p-4 sm:p-6">
             {filteredMessages.map((msg) => (
-              <div key={msg.id} className={`group mb-8 animate-in fade-in slide-in-from-bottom-2 duration-300 flex flex-col ${msg.sender === 'YOU' ? 'items-end' : 'items-start'}`}>
-                <div className={`flex items-baseline gap-3 mb-1 ${msg.sender === 'YOU' ? 'flex-row-reverse' : 'flex-row'}`}>
-                  <span className={`font-bold text-[10px] tracking-widest uppercase px-1.5 py-0.5 rounded-sm ${msg.sender === 'YOU' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20'}`}>
-                    {msg.sender === 'AGENT' ? agentSettings.agentName : msg.sender}:
+              <div key={msg.id} className={`group mb-7 animate-in fade-in slide-in-from-bottom-2 duration-300 flex flex-col ${msg.sender === 'YOU' ? 'items-end' : 'items-start'}`}>
+                <div className={`flex items-center gap-2.5 mb-1.5 ${msg.sender === 'YOU' ? 'flex-row-reverse' : 'flex-row'}`}>
+                  <span
+                    className={`inline-flex items-center gap-1.5 font-mono font-bold text-[10px] tracking-[0.18em] uppercase px-2 py-0.5 rounded border ${
+                      msg.sender === 'YOU'
+                        ? 'bg-[#03120c] text-[#00ff88] border-[#00ff88]/35'
+                        : 'bg-[#031018] text-[#00f0ff] border-[#00f0ff]/35'
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        msg.sender === 'YOU'
+                          ? 'bg-[#00ff88] shadow-[0_0_5px_#00ff88]'
+                          : 'bg-[#00f0ff] shadow-[0_0_5px_#00f0ff]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {msg.sender === 'AGENT' ? agentSettings.agentName : msg.sender}
                   </span>
-                  <span className="text-[9px] text-gray-700 select-none tabular-nums">[{msg.timestamp}]</span>
+                  <span className="font-mono text-[9.5px] text-[#64748b] select-none tabular-nums">[{msg.timestamp}]</span>
                 </div>
 
-                <div className={`max-w-[85%] sm:max-w-[75%] px-4 border-l ${msg.sender === 'YOU' ? 'border-l-0 border-r text-right border-emerald-500/20' : 'border-l border-cyan-500/20'} mb-2`}>
+                <div
+                  className={`relative max-w-[88%] sm:max-w-[78%] px-4 py-3 mb-2 rounded-lg backdrop-blur-sm bg-[#04080f]/92 border ${
+                    msg.sender === 'YOU'
+                      ? 'text-right border-slate-800/85 border-r-2 border-r-[#00ff88]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,255,136,0.06)]'
+                      : 'text-left border-slate-800/85 border-l-2 border-l-[#00f0ff]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,240,255,0.06)]'
+                  }`}
+                >
+                  {/* Subtle corner reticle ticks */}
+                  <span
+                    className={`pointer-events-none absolute top-0 h-2 w-2 border-t ${
+                      msg.sender === 'YOU'
+                        ? 'left-0 border-l border-[#00ff88]/40'
+                        : 'right-0 border-r border-[#00f0ff]/40'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`pointer-events-none absolute bottom-0 h-2 w-2 border-b ${
+                      msg.sender === 'YOU'
+                        ? 'left-0 border-l border-[#00ff88]/40'
+                        : 'right-0 border-r border-[#00f0ff]/40'
+                    }`}
+                    aria-hidden="true"
+                  />
                   {/* Editing mode for user messages */}
                   {editingMessageId === msg.id ? (
                     <div className="flex flex-col gap-2">
@@ -1839,56 +2076,58 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                         value={editingText}
                         onChange={(e) => setEditingText(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && submitEdit()}
-                        className="w-full bg-black/40 border border-emerald-500/50 rounded px-3 py-2 text-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500/30"
+                        className="w-full bg-[#020408] border border-[#00ff88]/55 rounded-md px-3 py-2 text-[#e2e8f0] text-sm focus:outline-none focus:shadow-[0_0_10px_rgba(0,255,136,0.16)]"
                         autoFocus
                       />
                       <div className="flex gap-2 justify-end">
-                        <button onClick={cancelEdit} className="text-[10px] text-gray-500 hover:text-gray-300 px-2 py-1">
+                        <button onClick={cancelEdit} className="font-mono text-[10px] text-slate-400 hover:text-[#e2e8f0] px-2.5 py-1 rounded border border-slate-800 hover:border-slate-700 transition-colors">
                           Cancel
                         </button>
-                        <button onClick={submitEdit} className="text-[10px] text-emerald-400 hover:text-emerald-300 px-2 py-1 bg-emerald-500/10 rounded border border-emerald-500/20">
+                        <button onClick={submitEdit} className="font-mono text-[10px] text-[#00ff88] hover:text-emerald-200 px-2.5 py-1 bg-[#03120c] rounded border border-[#00ff88]/45 transition-all">
                           Send
                         </button>
                       </div>
                     </div>
                   ) : msg.isImage ? (
-                    <div className="relative group/img overflow-hidden rounded-lg border border-cyan-500/30 shadow-2xl cursor-pointer" onClick={() => onUpdateSettings({ ...agentSettings, canvas: { content: msg.text, type: 'image', title: 'Asset View' }, workspaceMode: 'CANVAS' })}>
+                    <div className="relative group/img overflow-hidden rounded-lg border border-slate-800 hover:border-[#00f0ff]/45 shadow-[0_10px_28px_rgba(0,0,0,0.8)] cursor-pointer transition-colors" onClick={() => onUpdateSettings({ ...agentSettings, canvas: { content: msg.text, type: 'image', title: 'Asset View' }, workspaceMode: 'CANVAS' })}>
                       <img src={msg.text} alt="Synth" className="max-w-full transition-transform duration-500 group-hover/img:scale-105" />
                     </div>
                   ) : msg.imagePreview ? (
                     // User uploaded image with preview
                     <div className="space-y-3">
-                      <div className="relative group/img overflow-hidden rounded-lg border border-emerald-500/30 shadow-lg max-w-[300px]">
+                      <div className="relative group/img overflow-hidden rounded-lg border border-[#00ff88]/30 shadow-lg max-w-[300px]">
                         <img src={msg.imagePreview} alt="Uploaded" className="max-w-full transition-transform duration-300 group-hover/img:scale-105" />
                       </div>
-                      <p className="text-sm text-gray-300">{msg.text.replace(/\[Uploaded Image:.*?\]\n\n/g, '')}</p>
+                      <p className="text-sm text-[#e2e8f0]">{msg.text.replace(/\[Uploaded Image:.*?\]\n\n/g, '')}</p>
                     </div>
                   ) : msg.fileAttachment ? (
                     // File upload card with proper icon and metadata
                     <div className={msg.text.trim() ? 'space-y-3' : ''}>
-                      <div className="flex items-center gap-3 px-4 py-3 rounded-lg border border-gray-700/60 bg-gray-900/50 max-w-[340px]">
-                        <div className="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center bg-gray-800/80 border border-gray-700/40">
+                      <div className="relative flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-800 bg-[#020408] max-w-[340px]">
+                        <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00f0ff]/50" aria-hidden="true" />
+                        <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#00ff88]/50" aria-hidden="true" />
+                        <div className="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center bg-[#04080f] border border-slate-800">
                           {(() => {
                             const t = msg.fileAttachment!.type;
                             if (t === 'pdf') return <FileText size={20} className="text-red-400" />;
                             if (t === 'doc' || t === 'docx') return <FileText size={20} className="text-blue-400" />;
-                            if (t === 'csv' || t === 'tsv' || t === 'spreadsheet') return <Table2 size={20} className="text-green-400" />;
-                            if (t === 'code') return <FileCode size={20} className="text-yellow-400" />;
-                            if (t === 'image') return <ImageIcon size={20} className="text-purple-400" />;
+                            if (t === 'csv' || t === 'tsv' || t === 'spreadsheet') return <Table2 size={20} className="text-[#00ff88]" />;
+                            if (t === 'code') return <FileCode size={20} className="text-[#ffaa00]" />;
+                            if (t === 'image') return <ImageIcon size={20} className="text-violet-400" />;
                             if (t === 'video') return <Video size={20} className="text-pink-400" />;
-                            return <FileText size={20} className="text-gray-400" />;
+                            return <FileText size={20} className="text-[#00f0ff]" />;
                           })()}
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-gray-200 truncate">{msg.fileAttachment!.name}</p>
-                          <p className="text-[11px] text-gray-500">
+                        <div className="flex-1 min-w-0 text-left">
+                          <p className="text-sm font-medium text-[#e2e8f0] truncate">{msg.fileAttachment!.name}</p>
+                          <p className="font-mono text-[10.5px] text-[#64748b]">
                             {msg.fileAttachment!.type.toUpperCase()} &middot; {msg.fileAttachment!.sizeKB >= 1024 ? `${(msg.fileAttachment!.sizeKB / 1024).toFixed(1)}MB` : `${msg.fileAttachment!.sizeKB}KB`}
                             {msg.fileAttachment!.meta ? ` · ${msg.fileAttachment!.meta}` : ''}
                           </p>
                         </div>
                       </div>
                       {msg.text.trim() && (
-                        <div className="markdown-body text-[15px] leading-[1.7] text-gray-100 max-w-none">
+                        <div className="markdown-body text-[15px] leading-[1.7] text-[#e2e8f0] max-w-none">
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
                             rehypePlugins={[rehypeKatex]}
@@ -1902,7 +2141,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       )}
                     </div>
                   ) : (
-                    <div className="markdown-body text-[15px] leading-[1.7] text-gray-100 max-w-none">
+                    <div className="markdown-body text-[15px] leading-[1.7] text-[#e2e8f0] max-w-none">
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
                         rehypePlugins={[rehypeKatex]}
@@ -1912,16 +2151,19 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       >
                         {msg.text}
                       </ReactMarkdown>
-                      {/* Streaming cursor indicator */}
+                      {/* Glowing electric cyan block streaming cursor */}
                       {msg.isStreaming && (
-                        <span className="inline-block w-2 h-5 ml-1 bg-cyan-400 animate-pulse rounded-sm" />
+                        <span
+                          className="chat-hud-cursor inline-block w-2.5 h-[1.15em] ml-1.5 align-middle bg-[#00f0ff] rounded-[1px]"
+                          aria-hidden="true"
+                        />
                       )}
                     </div>
                   )}
                   {msg.groundingUrls && msg.groundingUrls.length > 0 && (
                     <div className="mt-4 flex flex-wrap gap-2">
                       {msg.groundingUrls.map((url, i) => (
-                        <button key={i} onClick={() => mountPortal(url)} className="flex items-center gap-1.5 text-[9px] text-cyan-400 hover:text-white transition-all bg-cyan-500/10 px-2 py-1 rounded border border-cyan-500/20 hover:border-cyan-400 shadow-sm">
+                        <button key={i} onClick={() => mountPortal(url)} className="flex items-center gap-1.5 font-mono text-[9.5px] tracking-wider text-[#00f0ff] hover:text-white transition-all bg-[#031018] hover:bg-[#051a28] px-2.5 py-1 rounded border border-[#00f0ff]/30 hover:border-[#00f0ff]/70">
                           <Globe size={10} /> OPEN_PORTAL_{i + 1}
                         </button>
                       ))}
@@ -1929,62 +2171,62 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   )}
                 </div>
 
-                {/* Message Action Buttons */}
+                {/* Message Action Buttons — smoked obsidian micro-badges */}
                 {editingMessageId !== msg.id && (
-                  <div className={`flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200 ${msg.sender === 'YOU' ? 'flex-row-reverse' : 'flex-row'}`}>
+                  <div className={`flex items-center gap-1.5 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200 ${msg.sender === 'YOU' ? 'flex-row-reverse' : 'flex-row'}`}>
                     {msg.sender === 'AGENT' ? (
                       <>
-                        {/* Agent Message Actions: Thumbs Up, Thumbs Down, Copy, Refresh, Share, Speaker */}
+                        {/* Agent Message Actions: Thumbs Up, Thumbs Down, Copy, Refresh, Share, Pin, Speaker */}
                         <button
                           onClick={() => handleLike(msg.id)}
-                          className={`p-1.5 rounded transition-all ${likedMessages.has(msg.id) ? 'text-emerald-400 bg-emerald-500/10' : 'text-gray-600 hover:text-emerald-400 hover:bg-emerald-500/10'}`}
+                          className={`p-1.5 rounded-md border transition-all ${likedMessages.has(msg.id) ? 'text-[#00ff88] bg-[#03120c] border-[#00ff88]/50' : 'bg-[#03060b] border-slate-800/90 text-[#64748b] hover:text-[#00ff88] hover:bg-[#03120c] hover:border-[#00ff88]/40'}`}
                           title="Positive Feedback"
                         >
-                          <ThumbsUp size={14} />
+                          <ThumbsUp size={13} />
                         </button>
                         <button
                           onClick={() => handleDislike(msg.id)}
-                          className={`p-1.5 rounded transition-all ${dislikedMessages.has(msg.id) ? 'text-red-400 bg-red-500/10' : 'text-gray-600 hover:text-red-400 hover:bg-red-500/10'}`}
+                          className={`p-1.5 rounded-md border transition-all ${dislikedMessages.has(msg.id) ? 'text-red-400 bg-[#140507] border-red-500/50' : 'bg-[#03060b] border-slate-800/90 text-[#64748b] hover:text-red-400 hover:bg-[#140507] hover:border-red-500/40'}`}
                           title="Negative Feedback"
                         >
-                          <ThumbsDown size={14} />
+                          <ThumbsDown size={13} />
                         </button>
                         <button
                           onClick={() => handleCopy(msg.id, msg.text)}
-                          className={`p-1.5 rounded transition-all ${copiedId === msg.id ? 'text-cyan-400 bg-cyan-500/10' : 'text-gray-600 hover:text-cyan-400 hover:bg-cyan-500/10'}`}
+                          className={`p-1.5 rounded-md border transition-all ${copiedId === msg.id ? 'text-[#00f0ff] bg-[#031018] border-[#00f0ff]/55' : 'bg-[#03060b] border-slate-800/90 text-[#64748b] hover:text-[#00f0ff] hover:bg-[#031018] hover:border-[#00f0ff]/40'}`}
                           title={copiedId === msg.id ? "Copied!" : "Copy Response"}
                         >
-                          {copiedId === msg.id ? <Check size={14} /> : <Copy size={14} />}
+                          {copiedId === msg.id ? <Check size={13} /> : <Copy size={13} />}
                         </button>
                         <button
                           onClick={() => onRegenerateResponse?.()}
-                          className="p-1.5 text-gray-600 hover:text-purple-400 hover:bg-purple-500/10 rounded transition-all"
+                          className="p-1.5 rounded-md border bg-[#03060b] border-slate-800/90 text-[#64748b] hover:text-violet-300 hover:bg-[#0c0614] hover:border-violet-400/40 transition-all"
                           title="Regenerate Response"
                         >
-                          <RefreshCw size={14} />
+                          <RefreshCw size={13} />
                         </button>
                         <button
                           onClick={() => handleShare(msg.text)}
-                          className="p-1.5 text-gray-600 hover:text-blue-400 hover:bg-blue-500/10 rounded transition-all"
+                          className="p-1.5 rounded-md border bg-[#03060b] border-slate-800/90 text-[#64748b] hover:text-sky-300 hover:bg-[#04101a] hover:border-sky-400/40 transition-all"
                           title="Share Response"
                         >
-                          <Share2 size={14} />
+                          <Share2 size={13} />
                         </button>
                         <button
                           onClick={() => handleTogglePin(msg.id)}
-                          className={`p-1.5 rounded transition-all ${pinnedMessageIds.has(msg.id) ? 'text-amber-400 bg-amber-500/10' : 'text-gray-600 hover:text-amber-400 hover:bg-amber-500/10'}`}
+                          className={`p-1.5 rounded-md border transition-all ${pinnedMessageIds.has(msg.id) ? 'text-[#ffaa00] bg-[#120c02] border-[#ffaa00]/50' : 'bg-[#03060b] border-slate-800/90 text-[#64748b] hover:text-[#ffaa00] hover:bg-[#120c02] hover:border-[#ffaa00]/40'}`}
                           title={pinnedMessageIds.has(msg.id) ? "Unpin message" : "Pin message"}
                         >
-                          <Pin size={14} />
+                          <Pin size={13} />
                         </button>
                         <button
                           onClick={() => handleSpeak(msg.id, msg.text)}
                           disabled={isTTSLoading === msg.id}
-                          className={`p-1.5 rounded transition-all ${isTTSLoading === msg.id
-                            ? 'text-yellow-400 bg-yellow-500/10 cursor-wait'
+                          className={`p-1.5 rounded-md border transition-all ${isTTSLoading === msg.id
+                            ? 'text-[#ffaa00] bg-[#120c02] border-[#ffaa00]/45 cursor-wait'
                             : speakingMessageId === msg.id
-                              ? 'text-cyan-400 bg-cyan-500/10 animate-pulse'
-                              : 'text-gray-600 hover:text-cyan-400 hover:bg-cyan-500/10'
+                              ? 'text-[#00f0ff] bg-[#031018] border-[#00f0ff]/60 animate-pulse'
+                              : 'bg-[#03060b] border-slate-800/90 text-[#64748b] hover:text-[#00f0ff] hover:bg-[#031018] hover:border-[#00f0ff]/40'
                             }`}
                           title={
                             isTTSLoading === msg.id
@@ -1995,11 +2237,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                           }
                         >
                           {isTTSLoading === msg.id ? (
-                            <Loader2 size={14} className="animate-spin" />
+                            <Loader2 size={13} className="animate-spin" />
                           ) : speakingMessageId === msg.id ? (
-                            <VolumeX size={14} />
+                            <VolumeX size={13} />
                           ) : (
-                            <Volume2 size={14} />
+                            <Volume2 size={13} />
                           )}
                         </button>
                       </>
@@ -2008,17 +2250,17 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                         {/* User Message Actions: Copy, Edit */}
                         <button
                           onClick={() => handleCopy(msg.id, msg.text)}
-                          className={`p-1.5 rounded transition-all ${copiedId === msg.id ? 'text-emerald-400 bg-emerald-500/10' : 'text-gray-600 hover:text-emerald-400 hover:bg-emerald-500/10'}`}
+                          className={`p-1.5 rounded-md border transition-all ${copiedId === msg.id ? 'text-[#00ff88] bg-[#03120c] border-[#00ff88]/50' : 'bg-[#03060b] border-slate-800/90 text-[#64748b] hover:text-[#00ff88] hover:bg-[#03120c] hover:border-[#00ff88]/40'}`}
                           title={copiedId === msg.id ? "Copied!" : "Copy Message"}
                         >
-                          {copiedId === msg.id ? <Check size={14} /> : <Copy size={14} />}
+                          {copiedId === msg.id ? <Check size={13} /> : <Copy size={13} />}
                         </button>
                         <button
                           onClick={() => startEditing(msg.id, msg.text)}
-                          className="p-1.5 text-gray-600 hover:text-emerald-400 hover:bg-emerald-500/10 rounded transition-all"
+                          className="p-1.5 rounded-md border bg-[#03060b] border-slate-800/90 text-[#64748b] hover:text-[#00ff88] hover:bg-[#03120c] hover:border-[#00ff88]/40 transition-all"
                           title="Edit & Resend"
                         >
-                          <Pencil size={14} />
+                          <Pencil size={13} />
                         </button>
                       </>
                     )}
@@ -2026,32 +2268,42 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                 )}
               </div>
             ))}
-            {/* Enhanced Thinking Indicator with Stop Button */}
+            {/* Live Neural Transmission Thinking Indicator with Stop Button */}
             {isThinking && (
-              <div className="flex items-center gap-4 mb-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                <div className="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-cyan-500/10 to-purple-500/10 border border-cyan-500/20 rounded-xl">
-                  <div className="flex items-center gap-2">
-                    <div className="relative">
-                      <Sparkles size={16} className="text-cyan-400 animate-pulse" />
-                      <div className="absolute inset-0 bg-cyan-400/20 blur-md animate-ping"></div>
-                    </div>
-                    <span className="text-cyan-400 text-xs font-medium">
-                      {thinkingMessage}{'.'.repeat(thinkingDots)}
-                    </span>
+              <div className="flex flex-wrap items-center gap-3 mb-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <div className="relative overflow-hidden flex items-center gap-3.5 px-4 py-2.5 bg-[#03060c] backdrop-blur-md border border-slate-800/90 rounded-lg shadow-[0_10px_28px_rgba(0,0,0,0.85)]">
+                  {/* Animated top transmission beam */}
+                  <span className="chat-hud-beam pointer-events-none absolute top-0 left-0 h-[1px] w-1/2 bg-gradient-to-r from-transparent via-[#00f0ff]/85 to-transparent" aria-hidden="true" />
+                  <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00f0ff]/65" aria-hidden="true" />
+                  <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-violet-400/65" aria-hidden="true" />
+
+                  {/* Pulsing circuit dots */}
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    <span className="chat-hud-dot-pulse w-1.5 h-1.5 bg-[#00f0ff] rounded-full shadow-[0_0_5px_#00f0ff]" />
+                    <span className="chat-hud-dot-pulse w-1.5 h-1.5 bg-violet-400 rounded-full shadow-[0_0_5px_#a855f7]" style={{ animationDelay: '0.25s' }} />
+                    <span className="chat-hud-dot-pulse w-1.5 h-1.5 bg-[#00ff88] rounded-full shadow-[0_0_5px_#00ff88]" style={{ animationDelay: '0.5s' }} />
                   </div>
-                  <div className="flex gap-0.5">
-                    <span className="w-1.5 h-1.5 bg-cyan-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
-                    <span className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
-                    <span className="w-1.5 h-1.5 bg-pink-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
-                  </div>
+
+                  {/* Mini animated SVG waveform/equalizer */}
+                  <svg viewBox="0 0 28 16" className="h-4 w-7 shrink-0" aria-hidden="true">
+                    <rect x="1" y="2" width="3" height="12" rx="1" fill="#00f0ff" className="chat-hud-wave-bar" style={{ animationDelay: '0s' }} />
+                    <rect x="6.5" y="1" width="3" height="14" rx="1" fill="#38bdf8" className="chat-hud-wave-bar" style={{ animationDelay: '0.18s' }} />
+                    <rect x="12" y="2.5" width="3" height="11" rx="1" fill="#a855f7" className="chat-hud-wave-bar" style={{ animationDelay: '0.36s' }} />
+                    <rect x="17.5" y="1" width="3" height="14" rx="1" fill="#00ff88" className="chat-hud-wave-bar" style={{ animationDelay: '0.54s' }} />
+                    <rect x="23" y="2" width="3" height="12" rx="1" fill="#00f0ff" className="chat-hud-wave-bar" style={{ animationDelay: '0.72s' }} />
+                  </svg>
+
+                  <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#e2e8f0] font-semibold">
+                    {thinkingMessage}<span className="text-[#00f0ff]">{'.'.repeat(thinkingDots)}</span>
+                  </span>
                 </div>
                 {onStopGeneration && (
                   <button
                     onClick={onStopGeneration}
-                    className="flex items-center gap-2 px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 hover:border-red-500/50 rounded-lg text-red-400 text-xs font-medium transition-all group"
+                    className="flex items-center gap-2 px-3.5 py-2.5 bg-[#140507] hover:bg-[#1f070a] border border-red-500/45 hover:border-red-400/75 rounded-lg font-mono text-[11px] uppercase tracking-wider text-red-400 hover:text-red-300 transition-all group"
                     title="Stop generation (Ctrl+Shift+S)"
                   >
-                    <Square size={12} className="group-hover:scale-110 transition-transform" />
+                    <Square size={11} className="group-hover:scale-110 transition-transform" />
                     <span>Stop</span>
                   </button>
                 )}
@@ -2061,44 +2313,44 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         </div>
 
         {/* PORTAL VIEW */}
-        <div className={`absolute inset-0 bg-[#050505] transition-opacity duration-300 ${agentSettings.workspaceMode === 'PORTAL' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`}>
+        <div className={`absolute inset-0 bg-[#020408] transition-opacity duration-300 ${agentSettings.workspaceMode === 'PORTAL' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`}>
           <div className="h-full flex flex-col">
-            <div className="bg-[#111] p-2 flex items-center gap-3 border-b border-gray-800">
-              <div className="flex-grow bg-black/50 border border-gray-800 rounded px-3 py-1.5 flex items-center gap-3 overflow-hidden">
-                <Globe size={12} className="text-cyan-600 flex-shrink-0" />
-                <span className="text-[10px] text-gray-400 truncate font-mono uppercase tracking-widest">{agentSettings.portalUrl}</span>
+            <div className="bg-[#03060b] p-2 flex items-center gap-3 border-b border-slate-800/85">
+              <div className="flex-grow bg-[#020408] border border-slate-800 rounded px-3 py-1.5 flex items-center gap-3 overflow-hidden">
+                <Globe size={12} className="text-[#00f0ff] flex-shrink-0" />
+                <span className="text-[10px] text-slate-300 truncate font-mono uppercase tracking-widest">{agentSettings.portalUrl}</span>
               </div>
-              <button onClick={() => window.open(agentSettings.portalUrl, '_blank')} className="text-gray-500 hover:text-cyan-400 p-1.5 transition-colors">
+              <button onClick={() => window.open(agentSettings.portalUrl, '_blank')} className="text-[#64748b] hover:text-[#00f0ff] p-1.5 rounded border border-transparent hover:border-[#00f0ff]/35 hover:bg-[#031018] transition-colors">
                 <ExternalLink size={16} />
               </button>
             </div>
-            <div className="flex-grow relative bg-[#0a0a0a]">
-              <iframe src={agentSettings.portalUrl} className="w-full h-full border-none opacity-90 hover:opacity-100 transition-opacity" title="Web Browser" />
+            <div className="flex-grow relative bg-[#020408]">
+              <iframe src={agentSettings.portalUrl} className="w-full h-full border-none opacity-95 hover:opacity-100 transition-opacity" title="Web Browser" />
             </div>
           </div>
         </div>
 
         {/* CANVAS VIEW */}
-        <div className={`absolute inset-0 bg-[#080808] transition-opacity duration-300 ${agentSettings.workspaceMode === 'CANVAS' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`}>
+        <div className={`absolute inset-0 bg-[#020408] transition-opacity duration-300 ${agentSettings.workspaceMode === 'CANVAS' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`}>
           <div className="h-full flex flex-col overflow-hidden">
-            <div className="p-4 bg-[#111] border-b border-gray-800 flex justify-between items-center shadow-md">
+            <div className="p-4 bg-[#03060b] border-b border-slate-800/85 flex justify-between items-center shadow-md">
               <div className="flex items-center gap-3">
                 {/* File type icon based on extension */}
-                {agentSettings.canvas.title?.toLowerCase().endsWith('.json') ? <FileCode size={18} className="text-yellow-400" /> :
-                  agentSettings.canvas.title?.toLowerCase().endsWith('.js') || agentSettings.canvas.title?.toLowerCase().endsWith('.ts') ? <FileCode size={18} className="text-yellow-400" /> :
-                    agentSettings.canvas.title?.toLowerCase().endsWith('.py') ? <FileCode size={18} className="text-blue-400" /> :
+                {agentSettings.canvas.title?.toLowerCase().endsWith('.json') ? <FileCode size={18} className="text-[#ffaa00]" /> :
+                  agentSettings.canvas.title?.toLowerCase().endsWith('.js') || agentSettings.canvas.title?.toLowerCase().endsWith('.ts') ? <FileCode size={18} className="text-[#ffaa00]" /> :
+                    agentSettings.canvas.title?.toLowerCase().endsWith('.py') ? <FileCode size={18} className="text-sky-400" /> :
                       agentSettings.canvas.title?.toLowerCase().endsWith('.html') || agentSettings.canvas.title?.toLowerCase().endsWith('.css') ? <Layout size={18} className="text-orange-400" /> :
-                        agentSettings.canvas.type === 'code' ? <FileCode size={18} className="text-purple-400" /> :
+                        agentSettings.canvas.type === 'code' ? <FileCode size={18} className="text-violet-400" /> :
                           agentSettings.canvas.type === 'video' ? <Video size={18} className="text-red-400" /> :
-                            agentSettings.canvas.type === 'image' ? <ImageIcon size={18} className="text-cyan-400" /> :
+                            agentSettings.canvas.type === 'image' ? <ImageIcon size={18} className="text-[#00f0ff]" /> :
                               agentSettings.canvas.type === 'html' ? <Layout size={18} className="text-orange-400" /> :
-                                <FileText size={18} className="text-emerald-400" />}
-                <span className="text-xs font-mono uppercase tracking-widest text-gray-400 font-bold">
+                                <FileText size={18} className="text-[#00ff88]" />}
+                <span className="text-xs font-mono uppercase tracking-widest text-[#e2e8f0] font-bold">
                   {agentSettings.canvas.title?.replace('UPLOAD_', '') || 'WORKSPACE'}
                 </span>
                 {/* File size indicator if it's an upload */}
                 {agentSettings.canvas.title?.startsWith('UPLOAD_') && agentSettings.canvas.content && (
-                  <span className="text-[10px] text-gray-500 bg-gray-800 px-2 py-0.5 rounded">
+                  <span className="text-[10px] font-mono text-[#00f0ff] bg-[#031018] border border-[#00f0ff]/30 px-2 py-0.5 rounded">
                     {(agentSettings.canvas.content.length / 1024).toFixed(1)}KB
                   </span>
                 )}
@@ -2127,7 +2379,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                         }
                       });
                     }}
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 hover:border-cyan-500/50 text-cyan-400 hover:text-cyan-300 transition-all text-sm font-medium"
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#031018] hover:bg-[#051a26] border border-[#00f0ff]/35 hover:border-[#00f0ff]/60 text-[#00f0ff] transition-all text-sm font-medium"
                     title="Send file to chat for analysis"
                   >
                     <Send size={14} />
@@ -2148,7 +2400,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       }
                     });
                   }}
-                  className="p-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 hover:border-red-500/50 text-red-400 hover:text-red-300 transition-all"
+                  className="p-2 rounded-lg bg-[#140507] hover:bg-[#1f070a] border border-red-500/35 hover:border-red-400/60 text-red-400 hover:text-red-300 transition-all"
                   title="Close preview"
                 >
                   <X size={18} />
@@ -2165,7 +2417,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       </div>
 
       {/* Token Counter & Tools Bar */}
-      <div className="chat-toolbar-surface relative z-40 border-y border-cyan-500/20 bg-[#060d16]/90 backdrop-blur-md text-[11px]">
+      <div className="chat-toolbar-surface relative z-40 overflow-visible border-y border-slate-800/85 bg-[#020408]/95 backdrop-blur-md text-[11px] shadow-[0_-6px_24px_rgba(0,0,0,0.8)]">
+        {/* Thin animated electric light-trace along top border */}
+        <div className="pointer-events-none absolute top-0 inset-x-0 h-[1px] overflow-hidden" aria-hidden="true">
+          <span className="chat-hud-beam block h-full w-1/3 bg-gradient-to-r from-transparent via-[#00f0ff]/65 to-transparent" />
+        </div>
         <div
           ref={toolbarScrollRef}
           className={`flex items-center gap-1.5 px-3 py-1.5 overflow-x-auto scrollbar-hide transition-colors duration-500 ${toolbarScrollHint ? 'bg-gradient-to-r from-purple-500/5 via-cyan-500/8 to-purple-500/5' : ''}`}
@@ -2173,8 +2429,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         >
           {/* Export Button */}
           <button
-            onClick={() => { setShowExportMenu(!showExportMenu); setShowKeyboardShortcuts(false); setShowPromptTemplates(false); setShowStats(false); setShowMemoryPanel(false); }}
-            className={`toolbar-control toolbar-control--cyan rounded-full border border-transparent text-gray-400 hover:text-cyan-200 hover:border-cyan-500/30 hover:bg-cyan-500/5 transition-all ${showExportMenu ? 'is-active border-cyan-400/60 bg-cyan-500/15 text-cyan-200 shadow-[0_0_12px_rgba(0,240,255,0.3)]' : ''}`}
+            onClick={() => toggleInlinePanel('export')}
+            className={`toolbar-control toolbar-control--cyan rounded-full border border-transparent text-[#64748b] hover:text-[#00f0ff] hover:border-[#00f0ff]/30 hover:bg-[#031018] transition-all ${showExportMenu ? 'is-active border-[#00f0ff]/55 bg-[#031018] text-[#00f0ff]' : ''}`}
             aria-pressed={showExportMenu}
             title="Export chat"
           >
@@ -2184,8 +2440,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
           {/* Shortcuts Button */}
           <button
-            onClick={() => { setShowKeyboardShortcuts(!showKeyboardShortcuts); setShowExportMenu(false); setShowPromptTemplates(false); setShowStats(false); setShowMemoryPanel(false); }}
-            className={`toolbar-control toolbar-control--blue rounded-full border border-transparent text-gray-400 hover:text-cyan-200 hover:border-cyan-500/30 hover:bg-cyan-500/5 transition-all ${showKeyboardShortcuts ? 'is-active border-cyan-400/60 bg-cyan-500/15 text-cyan-200 shadow-[0_0_12px_rgba(0,240,255,0.3)]' : ''}`}
+            onClick={() => toggleInlinePanel('shortcuts')}
+            className={`toolbar-control toolbar-control--blue rounded-full border border-transparent text-[#64748b] hover:text-[#00f0ff] hover:border-[#00f0ff]/30 hover:bg-[#031018] transition-all ${showKeyboardShortcuts ? 'is-active border-[#00f0ff]/55 bg-[#031018] text-[#00f0ff]' : ''}`}
             aria-pressed={showKeyboardShortcuts}
             title="Keyboard shortcuts (Ctrl+/)"
           >
@@ -2195,8 +2451,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
           {/* Templates Button */}
           <button
-            onClick={() => { setShowPromptTemplates(!showPromptTemplates); setShowExportMenu(false); setShowKeyboardShortcuts(false); setShowStats(false); setShowMemoryPanel(false); }}
-            className={`toolbar-control toolbar-control--purple rounded-full border border-transparent text-gray-400 hover:text-violet-200 hover:border-violet-500/30 hover:bg-violet-500/5 transition-all ${showPromptTemplates ? 'is-active border-violet-400/60 bg-violet-500/15 text-violet-200 shadow-[0_0_12px_rgba(168,85,247,0.3)]' : ''}`}
+            onClick={() => toggleInlinePanel('templates')}
+            className={`toolbar-control toolbar-control--purple rounded-full border border-transparent text-[#64748b] hover:text-violet-300 hover:border-violet-400/30 hover:bg-[#0c0614] transition-all ${showPromptTemplates ? 'is-active border-violet-400/55 bg-[#0c0614] text-violet-300' : ''}`}
             aria-pressed={showPromptTemplates}
             title="Prompt templates"
           >
@@ -2206,8 +2462,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
           {/* Stats Button */}
           <button
-            onClick={() => { setShowStats(!showStats); setShowExportMenu(false); setShowKeyboardShortcuts(false); setShowPromptTemplates(false); setShowMemoryPanel(false); }}
-            className={`toolbar-control toolbar-control--emerald rounded-full border border-transparent text-gray-400 hover:text-emerald-200 hover:border-emerald-500/30 hover:bg-emerald-500/5 transition-all ${showStats ? 'is-active border-emerald-400/60 bg-emerald-500/15 text-emerald-200 shadow-[0_0_12px_rgba(0,255,136,0.25)]' : ''}`}
+            onClick={() => toggleInlinePanel('stats')}
+            className={`toolbar-control toolbar-control--emerald rounded-full border border-transparent text-[#64748b] hover:text-[#00ff88] hover:border-[#00ff88]/30 hover:bg-[#03120c] transition-all ${showStats ? 'is-active border-[#00ff88]/55 bg-[#03120c] text-[#00ff88]' : ''}`}
             aria-pressed={showStats}
             title="Session statistics"
           >
@@ -2217,8 +2473,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
           {/* Memory Button */}
           <button
-            onClick={() => { setShowMemoryPanel(!showMemoryPanel); setShowExportMenu(false); setShowKeyboardShortcuts(false); setShowPromptTemplates(false); setShowStats(false); }}
-            className={`toolbar-control toolbar-control--amber rounded-full border border-transparent text-gray-400 hover:text-violet-200 hover:border-violet-500/30 hover:bg-violet-500/5 transition-all ${showMemoryPanel ? 'is-active border-fuchsia-400/60 bg-fuchsia-500/15 text-fuchsia-200 shadow-[0_0_12px_rgba(217,70,239,0.28)]' : ''}`}
+            onClick={() => toggleInlinePanel('memory')}
+            className={`toolbar-control toolbar-control--amber rounded-full border border-transparent text-[#64748b] hover:text-fuchsia-300 hover:border-fuchsia-400/30 hover:bg-[#140614] transition-all ${showMemoryPanel ? 'is-active border-fuchsia-400/55 bg-[#140614] text-fuchsia-300' : ''}`}
             aria-pressed={showMemoryPanel}
             title="Agent memory & personalization"
           >
@@ -2232,45 +2488,49 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             onMouseEnter={() => setShowTokenInfo(true)}
             onMouseLeave={() => setShowTokenInfo(false)}
           >
-            <div className="flex-1 h-1.5 bg-cyan-950/60 rounded-full overflow-hidden border border-cyan-500/30">
+            <div className="flex-1 h-1.5 bg-[#04080f] rounded-full overflow-hidden border border-slate-800">
               <div
-                className={`h-full transition-all duration-500 rounded-full shadow-[0_0_8px_rgba(0,240,255,0.5)] ${tokenPercentage > 80 ? 'bg-gradient-to-r from-red-600 to-red-400' :
-                  tokenPercentage > 50 ? 'bg-gradient-to-r from-amber-400 via-violet-400 to-emerald-400' :
-                    'bg-gradient-to-r from-cyan-400 via-violet-400 to-emerald-400'
+                className={`relative overflow-hidden h-full transition-all duration-500 rounded-full ${tokenPercentage > 80 ? 'bg-gradient-to-r from-red-600 to-red-400' :
+                  tokenPercentage > 50 ? 'bg-gradient-to-r from-[#ffaa00] via-violet-500 to-[#00ff88]' :
+                    'bg-gradient-to-r from-[#00f0ff] via-violet-500 to-[#00ff88]'
                   }`}
                 style={{ width: `${tokenPercentage}%` }}
-              />
+              >
+                <span className="chat-hud-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent" aria-hidden="true" />
+              </div>
             </div>
-            <span className={`toolbar-indicator font-mono text-[10px] tracking-[0.15em] text-cyan-300/90 ${tokenPercentage > 80 ? 'toolbar-indicator--danger' :
+            <span className={`toolbar-indicator font-mono text-[10px] tracking-[0.15em] text-[#00f0ff]/85 tabular-nums ${tokenPercentage > 80 ? 'toolbar-indicator--danger' :
               tokenPercentage > 50 ? 'toolbar-indicator--warning' :
                 'toolbar-indicator--cyan'
               }`}>
               {totalTokens.toLocaleString()} tok
             </span>
             {showTokenInfo && (
-              <div className="cyber-popover absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-3 bg-[#111] border border-gray-800 rounded-lg shadow-xl z-50 animate-in fade-in slide-in-from-bottom-2">
-                <div className="text-gray-400 font-medium mb-2 flex items-center gap-2">
-                  <Info size={12} className="text-cyan-500" />
-                  Token Breakdown
+              <div className="cyber-popover absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-56 p-3 bg-[#03060b]/98 backdrop-blur-md border border-slate-700/80 rounded-lg shadow-[0_16px_40px_rgba(0,0,0,0.92)] z-50 animate-in fade-in slide-in-from-bottom-2">
+                <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00f0ff]/75" aria-hidden="true" />
+                <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#00ff88]/75" aria-hidden="true" />
+                <div className="text-[#e2e8f0] font-mono text-[10px] uppercase tracking-[0.16em] mb-2 flex items-center gap-2">
+                  <Info size={12} className="text-[#00f0ff]" />
+                  Token_Breakdown
                 </div>
-                <div className="space-y-1.5 text-gray-500">
+                <div className="space-y-1.5 text-slate-400 font-mono text-[10.5px]">
                   <div className="flex justify-between">
                     <span>Conversation:</span>
-                    <span className="text-gray-300 font-mono">{conversationTokens.toLocaleString()}</span>
+                    <span className="text-gray-200 tabular-nums">{conversationTokens.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Current input:</span>
-                    <span className="text-cyan-400 font-mono">{inputTokens.toLocaleString()}</span>
+                    <span className="text-cyan-300 tabular-nums">{inputTokens.toLocaleString()}</span>
                   </div>
-                  <div className="border-t border-gray-800 pt-1.5 mt-1.5 flex justify-between">
+                  <div className="border-t border-slate-800 pt-1.5 mt-1.5 flex justify-between">
                     <span>Context limit:</span>
-                    <span className="text-gray-300 font-mono">{contextLimit.toLocaleString()}</span>
+                    <span className="text-gray-200 tabular-nums">{contextLimit.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Usage:</span>
-                    <span className={`font-mono ${tokenPercentage > 80 ? 'text-red-400' :
-                      tokenPercentage > 50 ? 'text-yellow-400' :
-                        'text-green-400'
+                    <span className={`tabular-nums ${tokenPercentage > 80 ? 'text-red-400' :
+                      tokenPercentage > 50 ? 'text-amber-300' :
+                        'text-emerald-300'
                       }`}>{tokenPercentage.toFixed(1)}%</span>
                   </div>
                 </div>
@@ -2290,7 +2550,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           {/* File Upload */}
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="toolbar-control toolbar-control--teal rounded-full border border-transparent text-gray-400 hover:text-cyan-200 hover:border-cyan-500/30 hover:bg-cyan-500/5 transition-all"
+            className="toolbar-control toolbar-control--teal rounded-full border border-transparent text-[#64748b] hover:text-[#00f0ff] hover:border-[#00f0ff]/30 hover:bg-[#031018] transition-all"
             title="Upload file or image"
           >
             <Paperclip size={13} strokeWidth={1.65} />
@@ -2300,7 +2560,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           {/* STT (Speech-to-Text) Mic */}
           <button
             onClick={onToggleSTT}
-            className={`toolbar-control rounded-full border border-transparent text-gray-400 hover:text-cyan-200 hover:border-cyan-500/30 hover:bg-cyan-500/5 transition-all ${isRecordingSTT ? 'toolbar-control--red is-active border-cyan-400/60 bg-cyan-500/15 text-cyan-200 shadow-[0_0_12px_rgba(0,240,255,0.3)]' : 'toolbar-control--sky'}`}
+            className={`toolbar-control rounded-full border border-transparent text-[#64748b] hover:text-[#00f0ff] hover:border-[#00f0ff]/30 hover:bg-[#031018] transition-all ${isRecordingSTT ? 'toolbar-control--red is-active border-[#00f0ff]/55 bg-[#031018] text-[#00f0ff]' : 'toolbar-control--sky'}`}
             aria-pressed={isRecordingSTT}
             title="Voice input"
           >
@@ -2315,12 +2575,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                 setLiveToast(true);
                 setTimeout(() => setLiveToast(false), 3000);
               } else {
-                setShowVoiceCall(true);
+                toggleInlinePanel('voiceCall');
               }
             }}
-            className={`toolbar-control toolbar-control--pink rounded-full border border-transparent text-gray-400 hover:text-rose-200 hover:border-rose-500/30 hover:bg-rose-500/5 transition-all ${agentSettings.agentId === 'ai-studio'
+            className={`toolbar-control toolbar-control--pink rounded-full border border-transparent text-[#64748b] hover:text-rose-300 hover:border-rose-500/30 hover:bg-[#140507] transition-all ${agentSettings.agentId === 'ai-studio'
               ? 'is-disabled'
-              : showVoiceCall ? 'is-active border-rose-400/60 bg-rose-500/15 text-rose-200 shadow-[0_0_12px_rgba(251,113,133,0.3)]' : ''
+              : showVoiceCall ? 'is-active border-rose-400/55 bg-[#140507] text-rose-300' : ''
               }`}
             aria-pressed={showVoiceCall}
             aria-disabled={agentSettings.agentId === 'ai-studio'}
@@ -2332,7 +2592,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
           {/* Live not available toast */}
           {liveToast && (
-            <div className="cyber-popover absolute bottom-full mb-2 left-1/2 -translate-x-1/2 px-4 py-2 bg-gray-900 border border-gray-700 rounded-lg text-sm text-gray-300 whitespace-nowrap shadow-lg z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
+            <div className="cyber-popover absolute bottom-full mb-2 left-1/2 -translate-x-1/2 px-4 py-2 bg-[#03060b]/98 border border-rose-500/40 rounded-lg font-mono text-xs text-rose-300 whitespace-nowrap shadow-[0_12px_32px_rgba(0,0,0,0.9)] z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
               Live conversation is not available in Studio
             </div>
           )}
@@ -2341,22 +2601,22 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
       {/* Export Panel - Full Width Inline */}
       {showExportMenu && (
-        <div className="toolbar-panel toolbar-panel--export relative z-40 rounded-t-xl border border-cyan-500/35 bg-[#060d16]/90 backdrop-blur-md p-4 shadow-[0_-8px_30px_rgba(0,240,255,0.08),inset_0_0_24px_rgba(0,240,255,0.04)] animate-in fade-in slide-in-from-bottom-2 duration-200"
-          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.03) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-cyan-400" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-emerald-400" />
+        <div className="toolbar-panel toolbar-panel--export relative z-40 rounded-t-xl border border-slate-800/90 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] animate-in fade-in slide-in-from-bottom-2 duration-200"
+          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
+          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
+          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
           <div className="grid grid-cols-3 gap-3">
-            <button onClick={() => exportChat('md')} className="toolbar-panel-card relative rounded-lg border border-white/10 bg-[#08121e]/85 p-3.5 transition-all duration-200 hover:border-cyan-400/60 hover:bg-cyan-500/5 hover:shadow-[0_0_16px_rgba(0,240,255,0.15)] flex flex-col items-center gap-2 group" data-tone="violet">
+            <button onClick={() => exportChat('md')} className="toolbar-panel-card relative rounded-lg border border-slate-800/90 bg-[#04080f] p-3.5 transition-all duration-200 hover:border-[#00f0ff]/50 hover:bg-[#061019] flex flex-col items-center gap-2 group" data-tone="violet">
               <FileText size={19} strokeWidth={1.65} className="toolbar-card-icon" />
               <span className="toolbar-card-label text-sm font-medium">Markdown</span>
               <span className="toolbar-card-description text-[10px]">.md format</span>
             </button>
-            <button onClick={() => exportChat('json')} className="toolbar-panel-card relative rounded-lg border border-white/10 bg-[#08121e]/85 p-3.5 transition-all duration-200 hover:border-cyan-400/60 hover:bg-cyan-500/5 hover:shadow-[0_0_16px_rgba(0,240,255,0.15)] flex flex-col items-center gap-2 group" data-tone="cyan">
+            <button onClick={() => exportChat('json')} className="toolbar-panel-card relative rounded-lg border border-slate-800/90 bg-[#04080f] p-3.5 transition-all duration-200 hover:border-[#00f0ff]/50 hover:bg-[#061019] flex flex-col items-center gap-2 group" data-tone="cyan">
               <Braces size={19} strokeWidth={1.65} className="toolbar-card-icon" />
               <span className="toolbar-card-label text-sm font-medium">JSON</span>
               <span className="toolbar-card-description text-[10px]">.json format</span>
             </button>
-            <button onClick={() => exportChat('txt')} className="toolbar-panel-card relative rounded-lg border border-white/10 bg-[#08121e]/85 p-3.5 transition-all duration-200 hover:border-cyan-400/60 hover:bg-cyan-500/5 hover:shadow-[0_0_16px_rgba(0,240,255,0.15)] flex flex-col items-center gap-2 group" data-tone="emerald">
+            <button onClick={() => exportChat('txt')} className="toolbar-panel-card relative rounded-lg border border-slate-800/90 bg-[#04080f] p-3.5 transition-all duration-200 hover:border-[#00ff88]/50 hover:bg-[#04110c] flex flex-col items-center gap-2 group" data-tone="emerald">
               <FileText size={19} strokeWidth={1.65} className="toolbar-card-icon" />
               <span className="toolbar-card-label text-sm font-medium">Plain Text</span>
               <span className="toolbar-card-description text-[10px]">.txt format</span>
@@ -2367,10 +2627,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
       {/* Shortcuts Panel - Full Width Inline */}
       {showKeyboardShortcuts && (
-        <div className="toolbar-panel toolbar-panel--shortcuts relative z-40 rounded-t-xl border border-cyan-500/35 bg-[#060d16]/90 backdrop-blur-md p-4 shadow-[0_-8px_30px_rgba(0,240,255,0.08),inset_0_0_24px_rgba(0,240,255,0.04)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[280px] overflow-y-auto custom-scrollbar"
-          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.03) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-cyan-400" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-emerald-400" />
+        <div className="toolbar-panel toolbar-panel--shortcuts relative z-40 rounded-t-xl border border-slate-800/90 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[280px] overflow-y-auto custom-scrollbar"
+          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
+          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
+          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
           <div className="grid grid-cols-2 gap-2">
             {[
               { keys: ['Ctrl', 'Enter'], action: 'Send message', Icon: CornerDownLeft, tone: 'cyan' },
@@ -2382,7 +2642,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               { keys: ['↑'], action: 'Previous message', Icon: ArrowUp, tone: 'teal' },
               { keys: ['↓'], action: 'Next message', Icon: ArrowDown, tone: 'sky' },
             ].map((shortcut, i) => (
-              <div key={i} className="toolbar-shortcut-card relative flex items-center justify-between py-2.5 px-3 rounded-lg border border-white/10 bg-[#08121e]/85 transition-all duration-200 hover:border-cyan-400/60 hover:bg-cyan-500/5 hover:shadow-[0_0_16px_rgba(0,240,255,0.15)]" data-tone={shortcut.tone}>
+              <div key={i} className="toolbar-shortcut-card relative flex items-center justify-between py-2.5 px-3 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-[#00f0ff]/45 hover:bg-[#061019]" data-tone={shortcut.tone}>
                 <div className="flex items-center gap-2">
                   <shortcut.Icon size={15} strokeWidth={1.65} className="toolbar-shortcut-icon" />
                   <span className="toolbar-shortcut-action text-xs">{shortcut.action}</span>
@@ -2390,10 +2650,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                 <div className="flex items-center gap-0.5">
                   {shortcut.keys.map((key, j) => (
                     <React.Fragment key={j}>
-                      <kbd className="px-1.5 py-0.5 bg-gray-800 border border-gray-700 rounded text-[10px] text-gray-300 font-mono min-w-[22px] text-center">
+                      <kbd className="px-1.5 py-0.5 bg-[#020408] border border-slate-700/80 rounded text-[10px] text-[#e2e8f0] font-mono min-w-[22px] text-center">
                         {key}
                       </kbd>
-                      {j < shortcut.keys.length - 1 && <span className="text-gray-700 text-[10px]">+</span>}
+                      {j < shortcut.keys.length - 1 && <span className="text-slate-700 text-[10px]">+</span>}
                     </React.Fragment>
                   ))}
                 </div>
@@ -2405,16 +2665,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
       {/* Templates Panel - Full Width Inline */}
       {showPromptTemplates && (
-        <div className="toolbar-panel toolbar-panel--templates relative z-40 rounded-t-xl border border-cyan-500/35 bg-[#060d16]/90 backdrop-blur-md p-4 shadow-[0_-8px_30px_rgba(0,240,255,0.08),inset_0_0_24px_rgba(0,240,255,0.04)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[320px] overflow-y-auto custom-scrollbar"
-          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.03) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-cyan-400" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-emerald-400" />
+        <div className="toolbar-panel toolbar-panel--templates relative z-40 rounded-t-xl border border-slate-800/90 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[320px] overflow-y-auto custom-scrollbar"
+          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
+          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
+          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {promptTemplates.map((t, i) => (
               <button
                 key={i}
                 onClick={() => applyTemplate(t.prompt)}
-                className="toolbar-panel-card relative flex flex-col items-center gap-1.5 p-3.5 rounded-lg border border-white/10 bg-[#08121e]/85 transition-all duration-200 hover:border-violet-400/60 hover:bg-violet-500/5 hover:shadow-[0_0_16px_rgba(168,85,247,0.18)] group text-center"
+                className="toolbar-panel-card relative flex flex-col items-center gap-1.5 p-3.5 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-violet-400/50 hover:bg-[#0c0614] group text-center"
                 data-tone={t.tone}
               >
                 <t.Icon size={17} strokeWidth={1.65} className="toolbar-card-icon" />
@@ -2428,45 +2688,45 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
       {/* Stats Panel - Full Width Inline */}
       {showStats && (
-        <div className="toolbar-panel toolbar-panel--stats relative z-40 rounded-t-xl border border-cyan-500/35 bg-[#060d16]/90 backdrop-blur-md p-4 shadow-[0_-8px_30px_rgba(0,240,255,0.08),inset_0_0_24px_rgba(0,240,255,0.04)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[320px] overflow-y-auto custom-scrollbar"
-          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.03) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-cyan-400" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-emerald-400" />
+        <div className="toolbar-panel toolbar-panel--stats relative z-40 rounded-t-xl border border-slate-800/90 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[320px] overflow-y-auto custom-scrollbar"
+          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
+          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
+          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
           {/* Gauges Row */}
           <div className="grid grid-cols-3 gap-3">
             {/* Total Messages */}
-            <div className="toolbar-stat-card relative flex flex-col items-center p-3.5 rounded-lg border border-white/10 bg-[#08121e]/85 transition-all duration-200 hover:border-cyan-400/60 hover:bg-cyan-500/5 hover:shadow-[0_0_16px_rgba(0,240,255,0.15)]" data-tone="cyan">
+            <div className="toolbar-stat-card relative flex flex-col items-center p-3.5 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-[#00f0ff]/45" data-tone="cyan">
               <div className="flex items-center gap-1.5 mb-2">
                 <MessageSquare size={12} strokeWidth={1.65} className="toolbar-stat-icon" />
                 <span className="toolbar-stat-title text-[10px] uppercase tracking-widest">Messages</span>
               </div>
-              <span className="text-2xl font-mono font-bold text-cyan-400 tabular-nums">{sessionStats.totalMessages}</span>
-              <div className="w-full mt-2 h-1 bg-gray-800 rounded-full overflow-hidden">
-                <div className="h-full bg-cyan-500 rounded-full transition-all duration-700" style={{ width: `${Math.min(sessionStats.totalMessages / Math.max(sessionStats.totalMessages, 50) * 100, 100)}%` }} />
+              <span className="text-2xl font-mono font-bold text-[#00f0ff] tabular-nums">{sessionStats.totalMessages}</span>
+              <div className="w-full mt-2 h-1 bg-[#020408] rounded-full overflow-hidden">
+                <div className="h-full bg-[#00f0ff] rounded-full transition-all duration-700" style={{ width: `${Math.min(sessionStats.totalMessages / Math.max(sessionStats.totalMessages, 50) * 100, 100)}%` }} />
               </div>
             </div>
 
             {/* Total Requests */}
-            <div className="toolbar-stat-card relative flex flex-col items-center p-3.5 rounded-lg border border-white/10 bg-[#08121e]/85 transition-all duration-200 hover:border-violet-400/60 hover:bg-violet-500/5 hover:shadow-[0_0_16px_rgba(168,85,247,0.18)]" data-tone="violet">
+            <div className="toolbar-stat-card relative flex flex-col items-center p-3.5 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-violet-400/45" data-tone="violet">
               <div className="flex items-center gap-1.5 mb-2">
                 <Activity size={12} strokeWidth={1.65} className="toolbar-stat-icon" />
                 <span className="toolbar-stat-title text-[10px] uppercase tracking-widest">Requests</span>
               </div>
-              <span className="text-2xl font-mono font-bold text-purple-400 tabular-nums">{sessionStats.totalRequests}</span>
-              <div className="w-full mt-2 h-1 bg-gray-800 rounded-full overflow-hidden">
-                <div className="h-full bg-purple-500 rounded-full transition-all duration-700" style={{ width: `${Math.min(sessionStats.totalRequests / Math.max(sessionStats.totalRequests, 25) * 100, 100)}%` }} />
+              <span className="text-2xl font-mono font-bold text-violet-400 tabular-nums">{sessionStats.totalRequests}</span>
+              <div className="w-full mt-2 h-1 bg-[#020408] rounded-full overflow-hidden">
+                <div className="h-full bg-violet-500 rounded-full transition-all duration-700" style={{ width: `${Math.min(sessionStats.totalRequests / Math.max(sessionStats.totalRequests, 25) * 100, 100)}%` }} />
               </div>
             </div>
 
             {/* Errors */}
-            <div className="toolbar-stat-card relative flex flex-col items-center p-3.5 rounded-lg border border-white/10 bg-[#08121e]/85 transition-all duration-200 hover:border-emerald-400/60 hover:bg-emerald-500/5 hover:shadow-[0_0_16px_rgba(0,255,136,0.15)]" data-tone={sessionStats.totalErrors > 0 ? 'rose' : 'emerald'}>
+            <div className="toolbar-stat-card relative flex flex-col items-center p-3.5 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-[#00ff88]/45" data-tone={sessionStats.totalErrors > 0 ? 'rose' : 'emerald'}>
               <div className="flex items-center gap-1.5 mb-2">
                 <AlertCircle size={12} strokeWidth={1.65} className="toolbar-stat-icon" />
                 <span className="toolbar-stat-title text-[10px] uppercase tracking-widest">Errors</span>
               </div>
-              <span className={`text-2xl font-mono font-bold tabular-nums ${sessionStats.totalErrors > 0 ? 'text-red-400' : 'text-green-400'}`}>{sessionStats.totalErrors}</span>
-              <div className="w-full mt-2 h-1 bg-gray-800 rounded-full overflow-hidden">
-                <div className={`h-full rounded-full transition-all duration-700 ${sessionStats.totalErrors > 0 ? 'bg-red-500' : 'bg-green-500'}`} style={{ width: sessionStats.totalErrors > 0 ? `${Math.min(sessionStats.totalErrors / 10 * 100, 100)}%` : '100%' }} />
+              <span className={`text-2xl font-mono font-bold tabular-nums ${sessionStats.totalErrors > 0 ? 'text-red-400' : 'text-[#00ff88]'}`}>{sessionStats.totalErrors}</span>
+              <div className="w-full mt-2 h-1 bg-[#020408] rounded-full overflow-hidden">
+                <div className={`h-full rounded-full transition-all duration-700 ${sessionStats.totalErrors > 0 ? 'bg-red-500' : 'bg-[#00ff88]'}`} style={{ width: sessionStats.totalErrors > 0 ? `${Math.min(sessionStats.totalErrors / 10 * 100, 100)}%` : '100%' }} />
               </div>
             </div>
           </div>
@@ -2474,20 +2734,20 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           {/* Counters Row */}
           <div className="flex items-center justify-between px-4 pb-3">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-gray-500 uppercase tracking-widest">Total Tokens</span>
-              <span className="text-sm font-mono font-bold text-cyan-400 tabular-nums">{sessionStats.totalTokensUsed.toLocaleString()}</span>
+              <span className="text-[10px] text-[#64748b] uppercase tracking-widest">Total Tokens</span>
+              <span className="text-sm font-mono font-bold text-[#00f0ff] tabular-nums">{sessionStats.totalTokensUsed.toLocaleString()}</span>
             </div>
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] text-gray-500 uppercase tracking-wider">Avg/Req</span>
-                <span className="text-sm font-mono font-bold text-purple-400 tabular-nums">
+                <span className="text-[10px] text-[#64748b] uppercase tracking-wider">Avg/Req</span>
+                <span className="text-sm font-mono font-bold text-violet-400 tabular-nums">
                   {sessionStats.totalRequests > 0 ? Math.round(sessionStats.totalTokensUsed / sessionStats.totalRequests).toLocaleString() : '0'}
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] text-gray-500 uppercase tracking-wider">Session</span>
-                <span className="text-sm font-mono font-bold text-green-400 tabular-nums flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
+                <span className="text-[10px] text-[#64748b] uppercase tracking-wider">Session</span>
+                <span className="text-sm font-mono font-bold text-[#00ff88] tabular-nums flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#00ff88] animate-pulse inline-block" />
                   Active
                 </span>
               </div>
@@ -2495,27 +2755,27 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           </div>
 
           {/* Token Usage Log */}
-          <div className="border-t border-gray-800/30 px-4 py-3 max-h-32 overflow-y-auto custom-scrollbar">
+          <div className="border-t border-slate-800/80 px-4 py-3 max-h-32 overflow-y-auto custom-scrollbar">
             {sessionStats.requestLog.length > 0 ? (
               <div className="space-y-1">
                 {sessionStats.requestLog.slice().reverse().slice(0, 20).map((entry, i) => (
-                  <div key={i} className="flex items-center justify-between py-1 px-3 text-[11px] bg-[#111] rounded-lg hover:bg-gray-800/30 transition-colors">
-                    <span className="text-gray-600 font-mono">
+                  <div key={i} className="flex items-center justify-between py-1.5 px-3 text-[11px] bg-[#04080f] border border-slate-800/80 rounded-lg hover:border-[#00f0ff]/30 transition-colors">
+                    <span className="text-[#64748b] font-mono tabular-nums">
                       {new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                     </span>
                     <div className="flex items-center gap-3">
-                      <span className="text-cyan-500 font-mono">{entry.tokens} tok</span>
+                      <span className="text-[#00f0ff] font-mono tabular-nums">{entry.tokens} tok</span>
                       {entry.success ?
-                        <span className="w-1.5 h-1.5 rounded-full bg-green-500" /> :
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#00ff88]" /> :
+                        <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
                       }
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="text-center text-gray-600 text-sm py-2">
-                No requests yet — send a message to start tracking
+              <div className="text-center font-mono text-[#64748b] text-xs py-2">
+                NO_TRANSMISSIONS // Send a message to start tracking
               </div>
             )}
           </div>
@@ -2524,14 +2784,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
       {/* Memory Panel - Full Width Inline */}
       {showMemoryPanel && (
-        <div className="toolbar-panel toolbar-panel--memory relative z-40 rounded-t-xl border border-cyan-500/35 bg-[#060d16]/90 backdrop-blur-md p-4 shadow-[0_-8px_30px_rgba(0,240,255,0.08),inset_0_0_24px_rgba(0,240,255,0.04)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[480px] overflow-y-auto custom-scrollbar"
-          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.03) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-cyan-400" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-emerald-400" />
+        <div className="toolbar-panel toolbar-panel--memory relative z-40 rounded-t-xl border border-slate-800/90 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[480px] overflow-y-auto custom-scrollbar"
+          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
+          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
+          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
           {memoryLoading ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 size={20} className="animate-spin text-amber-400" />
-              <span className="ml-2 text-gray-500 text-sm">Loading memory...</span>
+              <Loader2 size={20} className="animate-spin text-[#ffaa00]" />
+              <span className="ml-2 text-[#64748b] text-sm">Loading memory...</span>
             </div>
           ) : (
             <div className="space-y-3">
@@ -2541,7 +2801,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   onClick={() => setMemoryTab('intro')}
                   aria-pressed={memoryTab === 'intro'}
                   data-tone="amber"
-                  className={`memory-panel-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${memoryTab === 'intro' ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30' : 'text-gray-500 hover:text-gray-300 bg-gray-800/30 border border-transparent'}`}
+                  className={`memory-panel-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-[11px] tracking-wider transition-all ${memoryTab === 'intro' ? 'bg-[#120c02] text-[#ffaa00] border border-[#ffaa00]/45' : 'text-[#64748b] hover:text-[#ffaa00] bg-[#04080f] border border-slate-800 hover:border-[#ffaa00]/30'}`}
                 >
                   <User size={12} />
                   About Yourself
@@ -2550,71 +2810,73 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   onClick={() => setMemoryTab('agent')}
                   aria-pressed={memoryTab === 'agent'}
                   data-tone="violet"
-                  className={`memory-panel-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${memoryTab === 'agent' ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30' : 'text-gray-500 hover:text-gray-300 bg-gray-800/30 border border-transparent'}`}
+                  className={`memory-panel-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-[11px] tracking-wider transition-all ${memoryTab === 'agent' ? 'bg-[#0c0614] text-violet-300 border border-violet-400/45' : 'text-[#64748b] hover:text-violet-300 bg-[#04080f] border border-slate-800 hover:border-violet-500/30'}`}
                 >
                   <Brain size={12} />
                   Agent Memory
                 </button>
                 <div className="flex-1" />
-                <span className="text-[10px] text-gray-600 uppercase tracking-widest">Memory</span>
+                <span className="font-mono text-[10px] text-[#64748b] uppercase tracking-[0.2em]">Memory_Core</span>
               </div>
 
               {/* Introduction / About Yourself Tab */}
               {memoryTab === 'intro' && (
                 <div className="space-y-3">
                   {/* Personal Info Section */}
-                  <div className="relative rounded-lg border border-white/10 bg-[#08121e]/85 p-3.5 transition-all duration-200 hover:border-violet-400/60 hover:bg-violet-500/5 hover:shadow-[0_0_16px_rgba(168,85,247,0.18)]">
+                  <div className="relative rounded-lg border border-slate-800/90 bg-[#04080f] p-3.5 transition-all duration-200 hover:border-[#ffaa00]/40">
+                    <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#ffaa00]/65" aria-hidden="true" />
+                    <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#ffaa00]/45" aria-hidden="true" />
                     <div className="flex items-center gap-2 mb-4">
-                      <div className="w-6 h-6 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                        <User size={13} className="text-amber-400" />
+                      <div className="w-6 h-6 rounded-md bg-[#120c02] border border-[#ffaa00]/30 flex items-center justify-center">
+                        <User size={13} className="text-[#ffaa00]" />
                       </div>
-                      <span className="text-[11px] font-semibold text-gray-300 uppercase tracking-widest">Personal</span>
+                      <span className="font-mono text-[11px] font-semibold text-[#e2e8f0] uppercase tracking-[0.18em]">Personal</span>
                       {memoryProfileSaved && (
-                        <span className="text-[9px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full ml-auto flex items-center gap-1"><Check size={8} /> Saved</span>
+                        <span className="font-mono text-[9px] text-[#00ff88] bg-[#03120c] border border-[#00ff88]/30 px-2 py-0.5 rounded ml-auto flex items-center gap-1"><Check size={8} /> Saved</span>
                       )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {/* Name */}
                       <div className="space-y-1">
-                        <label className="text-[10px] text-gray-500 font-medium uppercase tracking-wider">Call me</label>
+                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider">Call me</label>
                         <input
                           type="text"
                           value={memoryProfile.name}
                           onChange={(e) => setMemoryProfile(prev => ({ ...prev, name: e.target.value }))}
                           placeholder="Your name or nickname"
-                          className="w-full bg-[#0a0a0a] border border-gray-800/60 rounded-lg px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:border-amber-500/40 focus:ring-1 focus:ring-amber-500/20 focus:outline-none transition-all"
+                          className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/55 focus:outline-none transition-all"
                         />
                       </div>
                       {/* Date of Birth - Calendar (18+ only) */}
                       <div className="space-y-1">
-                        <label className="text-[10px] text-gray-500 font-medium uppercase tracking-wider flex items-center gap-1"><Calendar size={9} /> Date of Birth <span className="text-gray-600 normal-case tracking-normal">(18+)</span></label>
+                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider flex items-center gap-1"><Calendar size={9} /> Date of Birth <span className="text-[#475569] normal-case tracking-normal">(18+)</span></label>
                         <input
                           type="date"
                           value={memoryProfile.dateOfBirth}
                           max={(() => { const d = new Date(); d.setFullYear(d.getFullYear() - 18); return d.toISOString().split('T')[0]; })()}
                           onChange={(e) => { setMemoryProfile(prev => ({ ...prev, dateOfBirth: e.target.value })); setDobError(''); }}
-                          className={`w-full bg-[#0a0a0a] border rounded-lg px-3 py-2 text-xs text-gray-200 focus:border-amber-500/40 focus:ring-1 focus:ring-amber-500/20 focus:outline-none transition-all [color-scheme:dark] ${dobError ? 'border-red-500/60' : 'border-gray-800/60'}`}
+                          className={`w-full bg-[#020408] border rounded-lg px-3 py-2 text-xs text-[#e2e8f0] focus:border-[#ffaa00]/55 focus:outline-none transition-all [color-scheme:dark] ${dobError ? 'border-red-500/60' : 'border-slate-800/90'}`}
                         />
                         {dobError && <p className="text-[10px] text-red-400 mt-0.5">{dobError}</p>}
                       </div>
                       {/* Gender - Custom Dropdown */}
                       <div className="space-y-1 relative">
-                        <label className="text-[10px] text-gray-500 font-medium uppercase tracking-wider">Gender</label>
+                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider">Gender</label>
                         <button
                           type="button"
                           onClick={() => { setOpenDropdown(openDropdown === 'gender' ? null : 'gender'); setDropdownSearch(''); }}
                           aria-expanded={openDropdown === 'gender'}
-                          className={`w-full bg-[#0a0a0a] border rounded-lg px-3 py-2 text-xs text-left flex items-center justify-between transition-all cursor-pointer ${openDropdown === 'gender' ? 'border-amber-500/40 ring-1 ring-amber-500/20' : 'border-gray-800/60'}`}
+                          className={`w-full bg-[#020408] border rounded-lg px-3 py-2 text-xs text-left flex items-center justify-between transition-all cursor-pointer ${openDropdown === 'gender' ? 'border-[#ffaa00]/55' : 'border-slate-800/90 hover:border-slate-700'}`}
                         >
-                          <span className={memoryProfile.gender ? 'text-gray-200' : 'text-gray-600'}>{memoryProfile.gender || 'Select gender'}</span>
-                          <ChevronDown size={12} className={`text-gray-500 transition-transform ${openDropdown === 'gender' ? 'rotate-180' : ''}`} />
+                          <span className={memoryProfile.gender ? 'text-[#e2e8f0]' : 'text-[#475569]'}>{memoryProfile.gender || 'Select gender'}</span>
+                          <ChevronDown size={12} className={`text-[#64748b] transition-transform ${openDropdown === 'gender' ? 'rotate-180' : ''}`} />
                         </button>
                         {openDropdown === 'gender' && (
-                          <div className="mt-1 bg-[#0c0c0c] border border-gray-800/60 rounded-lg overflow-hidden shadow-xl shadow-black/40 z-50 relative">
+                          <div className="mt-1 bg-[#03060b] border border-slate-800/95 rounded-lg overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.9)] z-50 relative">
                             <div className="max-h-[140px] overflow-y-auto custom-scrollbar">
                               {['Male', 'Female', 'Non-binary', 'Prefer not to say'].map(g => (
                                 <button key={g} type="button" onClick={() => { setMemoryProfile(prev => ({ ...prev, gender: g })); setOpenDropdown(null); }}
-                                  className={`w-full text-left px-3 py-2 text-xs transition-colors ${memoryProfile.gender === g ? 'bg-amber-500/15 text-amber-400' : 'text-gray-300 hover:bg-gray-800/50'}`}
+                                  className={`w-full text-left px-3 py-2 text-xs transition-colors ${memoryProfile.gender === g ? 'bg-[#120c02] text-[#ffaa00]' : 'text-slate-300 hover:bg-[#031018] hover:text-[#e2e8f0]'}`}
                                 >{g}</button>
                               ))}
                             </div>
@@ -2623,27 +2885,27 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       </div>
                       {/* Nationality - Custom Dropdown */}
                       <div className="space-y-1 relative">
-                        <label className="text-[10px] text-gray-500 font-medium uppercase tracking-wider flex items-center gap-1"><MapPin size={9} /> Nationality</label>
+                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider flex items-center gap-1"><MapPin size={9} /> Nationality</label>
                         <button
                           type="button"
                           onClick={() => { setOpenDropdown(openDropdown === 'nationality' ? null : 'nationality'); setDropdownSearch(''); }}
                           aria-expanded={openDropdown === 'nationality'}
-                          className={`w-full bg-[#0a0a0a] border rounded-lg px-3 py-2 text-xs text-left flex items-center justify-between transition-all cursor-pointer ${openDropdown === 'nationality' ? 'border-amber-500/40 ring-1 ring-amber-500/20' : 'border-gray-800/60'}`}
+                          className={`w-full bg-[#020408] border rounded-lg px-3 py-2 text-xs text-left flex items-center justify-between transition-all cursor-pointer ${openDropdown === 'nationality' ? 'border-[#ffaa00]/55' : 'border-slate-800/90 hover:border-slate-700'}`}
                         >
-                          <span className={memoryProfile.nationality ? 'text-gray-200' : 'text-gray-600'}>{memoryProfile.nationality || 'Select country'}</span>
-                          <ChevronDown size={12} className={`text-gray-500 transition-transform ${openDropdown === 'nationality' ? 'rotate-180' : ''}`} />
+                          <span className={memoryProfile.nationality ? 'text-[#e2e8f0]' : 'text-[#475569]'}>{memoryProfile.nationality || 'Select country'}</span>
+                          <ChevronDown size={12} className={`text-[#64748b] transition-transform ${openDropdown === 'nationality' ? 'rotate-180' : ''}`} />
                         </button>
                         {openDropdown === 'nationality' && (
-                          <div className="mt-1 bg-[#0c0c0c] border border-gray-800/60 rounded-lg overflow-hidden shadow-xl shadow-black/40 z-50 relative">
-                            <div className="sticky top-0 bg-[#0c0c0c] p-2 border-b border-gray-800/40">
-                              <div className="flex items-center gap-2 bg-[#0a0a0a] border border-gray-800/50 rounded-lg px-2.5 py-1.5">
-                                <Search size={11} className="text-gray-500 shrink-0" />
+                          <div className="mt-1 bg-[#03060b] border border-slate-800/95 rounded-lg overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.9)] z-50 relative">
+                            <div className="sticky top-0 bg-[#03060b] p-2 border-b border-slate-800/80">
+                              <div className="flex items-center gap-2 bg-[#020408] border border-slate-800 rounded-lg px-2.5 py-1.5">
+                                <Search size={11} className="text-[#64748b] shrink-0" />
                                 <input
                                   type="text" autoFocus
                                   value={dropdownSearch}
                                   onChange={(e) => setDropdownSearch(e.target.value)}
                                   placeholder="Search countries..."
-                                  className="w-full bg-transparent text-xs text-gray-200 placeholder-gray-600 focus:outline-none"
+                                  className="w-full bg-transparent text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none"
                                 />
                               </div>
                             </div>
@@ -2652,7 +2914,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                                 .filter(c => !dropdownSearch || c.toLowerCase().includes(dropdownSearch.toLowerCase()))
                                 .map(c => (
                                   <button key={c} type="button" onClick={() => { setMemoryProfile(prev => ({ ...prev, nationality: c })); setOpenDropdown(null); setDropdownSearch(''); }}
-                                    className={`w-full text-left px-3 py-2 text-xs transition-colors ${memoryProfile.nationality === c ? 'bg-amber-500/15 text-amber-400' : 'text-gray-300 hover:bg-gray-800/50'}`}
+                                    className={`w-full text-left px-3 py-2 text-xs transition-colors ${memoryProfile.nationality === c ? 'bg-[#120c02] text-[#ffaa00]' : 'text-slate-300 hover:bg-[#031018] hover:text-[#e2e8f0]'}`}
                                   >{c}</button>
                                 ))}
                             </div>
@@ -2661,27 +2923,27 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       </div>
                       {/* Language - Custom Dropdown */}
                       <div className="space-y-1 relative sm:col-span-2">
-                        <label className="text-[10px] text-gray-500 font-medium uppercase tracking-wider flex items-center gap-1"><Languages size={9} /> Language</label>
+                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider flex items-center gap-1"><Languages size={9} /> Language</label>
                         <button
                           type="button"
                           onClick={() => { setOpenDropdown(openDropdown === 'language' ? null : 'language'); setDropdownSearch(''); }}
                           aria-expanded={openDropdown === 'language'}
-                          className={`w-full bg-[#0a0a0a] border rounded-lg px-3 py-2 text-xs text-left flex items-center justify-between transition-all cursor-pointer ${openDropdown === 'language' ? 'border-amber-500/40 ring-1 ring-amber-500/20' : 'border-gray-800/60'}`}
+                          className={`w-full bg-[#020408] border rounded-lg px-3 py-2 text-xs text-left flex items-center justify-between transition-all cursor-pointer ${openDropdown === 'language' ? 'border-[#ffaa00]/55' : 'border-slate-800/90 hover:border-slate-700'}`}
                         >
-                          <span className={memoryProfile.language ? 'text-gray-200' : 'text-gray-600'}>{memoryProfile.language || 'Select language'}</span>
-                          <ChevronDown size={12} className={`text-gray-500 transition-transform ${openDropdown === 'language' ? 'rotate-180' : ''}`} />
+                          <span className={memoryProfile.language ? 'text-[#e2e8f0]' : 'text-[#475569]'}>{memoryProfile.language || 'Select language'}</span>
+                          <ChevronDown size={12} className={`text-[#64748b] transition-transform ${openDropdown === 'language' ? 'rotate-180' : ''}`} />
                         </button>
                         {openDropdown === 'language' && (
-                          <div className="mt-1 bg-[#0c0c0c] border border-gray-800/60 rounded-lg overflow-hidden shadow-xl shadow-black/40 z-50 relative">
-                            <div className="sticky top-0 bg-[#0c0c0c] p-2 border-b border-gray-800/40">
-                              <div className="flex items-center gap-2 bg-[#0a0a0a] border border-gray-800/50 rounded-lg px-2.5 py-1.5">
-                                <Search size={11} className="text-gray-500 shrink-0" />
+                          <div className="mt-1 bg-[#03060b] border border-slate-800/95 rounded-lg overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.9)] z-50 relative">
+                            <div className="sticky top-0 bg-[#03060b] p-2 border-b border-slate-800/80">
+                              <div className="flex items-center gap-2 bg-[#020408] border border-slate-800 rounded-lg px-2.5 py-1.5">
+                                <Search size={11} className="text-[#64748b] shrink-0" />
                                 <input
                                   type="text" autoFocus
                                   value={dropdownSearch}
                                   onChange={(e) => setDropdownSearch(e.target.value)}
                                   placeholder="Search languages..."
-                                  className="w-full bg-transparent text-xs text-gray-200 placeholder-gray-600 focus:outline-none"
+                                  className="w-full bg-transparent text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none"
                                 />
                               </div>
                             </div>
@@ -2690,7 +2952,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                                 .filter(l => !dropdownSearch || l.toLowerCase().includes(dropdownSearch.toLowerCase()))
                                 .map(l => (
                                   <button key={l} type="button" onClick={() => { setMemoryProfile(prev => ({ ...prev, language: l })); setOpenDropdown(null); setDropdownSearch(''); }}
-                                    className={`w-full text-left px-3 py-2 text-xs transition-colors ${memoryProfile.language === l ? 'bg-amber-500/15 text-amber-400' : 'text-gray-300 hover:bg-gray-800/50'}`}
+                                    className={`w-full text-left px-3 py-2 text-xs transition-colors ${memoryProfile.language === l ? 'bg-[#120c02] text-[#ffaa00]' : 'text-slate-300 hover:bg-[#031018] hover:text-[#e2e8f0]'}`}
                                   >{l}</button>
                                 ))}
                             </div>
@@ -2701,68 +2963,72 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   </div>
 
                   {/* Professional Section */}
-                  <div className="p-4 rounded-xl bg-[#111] border border-gray-800/40">
+                  <div className="relative p-4 rounded-xl bg-[#04080f] border border-slate-800/90 hover:border-violet-400/40 transition-all">
+                    <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-violet-400/65" aria-hidden="true" />
+                    <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-violet-400/45" aria-hidden="true" />
                     <div className="flex items-center gap-2 mb-4">
-                      <div className="w-6 h-6 rounded-lg bg-purple-500/10 flex items-center justify-center">
-                        <Briefcase size={13} className="text-purple-400" />
+                      <div className="w-6 h-6 rounded-md bg-[#0c0614] border border-violet-400/30 flex items-center justify-center">
+                        <Briefcase size={13} className="text-violet-300" />
                       </div>
-                      <span className="text-[11px] font-semibold text-gray-300 uppercase tracking-widest">Professional</span>
+                      <span className="font-mono text-[11px] font-semibold text-[#e2e8f0] uppercase tracking-[0.18em]">Professional</span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {/* Profession */}
                       <div className="space-y-1">
-                        <label className="text-[10px] text-gray-500 font-medium uppercase tracking-wider">Profession</label>
+                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider">Profession</label>
                         <input
                           type="text"
                           value={memoryProfile.profession}
                           onChange={(e) => setMemoryProfile(prev => ({ ...prev, profession: e.target.value }))}
                           placeholder="e.g. Software Engineer"
-                          className="w-full bg-[#0a0a0a] border border-gray-800/60 rounded-lg px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:border-purple-500/40 focus:ring-1 focus:ring-purple-500/20 focus:outline-none transition-all"
+                          className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-violet-400/55 focus:outline-none transition-all"
                         />
                       </div>
                       {/* Workplace */}
                       <div className="space-y-1">
-                        <label className="text-[10px] text-gray-500 font-medium uppercase tracking-wider">Workplace</label>
+                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider">Workplace</label>
                         <input
                           type="text"
                           value={memoryProfile.workplace}
                           onChange={(e) => setMemoryProfile(prev => ({ ...prev, workplace: e.target.value }))}
                           placeholder="Company or organization"
-                          className="w-full bg-[#0a0a0a] border border-gray-800/60 rounded-lg px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:border-purple-500/40 focus:ring-1 focus:ring-purple-500/20 focus:outline-none transition-all"
+                          className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-violet-400/55 focus:outline-none transition-all"
                         />
                       </div>
                     </div>
                   </div>
 
                   {/* Interests & Hobbies Section */}
-                  <div className="p-4 rounded-xl bg-[#111] border border-gray-800/40">
+                  <div className="relative p-4 rounded-xl bg-[#04080f] border border-slate-800/90 hover:border-[#00f0ff]/40 transition-all">
+                    <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00f0ff]/65" aria-hidden="true" />
+                    <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#00f0ff]/45" aria-hidden="true" />
                     <div className="flex items-center gap-2 mb-4">
-                      <div className="w-6 h-6 rounded-lg bg-cyan-500/10 flex items-center justify-center">
-                        <Heart size={13} className="text-cyan-400" />
+                      <div className="w-6 h-6 rounded-md bg-[#031018] border border-[#00f0ff]/30 flex items-center justify-center">
+                        <Heart size={13} className="text-[#00f0ff]" />
                       </div>
-                      <span className="text-[11px] font-semibold text-gray-300 uppercase tracking-widest">Interests & Hobbies</span>
+                      <span className="font-mono text-[11px] font-semibold text-[#e2e8f0] uppercase tracking-[0.18em]">Interests & Hobbies</span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {/* Interests */}
                       <div className="space-y-1">
-                        <label className="text-[10px] text-gray-500 font-medium uppercase tracking-wider flex items-center gap-1"><Heart size={9} /> Interests</label>
+                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider flex items-center gap-1"><Heart size={9} /> Interests</label>
                         <input
                           type="text"
                           value={memoryProfile.interests}
                           onChange={(e) => setMemoryProfile(prev => ({ ...prev, interests: e.target.value }))}
                           placeholder="e.g. AI, Music, Travel"
-                          className="w-full bg-[#0a0a0a] border border-gray-800/60 rounded-lg px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:border-cyan-500/40 focus:ring-1 focus:ring-cyan-500/20 focus:outline-none transition-all"
+                          className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/55 focus:outline-none transition-all"
                         />
                       </div>
                       {/* Hobbies */}
                       <div className="space-y-1">
-                        <label className="text-[10px] text-gray-500 font-medium uppercase tracking-wider flex items-center gap-1"><Gamepad2 size={9} /> Hobbies</label>
+                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider flex items-center gap-1"><Gamepad2 size={9} /> Hobbies</label>
                         <input
                           type="text"
                           value={memoryProfile.hobbies}
                           onChange={(e) => setMemoryProfile(prev => ({ ...prev, hobbies: e.target.value }))}
                           placeholder="e.g. Reading, Gaming, Cooking"
-                          className="w-full bg-[#0a0a0a] border border-gray-800/60 rounded-lg px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:border-cyan-500/40 focus:ring-1 focus:ring-cyan-500/20 focus:outline-none transition-all"
+                          className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/55 focus:outline-none transition-all"
                         />
                       </div>
                     </div>
@@ -2773,18 +3039,18 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     <button
                       onClick={saveMemoryProfile}
                       disabled={memorySaving}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-gradient-to-r from-amber-500/20 to-amber-600/10 text-amber-400 border border-amber-500/30 hover:from-amber-500/30 hover:to-amber-600/20 hover:shadow-[0_0_12px_rgba(245,158,11,0.1)] transition-all disabled:opacity-50"
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-mono text-xs font-medium bg-[#120c02] text-[#ffaa00] border border-[#ffaa00]/40 hover:bg-[#1a1103] hover:border-[#ffaa00]/65 transition-all disabled:opacity-50"
                     >
                       {memorySaving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
                       Save Profile
                     </button>
                     {memoryProfileSaved && (
-                      <span className="text-[10px] text-emerald-400/70 flex items-center gap-1"><Check size={10} /> Auto-saved</span>
+                      <span className="font-mono text-[10px] text-[#00ff88]/85 flex items-center gap-1"><Check size={10} /> Auto-saved</span>
                     )}
                     <button
                       onClick={deleteMemoryProfile}
                       disabled={memorySaving}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium text-red-400/80 hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 transition-all ml-auto disabled:opacity-50"
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-mono text-xs font-medium text-red-400/90 hover:text-red-300 hover:bg-[#140507] border border-transparent hover:border-red-500/35 transition-all ml-auto disabled:opacity-50"
                     >
                       <Trash2 size={13} />
                       Reset All
@@ -2797,15 +3063,17 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               {memoryTab === 'agent' && (
                 <div className="space-y-3">
                   {/* Enable/Disable Toggle */}
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#111] border border-gray-800/50">
+                  <div className="relative flex items-center justify-between p-3 rounded-xl bg-[#04080f] border border-slate-800/90">
+                    <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00ff88]/65" aria-hidden="true" />
+                    <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#00f0ff]/55" aria-hidden="true" />
                     <div className="flex items-center gap-2">
-                      <Brain size={14} className="text-amber-400" />
-                      <span className="text-xs font-medium text-gray-300">Agent Memory</span>
-                      <span className="text-[9px] text-gray-600">({agentMemories.length} memories)</span>
+                      <Brain size={14} className="text-violet-300" />
+                      <span className="font-mono text-xs font-medium text-[#e2e8f0] uppercase tracking-wider">Agent Memory</span>
+                      <span className="font-mono text-[10px] text-[#64748b]">({agentMemories.length})</span>
                     </div>
                     <button
                       onClick={() => toggleMemoryEnabled(!memoryEnabled)}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${memoryEnabled ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-gray-800/50 text-gray-500 border border-gray-700/30'}`}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono text-[11px] font-medium transition-all ${memoryEnabled ? 'bg-[#03120c] text-[#00ff88] border border-[#00ff88]/45' : 'bg-[#020408] text-[#64748b] border border-slate-800'}`}
                     >
                       {memoryEnabled ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
                       {memoryEnabled ? 'Enabled' : 'Disabled'}
@@ -2813,23 +3081,23 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   </div>
 
                   {/* Memories List */}
-                  <div className="rounded-xl bg-[#111] border border-gray-800/50 max-h-[220px] overflow-y-auto custom-scrollbar">
+                  <div className="relative rounded-xl bg-[#04080f] border border-slate-800/90 max-h-[220px] overflow-y-auto custom-scrollbar">
                     {agentMemories.length > 0 ? (
                       <div className="p-2 space-y-1">
                         {agentMemories.slice().reverse().map((mem, i) => (
-                          <div key={mem.id || i} className="flex items-start gap-2 p-2 rounded-lg hover:bg-gray-800/30 transition-colors group">
-                            <div className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${mem.type === 'user_fact' ? 'bg-cyan-500' :
-                              mem.type === 'user_preference' ? 'bg-purple-500' :
-                                mem.type === 'correction' ? 'bg-orange-500' :
-                                  mem.type === 'emotional_cue' ? 'bg-pink-500' :
-                                    'bg-gray-500'
+                          <div key={mem.id || i} className="flex items-start gap-2.5 p-2 rounded-lg border border-transparent hover:border-slate-800 hover:bg-[#03060b] transition-colors group">
+                            <div className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${mem.type === 'user_fact' ? 'bg-[#00f0ff]' :
+                              mem.type === 'user_preference' ? 'bg-violet-400' :
+                                mem.type === 'correction' ? 'bg-[#ffaa00]' :
+                                  mem.type === 'emotional_cue' ? 'bg-pink-400' :
+                                    'bg-slate-500'
                               }`} />
                             <div className="flex-1 min-w-0">
-                              <p className="text-[11px] text-gray-300 leading-relaxed break-words">{mem.content}</p>
+                              <p className="text-[11px] text-[#e2e8f0] leading-relaxed break-words">{mem.content}</p>
                               <div className="flex items-center gap-2 mt-1">
-                                <span className="text-[9px] text-gray-600 uppercase tracking-wider">{mem.type?.replace(/_/g, ' ')}</span>
+                                <span className="font-mono text-[9px] text-[#00f0ff]/70 uppercase tracking-wider">{mem.type?.replace(/_/g, ' ')}</span>
                                 {mem.createdAt && (
-                                  <span className="text-[9px] text-gray-700">{new Date(mem.createdAt).toLocaleDateString()}</span>
+                                  <span className="font-mono text-[9px] text-[#64748b]">{new Date(mem.createdAt).toLocaleDateString()}</span>
                                 )}
                               </div>
                             </div>
@@ -2838,9 +3106,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       </div>
                     ) : (
                       <div className="text-center py-8">
-                        <Brain size={24} className="mx-auto text-gray-700 mb-2" />
-                        <p className="text-xs text-gray-600">No memories yet</p>
-                        <p className="text-[10px] text-gray-700 mt-1">Chat with the agent to build memory</p>
+                        <Brain size={24} className="mx-auto text-violet-400/35 mb-2" />
+                        <p className="font-mono text-xs text-[#64748b]">NO_MEMORIES_STORED</p>
+                        <p className="text-[10px] text-[#475569] mt-1">Chat with the agent to build memory</p>
                       </div>
                     )}
                   </div>
@@ -2851,7 +3119,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       <button
                         onClick={clearAgentMemories}
                         disabled={memorySaving}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-medium text-red-400/70 hover:text-red-400 hover:bg-red-500/10 transition-all disabled:opacity-50"
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-[10px] font-medium text-red-400/85 hover:text-red-300 border border-transparent hover:border-red-500/35 hover:bg-[#140507] transition-all disabled:opacity-50"
                       >
                         <Trash2 size={11} />
                         Clear All Memories
@@ -2865,8 +3133,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         </div>
       )}
 
-      {/* Universal Input Bar - Gaming Style */}
-      <div className="chat-composer-surface flex-shrink-0 relative z-40 px-3 py-2 border-t border-cyan-500/20 bg-[#03060a]/95 backdrop-blur-md flex items-end gap-3">
+      {/* Universal Input Bar - Deep Obsidian Terminal HUD */}
+      <div className="chat-composer-surface flex-shrink-0 relative z-40 px-3 py-2.5 border-t border-slate-800/85 bg-[#020408]/98 backdrop-blur-md flex items-end gap-3 shadow-[0_-8px_28px_rgba(0,0,0,0.85)]">
         <input
           type="file"
           ref={fileInputRef}
@@ -2879,27 +3147,36 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         <div className="relative" ref={providerDropdownRef}>
           <button
             onClick={() => setShowProviderDropdown(!showProviderDropdown)}
-            className="mode-selector-trigger flex items-center gap-2 px-3 py-2.5 bg-[#151515] border border-gray-800 rounded-lg transition-all duration-300 text-sm"
+            className={`mode-selector-trigger relative flex items-center gap-2 px-3 py-2.5 bg-[#03060c] border rounded-lg transition-all duration-300 text-sm ${
+              showProviderDropdown
+                ? 'border-[#00f0ff]/60 shadow-[0_0_12px_rgba(0,240,255,0.16)]'
+                : 'border-slate-800 hover:border-[#00f0ff]/45'
+            }`}
             title="Select mode"
             data-tone={selectedMode.tone}
             aria-expanded={showProviderDropdown}
           >
+            <span className="pointer-events-none absolute top-0 left-0 h-1.5 w-1.5 border-t border-l border-[#00f0ff]/65" aria-hidden="true" />
+            <span className="pointer-events-none absolute bottom-0 right-0 h-1.5 w-1.5 border-b border-r border-[#00ff88]/55" aria-hidden="true" />
             <span className="mode-selector-icon flex items-center justify-center">
               <SelectedModeIcon size={15} strokeWidth={1.8} />
             </span>
-            <span className="mode-selector-label hidden sm:inline text-xs max-w-[80px] truncate">
+            <span className="mode-selector-label hidden sm:inline font-mono text-[11px] max-w-[84px] truncate">
               {selectedMode.label}
             </span>
-            <ChevronDown size={14} className={`text-gray-500 transition-transform ${showProviderDropdown ? 'rotate-180' : ''}`} />
+            <ChevronDown size={13} className={`text-[#64748b] transition-transform ${showProviderDropdown ? 'rotate-180' : ''}`} />
           </button>
 
           {/* Mode Dropdown Menu */}
           {showProviderDropdown && (
-            <div className="mode-selector-menu absolute bottom-full left-0 mb-2 w-56 bg-[#111] border border-gray-800/80 rounded-xl overflow-hidden z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
-              <div className="mode-selector-heading p-2 border-b border-gray-800/50">
-                <span className="text-[10px] text-gray-500 px-2">Select Mode</span>
+            <div className="mode-selector-menu absolute bottom-full left-0 mb-2 w-60 bg-[#03060b]/98 backdrop-blur-md border border-slate-700/80 rounded-xl overflow-hidden shadow-[0_-12px_36px_rgba(0,0,0,0.92)] z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <span className="pointer-events-none absolute top-0 left-0 h-2.5 w-2.5 border-t border-l border-[#00f0ff]/75 z-10" aria-hidden="true" />
+              <span className="pointer-events-none absolute top-0 right-0 h-2.5 w-2.5 border-t border-r border-violet-400/75 z-10" aria-hidden="true" />
+              <div className="mode-selector-heading px-3 py-2 border-b border-slate-800/85 flex items-center gap-2 bg-[#020408]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#00f0ff] shadow-[0_0_5px_#00f0ff]" aria-hidden="true" />
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#64748b]">Select_Mode</span>
               </div>
-              <div className="p-1">
+              <div className="p-1.5 space-y-0.5">
                 {MODE_OPTIONS.map((mode) => (
                   <button
                     key={mode.id}
@@ -2907,7 +3184,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       onUpdateSettings({ ...agentSettings, activeTool: mode.id as NeuralTool });
                       setShowProviderDropdown(false);
                     }}
-                    className={`mode-selector-option w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all duration-200 ${agentSettings.activeTool === mode.id ? 'is-selected' : ''}`}
+                    className={`mode-selector-option w-full flex items-center gap-3 px-3 py-2 rounded-lg border transition-all duration-200 ${
+                      agentSettings.activeTool === mode.id
+                        ? 'is-selected bg-[#031018] border-[#00f0ff]/45'
+                        : 'border-transparent hover:bg-[#050b12] hover:border-slate-800'
+                    }`}
                     data-tone={mode.tone}
                   >
                     <mode.Icon size={15} strokeWidth={1.8} className="mode-selector-icon flex-shrink-0" />
@@ -2916,7 +3197,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       <div className="mode-selector-description text-[10px]">{mode.desc}</div>
                     </div>
                     {agentSettings.activeTool === mode.id && (
-                      <Check size={14} className="mode-selector-active-check ml-auto" />
+                      <Check size={14} className="mode-selector-active-check ml-auto text-[#00ff88]" />
                     )}
                   </button>
                 ))}
@@ -2948,7 +3229,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               }
             }}
             rows={1}
-            className={`w-full border border-cyan-500/30 focus-within:border-cyan-400/80 focus-within:shadow-[0_0_20px_rgba(0,240,255,0.2)] bg-[#060d16]/90 rounded-xl px-4 py-2 pr-12 text-gray-200 placeholder:text-gray-600 text-sm focus:outline-none focus:border-cyan-400/80 focus:shadow-[0_0_20px_rgba(0,240,255,0.2)] transition-all duration-300 resize-none overflow-y-auto custom-scrollbar ${isRecordingSTT ? 'border-red-500/50 shadow-[0_0_15px_rgba(239,68,68,0.2)]' : ''}`}
+            className={`chat-hud-input w-full border bg-[#03060c] rounded-xl px-4 py-2 pr-12 text-[#e2e8f0] placeholder:text-[#475569] text-sm focus:outline-none focus:border-[#00f0ff]/65 transition-colors duration-300 resize-none overflow-y-auto custom-scrollbar shadow-[inset_0_2px_8px_rgba(0,0,0,0.65)] ${isRecordingSTT ? 'chat-hud-input--recording border-red-400/75' : 'border-slate-800 hover:border-slate-700'}`}
             style={{ minHeight: '38px', maxHeight: '240px', height: '38px' }}
             placeholder={
               isRecordingSTT ? "Listening..." :
@@ -2964,30 +3245,32 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           {isThinking ? (
             <button
               onClick={onStopGeneration}
-              className="absolute right-3 bottom-3 text-red-500 hover:text-red-400 hover:drop-shadow-[0_0_8px_rgba(239,68,68,0.5)] transition-all duration-300 p-1"
+              className="absolute right-2.5 bottom-2 text-red-400 hover:text-red-300 bg-[#140507] hover:bg-[#1f070a] border border-red-500/45 rounded-lg transition-all duration-300 p-1.5"
               title="Stop generation (Ctrl+Shift+S)"
             >
-              <Square size={18} />
+              <Square size={15} />
             </button>
           ) : (
             <button
               onClick={handleSend}
               disabled={!inputText.trim()}
-              className="absolute right-3 bottom-3 rounded-md text-cyan-400 hover:text-emerald-300 hover:bg-cyan-500/10 hover:drop-shadow-[0_0_8px_rgba(0,240,255,0.55)] disabled:text-gray-700 transition-all duration-300 p-1"
+              className={`absolute right-2.5 bottom-2 rounded-lg transition-all duration-300 p-1.5 ${
+                inputText.trim()
+                  ? 'bg-gradient-to-r from-[#00f0ff] to-[#00ff88] text-[#020408] shadow-[0_0_12px_rgba(0,240,255,0.3)] hover:brightness-110'
+                  : 'text-slate-700 bg-transparent'
+              }`}
               title="Send message (Ctrl+Enter)"
             >
-              <Send size={18} className={!inputText.trim() ? "" : "glow-green"} />
+              <Send size={15} />
             </button>
           )}
 
           {isRecordingSTT && (
             <div className="absolute right-12 bottom-3 flex items-center gap-2">
-              <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span>
+              <span className="w-1.5 h-1.5 bg-red-500 rounded-full shadow-[0_0_6px_#ef4444] animate-pulse"></span>
             </div>
           )}
         </div>
-
-
       </div>
 
       {/* Voice Call Modal */}
@@ -3008,7 +3291,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       {/* Image Lightbox Modal */}
       {lightboxImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-md"
           onClick={() => setLightboxImage(null)}
         >
           <div
@@ -3018,17 +3301,17 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             {/* Close button */}
             <button
               onClick={() => setLightboxImage(null)}
-              className="absolute -top-12 right-0 p-2 text-white/70 hover:text-white transition-colors"
+              className="absolute -top-12 right-0 p-2 rounded-lg border border-slate-700 bg-[#03060c] text-[#e2e8f0] hover:text-white hover:border-[#00f0ff]/60 transition-colors"
               title="Close"
             >
-              <X size={28} />
+              <X size={22} />
             </button>
 
             {/* Image */}
             <img
               src={lightboxImage}
               alt="Full size"
-              className="max-w-full max-h-[80vh] rounded-xl shadow-2xl border border-white/10"
+              className="max-w-full max-h-[80vh] rounded-xl shadow-[0_24px_60px_rgba(0,0,0,0.95)] border border-slate-800"
             />
 
             {/* Action buttons */}
@@ -3036,21 +3319,21 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               {/* Share button */}
               <button
                 onClick={() => handleShareImage(lightboxImage)}
-                className="flex items-center gap-2 px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-full transition-all border border-white/20 hover:border-white/40"
+                className="flex items-center gap-2 px-5 py-2.5 bg-[#04080f] hover:bg-[#0c0614] text-violet-300 rounded-lg font-mono text-xs uppercase tracking-wider transition-all border border-violet-500/40 hover:border-violet-400"
                 title="Share"
               >
-                <Share2 size={18} />
-                <span className="text-sm font-medium">Share</span>
+                <Share2 size={15} />
+                <span>Share</span>
               </button>
 
               {/* Download button */}
               <button
                 onClick={() => handleDownloadImage(lightboxImage)}
-                className="flex items-center gap-2 px-5 py-2.5 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 rounded-full transition-all border border-cyan-500/30 hover:border-cyan-500/50"
+                className="flex items-center gap-2 px-5 py-2.5 bg-[#04080f] hover:bg-[#031018] text-[#00f0ff] rounded-lg font-mono text-xs uppercase tracking-wider transition-all border border-[#00f0ff]/40 hover:border-[#00f0ff]"
                 title="Download"
               >
-                <Download size={18} />
-                <span className="text-sm font-medium">Download</span>
+                <Download size={15} />
+                <span>Download</span>
               </button>
             </div>
           </div>

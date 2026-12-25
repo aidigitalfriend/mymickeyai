@@ -1,14 +1,4 @@
-export type AIProvider =
-  | 'openai'
-  | 'anthropic'
-  | 'gemini'
-  | 'mistral'
-  | 'xai'
-  | 'cohere'
-  | 'huggingface'
-  | 'groq'
-  | 'cerebras'
-  | 'workers-ai';
+export type AIProvider = 'openai' | 'gemini';
 
 export interface AgentDefinition {
   id: string;
@@ -20,7 +10,7 @@ export interface AgentDefinition {
   specialties: string[];
   aiProvider: {
     primary: AIProvider;
-    fallbacks: string[];
+    fallbacks: AIProvider[];
     model: string;
   };
 }
@@ -35,7 +25,7 @@ export const DEFAULT_AGENT: AgentDefinition = {
   specialties: ['chat', 'research', 'writing', 'coding'],
   aiProvider: {
     primary: 'openai',
-    fallbacks: ['workers-ai'],
+    fallbacks: ['gemini'],
     model: 'gpt-4o-mini',
   },
 };

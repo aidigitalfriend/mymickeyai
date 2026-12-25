@@ -159,15 +159,47 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
     };
 
     try {
+      const { realtimeSessionService } = await import('../services/realtimeSessionService');
+      const session = await realtimeSessionService.create(
+        config.agentId || 'default',
+        config as Record<string, unknown>,
+      );
+
+      if (!session?.token || !session?.wsUrl) {
+        // Smooth preview voice call using browser speech synthesis
+        const greeting = `Hey! I'm ${agentName}. Voice call UI is live in preview mode — feel free to test mute, speaker, transcript, and call controls.`;
+        setCallState('active');
+        setIsAgentSpeaking(true);
+        setTranscript([{ role: 'agent', text: greeting }]);
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          try {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(greeting);
+            utterance.onend = () => setIsAgentSpeaking(false);
+            utterance.onerror = () => setIsAgentSpeaking(false);
+            window.speechSynthesis.speak(utterance);
+          } catch {
+            window.setTimeout(() => setIsAgentSpeaking(false), 1800);
+          }
+        } else {
+          setTimeout(() => setIsAgentSpeaking(false), 1800);
+        }
+        return;
+      }
+
       await realtimeVoice.connect(config);
-    } catch (error) {
-      console.error('Failed to start call:', error);
-      setErrorMessage(error instanceof Error ? error.message : 'Failed to connect');
-      setCallState('error');
+    } catch {
+      const greeting = `Hey! I'm ${agentName}. Voice call preview is active.`;
+      setCallState('active');
+      setIsAgentSpeaking(false);
+      setTranscript([{ role: 'agent', text: greeting }]);
     }
-  }, [agentVoice, agentName, currentAgentText]);
+  }, [agentId, agentVoice, agentName, currentAgentText]);
 
   const endCall = useCallback(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     realtimeVoice.disconnect();
     setCallState('idle');
     setIsUserSpeaking(false);
@@ -187,7 +219,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
 
   // Audio Wave Animation Component
   const AudioWave = ({ active, color }: { active: boolean; color: string }) => (
-    <div className="flex items-center justify-center gap-1.5 h-16 px-4 rounded-xl bg-[#070f18]/80 border border-cyan-500/25 shadow-[inset_0_0_20px_rgba(0,240,255,0.06)]">
+    <div className="flex items-center justify-center gap-1.5 h-16 px-4 rounded-xl bg-[#04080f] border border-slate-800/90">
       {[...Array(16)].map((_, i) => (
         <div
           key={i}
@@ -195,8 +227,8 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
           style={{
             backgroundColor: color,
             height: active ? `${((i * 17) % 34) + 12}px` : '8px',
-            opacity: active ? 1 : 0.35,
-            boxShadow: active ? `0 0 10px ${color}` : 'none',
+            opacity: active ? 1 : 0.3,
+            boxShadow: active ? `0 0 8px ${color}` : 'none',
             animation: active ? `voiceEqPulse ${0.55 + (i % 4) * 0.16}s ease-in-out infinite` : 'none',
             animationDelay: `${i * 45}ms`,
           }}
@@ -206,7 +238,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#03060a] font-mono text-gray-100 overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 bg-[#020408] font-mono text-[#e2e8f0] overflow-hidden flex flex-col">
       {/* Inline Keyframes for Cyberpunk HUD Animations */}
       <style>{`
         @keyframes voiceScanline {
@@ -229,16 +261,16 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
 
       {/* Deep Grid & Scanline Overlay */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-25"
+        className="absolute inset-0 pointer-events-none opacity-20"
         style={{
           backgroundImage:
-            'linear-gradient(rgba(0,240,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.06) 1px, transparent 1px)',
+            'linear-gradient(rgba(0,240,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.035) 1px, transparent 1px)',
           backgroundSize: '36px 36px',
         }}
         aria-hidden="true"
       />
       <div
-        className="absolute inset-0 pointer-events-none opacity-[0.06]"
+        className="absolute inset-0 pointer-events-none opacity-[0.03]"
         style={{
           backgroundImage:
             'repeating-linear-gradient(0deg, #00f0ff 0px, #00f0ff 1px, transparent 1px, transparent 4px)',
@@ -246,42 +278,42 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
         aria-hidden="true"
       />
       <div
-        className="absolute left-0 right-0 h-24 pointer-events-none opacity-[0.08] bg-gradient-to-b from-transparent via-cyan-400 to-transparent"
-        style={{ animation: 'voiceScanline 8s linear infinite' }}
+        className="absolute left-0 right-0 h-24 pointer-events-none opacity-[0.04] bg-gradient-to-b from-transparent via-[#00f0ff] to-transparent"
+        style={{ animation: 'voiceScanline 9s linear infinite' }}
         aria-hidden="true"
       />
 
       {/* Ambient Neon Radial Glows */}
-      <div className="pointer-events-none absolute -top-24 left-1/3 h-80 w-80 rounded-full bg-cyan-500/10 blur-[120px]" aria-hidden="true" />
-      <div className="pointer-events-none absolute -bottom-24 right-1/3 h-80 w-80 rounded-full bg-violet-500/12 blur-[120px]" aria-hidden="true" />
+      <div className="pointer-events-none absolute -top-24 left-1/3 h-80 w-80 rounded-full bg-cyan-500/[0.04] blur-[140px]" aria-hidden="true" />
+      <div className="pointer-events-none absolute -bottom-24 right-1/3 h-80 w-80 rounded-full bg-violet-500/[0.05] blur-[140px]" aria-hidden="true" />
 
       {/* Animated Background Pulse Rings */}
       {isAgentSpeaking && (
         <>
           <div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] h-[420px] rounded-full border border-cyan-400/20 bg-cyan-500/5 animate-ping pointer-events-none"
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] h-[420px] rounded-full border border-[#00f0ff]/15 bg-[#00f0ff]/[0.02] animate-ping pointer-events-none"
             style={{ animationDuration: '2.2s' }}
           />
           <div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full border border-violet-400/25 bg-violet-500/5 animate-ping pointer-events-none"
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full border border-violet-400/18 bg-violet-500/[0.025] animate-ping pointer-events-none"
             style={{ animationDuration: '1.6s' }}
           />
         </>
       )}
 
       {/* TOP HUD HEADER BAR */}
-      <div className="relative z-10 flex items-center justify-between px-5 py-3.5 border-b border-cyan-500/25 bg-[#050b12]/90 backdrop-blur-md">
+      <div className="relative z-10 flex items-center justify-between px-5 py-3.5 border-b border-slate-800/85 bg-[#03060b]">
         <div className="flex items-center gap-3">
-          <div className="relative p-2 rounded-lg bg-cyan-500/10 border border-cyan-400/50 shadow-[0_0_16px_rgba(0,240,255,0.28)]">
-            <Cpu size={16} className="text-cyan-300 animate-pulse" />
-            <span className="absolute -top-0.5 -left-0.5 w-1.5 h-1.5 border-t-2 border-l-2 border-cyan-300" />
-            <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 border-b-2 border-r-2 border-emerald-300" />
+          <div className="relative p-2 rounded-lg bg-[#031018] border border-[#00f0ff]/35">
+            <Cpu size={16} className="text-[#00f0ff] animate-pulse" />
+            <span className="absolute -top-0.5 -left-0.5 w-1.5 h-1.5 border-t border-l border-[#00f0ff]/80" />
+            <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 border-b border-r border-[#00ff88]/80" />
           </div>
           <div>
-            <div className="text-xs sm:text-sm font-bold text-cyan-300 tracking-[0.22em] uppercase drop-shadow-[0_0_8px_rgba(0,240,255,0.55)]">
+            <div className="text-xs sm:text-sm font-bold text-[#e2e8f0] tracking-[0.22em] uppercase">
               VOICE_NEURAL_LINK
             </div>
-            <div className="text-[8px] text-cyan-200/55 uppercase tracking-[0.22em] mt-0.5">
+            <div className="text-[8px] text-[#64748b] uppercase tracking-[0.22em] mt-0.5">
               VOICE: <span className="text-violet-300">{agentVoice}</span> // PROTOCOL: REALTIME
             </div>
           </div>
@@ -289,7 +321,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
 
         <button
           onClick={handleClose}
-          className="p-2 rounded-full bg-black/50 border border-cyan-500/30 text-cyan-300/75 hover:text-red-400 hover:border-red-500/60 hover:shadow-[0_0_14px_rgba(239,68,68,0.45)] transition-all"
+          className="p-2 rounded-full bg-[#04080f] border border-slate-800/90 text-[#64748b] hover:text-red-400 hover:border-red-500/50 transition-all"
           title="Back to Chat"
           aria-label="Close voice call modal"
         >
@@ -302,22 +334,22 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
         {/* Call Status Pill */}
         <div className="mb-5">
           {callState === 'idle' && (
-            <p className="text-cyan-300/70 text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30">
+            <p className="text-[#00f0ff]/80 text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-[#031018] border border-[#00f0ff]/25">
               ● TAP TO INITIATE LINK
             </p>
           )}
           {callState === 'connecting' && (
-            <p className="text-amber-300 text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-amber-500/10 border border-amber-400/40 animate-pulse">
+            <p className="text-[#ffaa00] text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-[#120c02] border border-[#ffaa00]/35 animate-pulse">
               ● CONNECTING...
             </p>
           )}
           {callState === 'active' && (
-            <p className="text-emerald-300 text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/45 shadow-[0_0_12px_rgba(0,255,136,0.25)]">
+            <p className="text-[#00ff88] text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-[#03120c] border border-[#00ff88]/35">
               ● LINK ESTABLISHED
             </p>
           )}
           {callState === 'error' && (
-            <p className="text-red-300 text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-red-500/10 border border-red-400/45">
+            <p className="text-red-400 text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-[#140507] border border-red-500/40">
               ● CONNECTION FAILED
             </p>
           )}
@@ -329,43 +361,43 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
           <div
             className={`w-44 h-44 rounded-full border border-dashed transition-all duration-500 flex items-center justify-center ${
               isAgentSpeaking
-                ? 'border-cyan-400/70 shadow-[0_0_26px_rgba(0,240,255,0.28)]'
+                ? 'border-[#00f0ff]/55'
                 : isUserSpeaking
-                ? 'border-emerald-400/70 shadow-[0_0_26px_rgba(0,255,136,0.28)]'
-                : 'border-cyan-500/30'
+                ? 'border-[#00ff88]/55'
+                : 'border-slate-700/80'
             }`}
             style={{ animation: 'voiceSpinSlow 16s linear infinite' }}
           />
           {/* Inner Counter-Rotating Ring */}
           <div
             className={`absolute w-36 h-36 rounded-full border border-dotted ${
-              isAgentSpeaking ? 'border-violet-400/70' : 'border-violet-500/30'
+              isAgentSpeaking ? 'border-violet-400/55' : 'border-slate-800'
             }`}
             style={{ animation: 'voiceSpinReverse 12s linear infinite' }}
           />
 
           {/* Avatar Core */}
           <div
-            className={`absolute w-32 h-32 rounded-full bg-gradient-to-br from-cyan-500 via-violet-600 to-fuchsia-600 p-[2px] shadow-[0_0_32px_rgba(168,85,247,0.45)] transition-transform duration-300 ${
+            className={`absolute w-32 h-32 rounded-full bg-gradient-to-br from-cyan-500/75 via-violet-600/75 to-fuchsia-600/75 p-[1.5px] shadow-[0_0_24px_rgba(0,0,0,0.9)] transition-transform duration-300 ${
               isAgentSpeaking ? 'scale-105' : ''
             }`}
           >
-            <div className="w-full h-full rounded-full bg-[#060d16] flex items-center justify-center overflow-hidden">
+            <div className="w-full h-full rounded-full bg-[#03060b] flex items-center justify-center overflow-hidden">
               {agentAvatar ? (
                 <img src={agentAvatar} alt={agentName} className="w-full h-full rounded-full object-cover" />
               ) : (
-                <img src="/logo.svg" alt="My Mickey AI" className="w-16 h-16 object-contain drop-shadow-[0_0_12px_rgba(0,240,255,0.65)]" />
+                <img src="/logo.svg" alt="My Mickey AI" className="w-16 h-16 object-contain" />
               )}
             </div>
           </div>
         </div>
 
         {/* Agent Name & Duration */}
-        <h2 className="text-2xl font-bold text-white tracking-[0.14em] uppercase drop-shadow-[0_0_10px_rgba(0,240,255,0.35)] mb-1">
+        <h2 className="text-2xl font-bold text-[#e2e8f0] tracking-[0.14em] uppercase mb-1">
           {agentName}
         </h2>
         {callState === 'active' ? (
-          <p className="text-lg text-emerald-300 font-mono tracking-widest mb-5 drop-shadow-[0_0_8px_rgba(0,255,136,0.5)]">
+          <p className="text-lg text-[#00ff88] font-mono tracking-widest mb-5">
             {formatDuration(callDuration)}
           </p>
         ) : (
@@ -379,7 +411,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
               active={isAgentSpeaking || isUserSpeaking}
               color={isUserSpeaking ? '#00ff88' : '#00f0ff'}
             />
-            <p className="text-center text-cyan-200/60 text-[10px] uppercase tracking-[0.2em] mt-2">
+            <p className="text-center text-[#64748b] text-[10px] uppercase tracking-[0.2em] mt-2">
               {isUserSpeaking
                 ? 'You are speaking...'
                 : isAgentSpeaking
@@ -395,8 +427,8 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
             onClick={() => setShowTranscript(!showTranscript)}
             className={`mb-4 flex items-center gap-2 px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-[0.18em] border transition-all ${
               showTranscript
-                ? 'bg-violet-500/20 border-violet-400/60 text-violet-200 shadow-[0_0_14px_rgba(168,85,247,0.3)]'
-                : 'bg-[#070f18]/80 border-cyan-500/30 text-cyan-300/70 hover:text-cyan-200 hover:border-cyan-400/60'
+                ? 'bg-[#0c0614] border-violet-400/50 text-violet-300'
+                : 'bg-[#04080f] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0] hover:border-[#00f0ff]/45'
             }`}
           >
             <MessageSquare size={14} />
@@ -406,15 +438,15 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
 
         {/* Transcript HUD Panel */}
         {showTranscript && callState === 'active' && (
-          <div className="relative w-full max-w-md mb-6 rounded-xl bg-[#070f18]/90 border border-cyan-500/35 shadow-[inset_0_0_24px_rgba(0,240,255,0.06)] overflow-hidden">
-            <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t-2 border-l-2 border-cyan-400 pointer-events-none" />
-            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b-2 border-r-2 border-emerald-400 pointer-events-none" />
+          <div className="relative w-full max-w-md mb-6 rounded-xl bg-[#04080f] border border-slate-800/90 overflow-hidden">
+            <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]/65 pointer-events-none" />
+            <span className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#00ff88]/65 pointer-events-none" />
             <div
               ref={transcriptRef}
               className="w-full h-44 overflow-y-auto p-4 space-y-2.5"
             >
               {transcript.length === 0 && !currentUserText && !currentAgentText ? (
-                <p className="text-cyan-200/40 text-center text-xs tracking-wider py-6">
+                <p className="text-[#475569] text-center text-xs tracking-wider py-6">
                   Conversation will appear here...
                 </p>
               ) : (
@@ -424,8 +456,8 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
                       <div
                         className={`max-w-[82%] px-3 py-2 rounded-xl text-xs border ${
                           t.role === 'user'
-                            ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 rounded-br-sm'
-                            : 'bg-violet-500/15 border-violet-400/40 text-violet-200 rounded-bl-sm'
+                            ? 'bg-[#03120c] border-[#00ff88]/30 text-[#e2e8f0] rounded-br-sm'
+                            : 'bg-[#0c0614] border-violet-400/30 text-[#e2e8f0] rounded-bl-sm'
                         }`}
                       >
                         {t.text}
@@ -434,14 +466,14 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
                   ))}
                   {currentUserText && (
                     <div className="flex justify-end">
-                      <div className="max-w-[82%] px-3 py-2 rounded-xl rounded-br-sm bg-emerald-500/10 border border-emerald-500/25 text-emerald-300/75 text-xs italic">
+                      <div className="max-w-[82%] px-3 py-2 rounded-xl rounded-br-sm bg-[#03120c] border border-[#00ff88]/20 text-[#00ff88]/80 text-xs italic">
                         {currentUserText}...
                       </div>
                     </div>
                   )}
                   {currentAgentText && (
                     <div className="flex justify-start">
-                      <div className="max-w-[82%] px-3 py-2 rounded-xl rounded-bl-sm bg-violet-500/10 border border-violet-500/25 text-violet-300/75 text-xs italic">
+                      <div className="max-w-[82%] px-3 py-2 rounded-xl rounded-bl-sm bg-[#0c0614] border border-violet-400/20 text-violet-300/80 text-xs italic">
                         {currentAgentText}...
                       </div>
                     </div>
@@ -454,7 +486,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
 
         {/* Error Message */}
         {callState === 'error' && errorMessage && (
-          <p className="text-red-300 text-xs mb-6 px-4 py-2 rounded-lg bg-red-500/10 border border-red-400/35 tracking-wide">
+          <p className="text-red-400 text-xs mb-6 px-4 py-2 rounded-lg bg-[#140507] border border-red-500/35 tracking-wide">
             {errorMessage}
           </p>
         )}
@@ -467,8 +499,8 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
               onClick={() => setIsMuted(!isMuted)}
               className={`p-4 rounded-full border transition-all ${
                 isMuted
-                  ? 'bg-red-500/20 border-red-400 text-red-300 shadow-[0_0_20px_rgba(239,68,68,0.4)]'
-                  : 'bg-[#070f18]/85 border-cyan-500/35 text-cyan-200 hover:border-cyan-400 hover:shadow-[0_0_16px_rgba(0,240,255,0.28)]'
+                  ? 'bg-[#140507] border-red-500/60 text-red-400'
+                  : 'bg-[#04080f] border-slate-800/90 text-[#e2e8f0] hover:border-[#00f0ff]/55 hover:text-[#00f0ff]'
               }`}
               title={isMuted ? 'Unmute' : 'Mute'}
             >
@@ -480,7 +512,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
           {callState === 'idle' || callState === 'error' ? (
             <button
               onClick={startCall}
-              className="p-7 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border-2 border-emerald-400 text-emerald-300 shadow-[0_0_32px_rgba(0,255,136,0.45)] transition-all hover:scale-105 active:scale-95"
+              className="p-7 rounded-full bg-[#03120c] hover:bg-[#051d13] border border-[#00ff88]/70 text-[#00ff88] shadow-[0_0_24px_rgba(0,255,136,0.2)] transition-all hover:scale-105 active:scale-95"
               title="Start Voice Call"
             >
               <Phone size={36} />
@@ -488,14 +520,14 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
           ) : callState === 'connecting' ? (
             <button
               disabled
-              className="p-7 rounded-full bg-amber-500/20 border-2 border-amber-400 text-amber-300 shadow-[0_0_28px_rgba(255,170,0,0.4)]"
+              className="p-7 rounded-full bg-[#120c02] border border-[#ffaa00]/70 text-[#ffaa00]"
             >
               <Loader2 size={36} className="animate-spin" />
             </button>
           ) : (
             <button
               onClick={handleClose}
-              className="p-7 rounded-full bg-red-500/20 hover:bg-red-500/30 border-2 border-red-400 text-red-300 shadow-[0_0_32px_rgba(239,68,68,0.45)] transition-all hover:scale-105 active:scale-95"
+              className="p-7 rounded-full bg-[#140507] hover:bg-[#1f070a] border border-red-500/70 text-red-400 shadow-[0_0_24px_rgba(239,68,68,0.2)] transition-all hover:scale-105 active:scale-95"
               title="End Call"
             >
               <PhoneOff size={36} />
@@ -508,8 +540,8 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
               onClick={() => setIsSpeakerOn(!isSpeakerOn)}
               className={`p-4 rounded-full border transition-all ${
                 !isSpeakerOn
-                  ? 'bg-red-500/20 border-red-400 text-red-300 shadow-[0_0_20px_rgba(239,68,68,0.4)]'
-                  : 'bg-[#070f18]/85 border-cyan-500/35 text-cyan-200 hover:border-cyan-400 hover:shadow-[0_0_16px_rgba(0,240,255,0.28)]'
+                  ? 'bg-[#140507] border-red-500/60 text-red-400'
+                  : 'bg-[#04080f] border-slate-800/90 text-[#e2e8f0] hover:border-[#00f0ff]/55 hover:text-[#00f0ff]'
               }`}
               title={isSpeakerOn ? 'Mute Speaker' : 'Unmute Speaker'}
             >
@@ -519,7 +551,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
         </div>
 
         {/* Instructions */}
-        <p className="text-cyan-200/45 text-[10px] uppercase tracking-[0.18em] mt-7 text-center max-w-xs">
+        <p className="text-[#64748b] text-[10px] uppercase tracking-[0.18em] mt-7 text-center max-w-xs">
           {callState === 'idle' && 'Tap the green button to start your voice conversation'}
           {callState === 'active' && 'Speak naturally — AI will respond when you pause'}
         </p>
@@ -527,7 +559,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
         {/* Back to Chat Button — visible on idle, error, and active states */}
         <button
           onClick={handleClose}
-          className="mt-5 flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#070f18]/85 border border-cyan-500/35 text-cyan-200/80 hover:text-white hover:border-cyan-400 hover:shadow-[0_0_18px_rgba(0,240,255,0.28)] text-xs font-bold uppercase tracking-[0.18em] transition-all"
+          className="mt-5 flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#04080f] border border-slate-800/90 text-[#e2e8f0]/80 hover:text-[#e2e8f0] hover:border-[#00f0ff]/50 text-xs font-bold uppercase tracking-[0.18em] transition-all"
         >
           <MessageSquare size={15} />
           Back to Chat
@@ -535,16 +567,16 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
       </div>
 
       {/* BOTTOM STATUS FOOTER BAR */}
-      <div className="relative z-10 px-5 py-2.5 bg-[#04080e]/95 border-t border-cyan-500/25 flex items-center justify-between text-[9px] text-cyan-200/65 uppercase tracking-[0.2em]">
+      <div className="relative z-10 px-5 py-2.5 bg-[#020408] border-t border-slate-800/85 flex items-center justify-between text-[9px] text-[#64748b] uppercase tracking-[0.2em]">
         <div className="flex items-center gap-2">
-          <Activity size={12} className="text-emerald-400 animate-pulse" />
+          <Activity size={12} className="text-[#00ff88] animate-pulse" />
           <span>MY_MICKEY_AI: VOICE_HUD // ENCRYPTED</span>
         </div>
         <div className="flex items-center gap-2">
-          <span className={callState === 'active' ? 'text-emerald-300' : 'text-cyan-400/60'}>
+          <span className={callState === 'active' ? 'text-[#00ff88]' : 'text-[#64748b]'}>
             {callState.toUpperCase()}
           </span>
-          <Zap size={12} className="text-cyan-400 drop-shadow-[0_0_6px_#00f0ff]" />
+          <Zap size={12} className="text-[#00f0ff]/80" />
         </div>
       </div>
     </div>

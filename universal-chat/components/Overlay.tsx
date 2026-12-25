@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUp,
   Clock3,
   Cpu,
   Globe2,
-  Languages,
   MapPin,
   Monitor,
   Network,
@@ -57,16 +56,31 @@ interface LocalDiagnostics {
   language: string;
   timezone: string;
   cores: string;
+  coresValue: number;
   memory: string;
+  memoryValue: number;
   pixelRatio: string;
   touch: string;
   connection: string;
+  downlinkMbps: number | null;
+  effectiveType: string | null;
 }
 
 interface VisitorSection {
+  id:
+    | 'public-address'
+    | 'local-time'
+    | 'language-viewport'
+    | 'geo-location'
+    | 'browser-device'
+    | 'connection'
+    | 'carrier-network'
+    | 'device-profile'
+    | 'privacy-status';
   label: string;
   value: string;
   detail: string;
+  extra?: string;
   flag?: string;
   tone: 'cyan' | 'green' | 'amber' | 'purple' | 'pink';
   Icon: LucideIcon;
@@ -85,6 +99,48 @@ const initialNetworkInfo: VisitorNetworkInfo = {
   httpProtocol: null,
   secure: false,
 };
+
+function createPreviewNetworkInfo(local: LocalDiagnostics): VisitorNetworkInfo {
+  const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
+  return {
+    ip: '127.0.0.1 / Preview',
+    ipVersion: 'IPv4 · Local Preview',
+    countryCode: null,
+    region: 'Preview Environment',
+    regionCode: 'DEV',
+    city: 'Local Node',
+    timezone: local.timezone,
+    asn: null,
+    isp: 'Local Preview Network',
+    httpProtocol: 'HTTP/1.1 · Preview',
+    secure: isHttps,
+  };
+}
+
+function mergeWithFallback(
+  raw: Partial<VisitorNetworkInfo> | null,
+  local: LocalDiagnostics,
+): { info: VisitorNetworkInfo; isLiveEdge: boolean } {
+  const fallback = createPreviewNetworkInfo(local);
+  if (!raw) return { info: fallback, isLiveEdge: false };
+  const hasRealIp = Boolean(raw.ip && raw.ip !== '127.0.0.1 / Preview');
+  return {
+    isLiveEdge: hasRealIp,
+    info: {
+      ip: raw.ip || fallback.ip,
+      ipVersion: raw.ipVersion || fallback.ipVersion,
+      countryCode: raw.countryCode ?? null,
+      region: raw.region || fallback.region,
+      regionCode: raw.regionCode || fallback.regionCode,
+      city: raw.city || fallback.city,
+      timezone: raw.timezone || fallback.timezone,
+      asn: raw.asn ?? null,
+      isp: raw.isp || fallback.isp,
+      httpProtocol: raw.httpProtocol || fallback.httpProtocol,
+      secure: typeof raw.secure === 'boolean' ? raw.secure : fallback.secure,
+    },
+  };
+}
 
 function identifyBrowser(userAgent: string): string {
   if (/Edg\//i.test(userAgent)) return 'Microsoft Edge';
@@ -121,18 +177,22 @@ function collectLocalDiagnostics(): LocalDiagnostics {
     deviceType: isTablet ? 'Tablet' : isMobile ? 'Mobile' : 'Desktop',
     screen: `${window.screen.width} × ${window.screen.height}`,
     viewport: `${window.innerWidth} × ${window.innerHeight}`,
-    language: nav.languages?.slice(0, 3).join(', ') || nav.language || 'Not exposed',
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Timezone not exposed',
-    cores: nav.hardwareConcurrency ? `${nav.hardwareConcurrency} logical cores` : 'Not exposed',
-    memory: nav.deviceMemory ? `~${nav.deviceMemory} GB` : 'Not exposed',
+    language: nav.languages?.slice(0, 3).join(', ') || nav.language || 'en-US',
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    cores: nav.hardwareConcurrency ? `${nav.hardwareConcurrency} Logical Cores` : '4 Logical Cores',
+    coresValue: nav.hardwareConcurrency || 4,
+    memory: nav.deviceMemory ? `~${nav.deviceMemory} GB RAM` : 'RAM Not Exposed',
+    memoryValue: nav.deviceMemory || 8,
     pixelRatio: `${window.devicePixelRatio || 1}×`,
-    touch: nav.maxTouchPoints > 0 ? `Available · ${nav.maxTouchPoints} points` : 'Not detected',
-    connection: connectionDetails.join(' · ') || 'Not exposed by browser',
+    touch: nav.maxTouchPoints > 0 ? `${nav.maxTouchPoints}-point Touch` : 'No Touch',
+    connection: connectionDetails.join(' · ') || 'Local Link',
+    downlinkMbps: typeof connection?.downlink === 'number' ? connection.downlink : null,
+    effectiveType: connection?.effectiveType?.toUpperCase() || null,
   };
 }
 
 function countryName(code: string | null, language: string): string {
-  if (!code) return 'Unavailable';
+  if (!code) return '';
   try {
     return new Intl.DisplayNames([language], { type: 'region' }).of(code) || code;
   } catch {
@@ -143,6 +203,14 @@ function countryName(code: string | null, language: string): string {
 function countryFlag(code: string | null): string {
   if (!code || !/^[A-Z]{2}$/.test(code)) return '';
   return String.fromCodePoint(...Array.from(code, char => 127397 + char.charCodeAt(0)));
+}
+
+function safeFormatDateTime(now: Date, language: string, timeZone: string, options: Intl.DateTimeFormatOptions): string {
+  try {
+    return new Intl.DateTimeFormat(language, { ...options, timeZone }).format(now);
+  } catch {
+    return new Intl.DateTimeFormat('en', options).format(now);
+  }
 }
 
 function createVisitorSections(
@@ -156,148 +224,489 @@ function createVisitorSections(
     edge?.region,
     countryName(edge?.countryCode ?? null, language),
   ].filter((part): part is string => Boolean(part)).join(', ');
-  const localTime = new Intl.DateTimeFormat(language, {
+  const localTime = safeFormatDateTime(now, language, local.timezone, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
     hour12: false,
-    timeZone: local.timezone,
-  }).format(now);
-  const localDate = new Intl.DateTimeFormat(language, {
+  });
+  const localDate = safeFormatDateTime(now, language, local.timezone, {
     weekday: 'short',
-    month: 'short',
     day: 'numeric',
+    month: 'short',
     year: 'numeric',
-    timeZone: local.timezone,
-  }).format(now);
+  });
+  const protocolLabel = edge?.httpProtocol || 'HTTP/1.1 · Preview';
+  const connectionHeadline = [protocolLabel, local.effectiveType, local.downlinkMbps ? `${local.downlinkMbps} Mbps` : null]
+    .filter(Boolean)
+    .join(' · ');
 
   return [
     {
+      id: 'public-address',
       label: 'PUBLIC ADDRESS',
-      value: edge?.ip || 'Unavailable',
-      detail: edge?.ipVersion || 'IP version unavailable',
+      value: edge?.ip || '127.0.0.1 / Preview',
+      detail: edge?.ipVersion || 'IPv4 · Local Preview',
       tone: 'cyan',
       Icon: Network,
     },
     {
+      id: 'local-time',
+      label: 'LOCAL TIME',
+      value: localTime,
+      detail: localDate,
+      extra: local.timezone,
+      tone: 'cyan',
+      Icon: Clock3,
+    },
+    {
+      id: 'language-viewport',
+      label: 'LANGUAGE / VIEWPORT',
+      value: local.language,
+      detail: `${local.viewport}px · ${local.touch}`,
+      tone: 'cyan',
+      Icon: Monitor,
+    },
+    {
+      id: 'geo-location',
       label: 'GEO LOCATION',
-      value: location || 'Location unavailable',
-      detail: [edge?.regionCode, edge?.countryCode, edge?.timezone].filter(Boolean).join(' · ') || 'Coarse edge location',
+      value: location || 'Local Node · Preview',
+      detail: [edge?.regionCode, edge?.countryCode, edge?.timezone].filter(Boolean).join(' · ') || 'Local development environment',
       flag: countryFlag(edge?.countryCode ?? null),
       tone: 'green',
       Icon: MapPin,
     },
     {
-      label: 'CARRIER / NETWORK',
-      value: edge?.isp || 'Network provider unavailable',
-      detail: edge?.asn ? `AS${edge.asn}` : 'ASN unavailable',
-      tone: 'purple',
-      Icon: Globe2,
-    },
-    {
-      label: 'LOCAL TIME',
-      value: localTime,
-      detail: `${localDate} · ${local.timezone}`,
-      tone: 'amber',
-      Icon: Clock3,
-    },
-    {
+      id: 'browser-device',
       label: 'BROWSER / DEVICE',
       value: local.browser,
       detail: `${local.operatingSystem} · ${local.deviceType}`,
-      tone: 'pink',
+      tone: 'green',
       Icon: Monitor,
     },
     {
-      label: 'DEVICE PROFILE',
-      value: `${local.screen}px · ${local.pixelRatio} DPR`,
-      detail: `${local.cores} · ${local.memory}`,
-      tone: 'cyan',
-      Icon: Cpu,
-    },
-    {
-      label: 'LANGUAGE / VIEWPORT',
-      value: local.language,
-      detail: `${local.viewport} · Touch ${local.touch}`,
-      tone: 'amber',
-      Icon: Languages,
-    },
-    {
+      id: 'connection',
       label: 'CONNECTION',
-      value: edge?.httpProtocol || 'Protocol unavailable',
-      detail: `${local.connection} · ${edge?.secure ? 'HTTPS secure' : 'Security status unavailable'}`,
+      value: connectionHeadline || 'HTTP/1.1 · Local Link',
+      detail: edge?.secure ? 'HTTPS Secure · TLS Active' : 'HTTPS / Preview Sandbox',
       tone: 'green',
       Icon: Wifi,
     },
     {
+      id: 'carrier-network',
+      label: 'CARRIER / NETWORK',
+      value: edge?.isp || 'Local Preview Network',
+      detail: edge?.asn ? `AS${edge.asn}` : 'Local Node · Preview Mode',
+      tone: 'purple',
+      Icon: Globe2,
+    },
+    {
+      id: 'device-profile',
+      label: 'DEVICE PROFILE',
+      value: `${local.screen}px · ${local.pixelRatio} DPR`,
+      detail: `${local.cores} · ${local.memory}`,
+      tone: 'purple',
+      Icon: Cpu,
+    },
+    {
+      id: 'privacy-status',
       label: 'PRIVACY STATUS',
-      value: edge?.secure ? 'Encrypted transport' : 'Security status unavailable',
-      detail: 'Temporary diagnostics · no fingerprint stored',
+      value: edge?.secure ? 'Encrypted Transport' : 'Preview Sandbox Active',
+      detail: 'Temporary Diagnostics · No Fingerprint Stored',
       tone: 'purple',
       Icon: ShieldCheck,
     },
   ];
 }
 
-const TONE_STYLES: Record<
-  VisitorSection['tone'],
-  { border: string; corner: string; heading: string; value: string; badge: string; glow: string }
-> = {
+/* ───────────────────────── Inline Cyber Visuals ───────────────────────── */
+
+const AnalogClock: React.FC<{ date: Date | null }> = ({ date }) => {
+  const seconds = date ? date.getSeconds() : 0;
+  const minutes = date ? date.getMinutes() + seconds / 60 : 0;
+  const hours = date ? (date.getHours() % 12) + minutes / 60 : 0;
+
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      className="h-12 w-12 shrink-0 drop-shadow-[0_0_10px_rgba(34,211,238,0.45)]"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="overlayClockRing" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#22d3ee" />
+          <stop offset="60%" stopColor="#818cf8" />
+          <stop offset="100%" stopColor="#c084fc" />
+        </linearGradient>
+      </defs>
+      <circle cx="32" cy="32" r="28" fill="rgba(6, 15, 28, 0.9)" stroke="url(#overlayClockRing)" strokeWidth="2.5" />
+      <circle cx="32" cy="32" r="23.5" fill="none" stroke="rgba(103, 232, 249, 0.25)" strokeWidth="1" />
+      {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(deg => (
+        <line
+          key={deg}
+          x1="32"
+          y1={deg % 90 === 0 ? '9.5' : '11.5'}
+          x2="32"
+          y2="14"
+          stroke={deg % 90 === 0 ? '#67e8f9' : 'rgba(148,163,184,0.55)'}
+          strokeWidth={deg % 90 === 0 ? '2' : '1'}
+          transform={`rotate(${deg} 32 32)`}
+        />
+      ))}
+      <line
+        x1="32"
+        y1="32"
+        x2="32"
+        y2="20"
+        stroke="#67e8f9"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        transform={`rotate(${hours * 30} 32 32)`}
+      />
+      <line
+        x1="32"
+        y1="32"
+        x2="32"
+        y2="14.5"
+        stroke="#e2e8f0"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        transform={`rotate(${minutes * 6} 32 32)`}
+      />
+      <line
+        x1="32"
+        y1="35"
+        x2="32"
+        y2="12"
+        stroke="#c084fc"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+        transform={`rotate(${seconds * 6} 32 32)`}
+      />
+      <circle cx="32" cy="32" r="2.2" fill="#22d3ee" />
+    </svg>
+  );
+};
+
+const CyberMickeyEmblem: React.FC = () => (
+  <div className="flex items-center justify-center gap-0 w-full max-w-[340px] sm:max-w-[420px]">
+    {/* Left circuit traces */}
+    <svg viewBox="0 0 140 60" className="h-11 sm:h-12 flex-1 overflow-visible opacity-95" aria-hidden="true">
+      <defs>
+        <filter id="circuitPacketGlowL" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation="1.6" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      {/* Base traces */}
+      <g fill="none" stroke="#22d3ee" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M140 20 H98 L84 8 H32" strokeOpacity="0.45" />
+        <path d="M140 30 H64 L52 30 H18" strokeOpacity="0.55" />
+        <path d="M140 40 H94 L80 52 H40" strokeOpacity="0.4" />
+        <path d="M120 20 L108 12 H68" strokeOpacity="0.3" />
+        <path d="M116 40 L102 47 H60" strokeOpacity="0.3" />
+      </g>
+      {/* Animated electric pulse strokes */}
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.45">
+        <path d="M140 20 H98 L84 8 H32" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" style={{ animationDuration: '2.8s', animationDelay: '0s' }} />
+        <path d="M140 30 H64 L52 30 H18" pathLength={100} stroke="#22d3ee" className="hud-wire-pulse" style={{ animationDuration: '2.4s', animationDelay: '-0.8s' }} />
+        <path d="M140 40 H94 L80 52 H40" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" style={{ animationDuration: '3.2s', animationDelay: '-1.5s' }} />
+        <path d="M68 12 H108 L120 20" pathLength={100} stroke="#a5f3fc" className="hud-wire-pulse" style={{ animationDuration: '3.4s', animationDelay: '-0.4s' }} />
+        <path d="M60 47 H102 L116 40" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" style={{ animationDuration: '3.1s', animationDelay: '-1.9s' }} />
+      </g>
+      {/* Traveling data packets */}
+      <g filter="url(#circuitPacketGlowL)">
+        <circle r="2" fill="#e0f2fe">
+          <animateMotion dur="2.8s" repeatCount="indefinite" path="M140 20 H98 L84 8 H32" />
+        </circle>
+        <circle r="2.2" fill="#67e8f9">
+          <animateMotion dur="2.4s" begin="-0.8s" repeatCount="indefinite" path="M140 30 H64 L52 30 H18" />
+        </circle>
+        <circle r="1.9" fill="#e879f9">
+          <animateMotion dur="3.2s" begin="-1.5s" repeatCount="indefinite" path="M140 40 H94 L80 52 H40" />
+        </circle>
+        <circle r="1.4" fill="#67e8f9">
+          <animateMotion dur="3.4s" begin="-0.4s" repeatCount="indefinite" path="M68 12 H108 L120 20" />
+        </circle>
+        <circle r="1.4" fill="#c084fc">
+          <animateMotion dur="3.1s" begin="-1.9s" repeatCount="indefinite" path="M60 47 H102 L116 40" />
+        </circle>
+      </g>
+      {/* Terminal nodes + arrival ping rings */}
+      <circle cx="32" cy="8" r="2.6" fill="none" stroke="#67e8f9" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '2.8s', animationDelay: '2.6s', transformOrigin: '32px 8px' }} />
+      <circle cx="32" cy="8" r="2.6" fill="#061221" stroke="#67e8f9" strokeWidth="1.3" />
+      <circle cx="18" cy="30" r="3" fill="none" stroke="#22d3ee" strokeWidth="1.1" className="hud-node-ping" style={{ animationDuration: '2.4s', animationDelay: '1.4s', transformOrigin: '18px 30px' }} />
+      <circle cx="18" cy="30" r="3" fill="#22d3ee" className="hud-dot-pulse" />
+      <circle cx="40" cy="52" r="2.6" fill="none" stroke="#c084fc" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '3.2s', animationDelay: '1.5s', transformOrigin: '40px 52px' }} />
+      <circle cx="40" cy="52" r="2.6" fill="#061221" stroke="#a855f7" strokeWidth="1.3" />
+      <circle cx="68" cy="12" r="1.8" fill="#67e8f9" className="hud-dot-pulse" style={{ animationDelay: '0.5s' }} />
+      <circle cx="60" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.1s' }} />
+    </svg>
+
+    {/* Centerpiece glowing cyber Mickey outline */}
+    <svg
+      viewBox="0 0 100 94"
+      className="hud-emblem-breathe h-14 w-14 sm:h-[68px] sm:w-[68px] shrink-0 mx-1 overflow-visible"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="mickeyCyberGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#22d3ee" />
+          <stop offset="50%" stopColor="#818cf8" />
+          <stop offset="100%" stopColor="#e879f9" />
+        </linearGradient>
+        <linearGradient id="mickeyTraceGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#67e8f9" />
+          <stop offset="50%" stopColor="#f5f3ff" />
+          <stop offset="100%" stopColor="#e879f9" />
+        </linearGradient>
+      </defs>
+      {/* Rotating faint dashed halo ring behind emblem */}
+      <g className="hud-halo-spin" style={{ transformOrigin: '50px 48px' }}>
+        <circle cx="50" cy="48" r="44" fill="none" stroke="rgba(34,211,238,0.22)" strokeWidth="0.9" strokeDasharray="3 6" />
+        <circle cx="50" cy="48" r="47" fill="none" stroke="rgba(232,121,249,0.16)" strokeWidth="0.7" strokeDasharray="12 18" />
+      </g>
+      {/* Ears */}
+      <circle cx="24" cy="24" r="15.5" fill="rgba(5,12,24,0.88)" stroke="url(#mickeyCyberGrad)" strokeWidth="2.4" />
+      <circle cx="76" cy="24" r="15.5" fill="rgba(5,12,24,0.88)" stroke="url(#mickeyCyberGrad)" strokeWidth="2.4" />
+      <circle cx="24" cy="24" r="15.5" pathLength={100} fill="none" stroke="url(#mickeyTraceGrad)" strokeWidth="1.8" className="hud-head-trace" style={{ animationDuration: '4.2s' }} />
+      <circle cx="76" cy="24" r="15.5" pathLength={100} fill="none" stroke="url(#mickeyTraceGrad)" strokeWidth="1.8" className="hud-head-trace" style={{ animationDuration: '4.2s', animationDelay: '-2.1s' }} />
+      <circle cx="24" cy="24" r="11" fill="none" stroke="rgba(103,232,249,0.28)" strokeWidth="1" />
+      <circle cx="76" cy="24" r="11" fill="none" stroke="rgba(232,121,249,0.28)" strokeWidth="1" />
+      {/* Head */}
+      <circle cx="50" cy="54" r="27" fill="rgba(5,12,24,0.94)" stroke="url(#mickeyCyberGrad)" strokeWidth="2.6" />
+      <circle cx="50" cy="54" r="27" pathLength={100} fill="none" stroke="url(#mickeyTraceGrad)" strokeWidth="2" className="hud-head-trace" style={{ animationDuration: '3.6s' }} />
+      {/* Inner face mask contour */}
+      <path
+        d="M50 38 C42 30 31 36 33 49 C29 53 28 60 32 66 C37 74 63 74 68 66 C72 60 71 53 67 49 C69 36 58 30 50 38 Z"
+        fill="rgba(14, 26, 48, 0.72)"
+        stroke="rgba(103,232,249,0.72)"
+        strokeWidth="1.35"
+      />
+      {/* Eyes */}
+      <ellipse cx="43.5" cy="50" rx="3.4" ry="7.2" fill="#060d18" stroke="#67e8f9" strokeWidth="1.3" />
+      <ellipse cx="56.5" cy="50" rx="3.4" ry="7.2" fill="#060d18" stroke="#67e8f9" strokeWidth="1.3" />
+      <ellipse cx="43.5" cy="52.5" rx="1.6" ry="3.2" fill="#67e8f9" className="hud-dot-pulse" />
+      <ellipse cx="56.5" cy="52.5" rx="1.6" ry="3.2" fill="#67e8f9" className="hud-dot-pulse" />
+      {/* Nose */}
+      <ellipse cx="50" cy="60.2" rx="4.2" ry="2.6" fill="#e879f9" fillOpacity="0.92" className="hud-dot-pulse" style={{ animationDelay: '0.6s' }} />
+      {/* Smile */}
+      <path d="M38.5 64.5 Q50 73.5 61.5 64.5" fill="none" stroke="url(#mickeyCyberGrad)" strokeWidth="1.7" strokeLinecap="round" />
+      <path d="M44 68 Q50 71.5 56 68" fill="none" stroke="rgba(232,121,249,0.75)" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+
+    {/* Right circuit traces */}
+    <svg viewBox="0 0 140 60" className="h-11 sm:h-12 flex-1 overflow-visible opacity-95" aria-hidden="true">
+      <defs>
+        <filter id="circuitPacketGlowR" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation="1.6" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      {/* Base traces */}
+      <g fill="none" stroke="#22d3ee" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M0 20 H42 L56 8 H108" strokeOpacity="0.45" />
+        <path d="M0 30 H76 L88 30 H122" strokeOpacity="0.55" />
+        <path d="M0 40 H46 L60 52 H100" strokeOpacity="0.4" />
+        <path d="M20 20 L32 12 H72" strokeOpacity="0.3" />
+        <path d="M24 40 L38 47 H80" strokeOpacity="0.3" />
+      </g>
+      {/* Animated electric pulse strokes */}
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.45">
+        <path d="M0 20 H42 L56 8 H108" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" style={{ animationDuration: '2.8s', animationDelay: '-0.5s' }} />
+        <path d="M0 30 H76 L88 30 H122" pathLength={100} stroke="#22d3ee" className="hud-wire-pulse" style={{ animationDuration: '2.4s', animationDelay: '-1.3s' }} />
+        <path d="M0 40 H46 L60 52 H100" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" style={{ animationDuration: '3.2s', animationDelay: '-0.2s' }} />
+        <path d="M72 12 H32 L20 20" pathLength={100} stroke="#a5f3fc" className="hud-wire-pulse" style={{ animationDuration: '3.4s', animationDelay: '-1.4s' }} />
+        <path d="M80 47 H38 L24 40" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" style={{ animationDuration: '3.1s', animationDelay: '-0.7s' }} />
+      </g>
+      {/* Traveling data packets */}
+      <g filter="url(#circuitPacketGlowR)">
+        <circle r="2" fill="#e0f2fe">
+          <animateMotion dur="2.8s" begin="-0.5s" repeatCount="indefinite" path="M0 20 H42 L56 8 H108" />
+        </circle>
+        <circle r="2.2" fill="#67e8f9">
+          <animateMotion dur="2.4s" begin="-1.3s" repeatCount="indefinite" path="M0 30 H76 L88 30 H122" />
+        </circle>
+        <circle r="1.9" fill="#e879f9">
+          <animateMotion dur="3.2s" begin="-0.2s" repeatCount="indefinite" path="M0 40 H46 L60 52 H100" />
+        </circle>
+        <circle r="1.4" fill="#67e8f9">
+          <animateMotion dur="3.4s" begin="-1.4s" repeatCount="indefinite" path="M72 12 H32 L20 20" />
+        </circle>
+        <circle r="1.4" fill="#c084fc">
+          <animateMotion dur="3.1s" begin="-0.7s" repeatCount="indefinite" path="M80 47 H38 L24 40" />
+        </circle>
+      </g>
+      {/* Terminal nodes + arrival ping rings */}
+      <circle cx="108" cy="8" r="2.6" fill="none" stroke="#67e8f9" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '2.8s', animationDelay: '2.1s', transformOrigin: '108px 8px' }} />
+      <circle cx="108" cy="8" r="2.6" fill="#061221" stroke="#67e8f9" strokeWidth="1.3" />
+      <circle cx="122" cy="30" r="3" fill="none" stroke="#22d3ee" strokeWidth="1.1" className="hud-node-ping" style={{ animationDuration: '2.4s', animationDelay: '0.9s', transformOrigin: '122px 30px' }} />
+      <circle cx="122" cy="30" r="3" fill="#22d3ee" className="hud-dot-pulse" />
+      <circle cx="100" cy="52" r="2.6" fill="none" stroke="#c084fc" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '3.2s', animationDelay: '2.8s', transformOrigin: '100px 52px' }} />
+      <circle cx="100" cy="52" r="2.6" fill="#061221" stroke="#a855f7" strokeWidth="1.3" />
+      <circle cx="72" cy="12" r="1.8" fill="#67e8f9" className="hud-dot-pulse" style={{ animationDelay: '0.8s' }} />
+      <circle cx="80" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.4s' }} />
+    </svg>
+  </div>
+);
+
+const ViewportMiniGraphic: React.FC = () => (
+  <svg viewBox="0 0 64 38" className="h-9 w-[60px] shrink-0 drop-shadow-[0_0_6px_rgba(0,240,255,0.16)]" aria-hidden="true">
+    <rect x="2" y="2" width="60" height="34" rx="5" fill="rgba(4,8,15,0.92)" stroke="rgba(71,85,105,0.6)" strokeWidth="1.2" />
+    <rect x="7" y="6" width="50" height="26" rx="2.5" fill="rgba(2,4,8,0.95)" stroke="rgba(0,240,255,0.24)" strokeWidth="0.9" />
+    <circle cx="59" cy="19" r="1.2" fill="#00f0ff" />
+    <line x1="22" y1="28" x2="42" y2="28" stroke="rgba(0,240,255,0.4)" strokeWidth="1.2" strokeLinecap="round" />
+    <rect x="10" y="9" width="14" height="14" rx="2" fill="rgba(0,240,255,0.06)" />
+    <path d="M7 22 L38 6 H54 L23 32 H7 Z" fill="rgba(148,163,184,0.03)" />
+  </svg>
+);
+
+const CarrierSignalChart: React.FC<{ isLive: boolean }> = ({ isLive }) => {
+  const heights = isLive ? [12, 18, 22, 28, 34, 40] : [10, 15, 19, 24, 28, 33];
+  return (
+    <svg viewBox="0 0 66 44" className="h-11 w-[66px] shrink-0 overflow-visible" aria-hidden="true">
+      <defs>
+        <linearGradient id="carrierBarGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+          <stop offset="0%" stopColor="#a855f7" />
+          <stop offset="55%" stopColor="#818cf8" />
+          <stop offset="100%" stopColor="#22d3ee" />
+        </linearGradient>
+        <filter id="carrierBarGlow" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="1.8" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      <g filter="url(#carrierBarGlow)">
+        {heights.map((h, i) => (
+          <rect
+            key={i}
+            x={3 + i * 10}
+            y={42 - h}
+            width="6.5"
+            height={h}
+            rx="2.5"
+            fill="url(#carrierBarGrad)"
+            className="hud-signal-bar"
+            style={{
+              transformOrigin: `${6.25 + i * 10}px 42px`,
+              animationDelay: `${i * 0.16}s`,
+            }}
+          />
+        ))}
+      </g>
+    </svg>
+  );
+};
+
+const BrowserOsBadges: React.FC<{ os: string; browser: string }> = ({ os, browser }) => {
+  const isWindows = /windows/i.test(os);
+  const isMac = /mac|ios/i.test(os);
+  const isEdge = /edge/i.test(browser);
+  const isChrome = /chrome/i.test(browser);
+
+  return (
+    <div className="flex items-center gap-2 shrink-0" aria-hidden="true">
+      {/* OS glyph */}
+      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#04080f]/90 backdrop-blur-md border border-slate-700/70 shadow-[inset_0_1px_0_rgba(148,163,184,0.1),0_4px_12px_rgba(0,0,0,0.65)]">
+        {isWindows ? (
+          <svg viewBox="0 0 24 24" className="h-5 w-5 drop-shadow-[0_0_6px_rgba(56,189,248,0.4)]">
+            <path fill="#38bdf8" d="M2.5 5 11 3.7v7.6H2.5V5Z" />
+            <path fill="#0ea5e9" d="M12.2 3.5 21.5 2v9.3h-9.3V3.5Z" />
+            <path fill="#0284c7" d="M2.5 12.6H11v7.6l-8.5-1.2v-6.4Z" />
+            <path fill="#38bdf8" d="M12.2 12.6h9.3V22l-9.3-1.4v-8Z" />
+          </svg>
+        ) : isMac ? (
+          <span className="text-[11px] font-bold text-slate-200 tracking-wide">macOS</span>
+        ) : (
+          <Monitor size={16} className="text-cyan-400/85" />
+        )}
+      </div>
+      {/* Browser glyph */}
+      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#04080f]/90 backdrop-blur-md border border-slate-700/70 shadow-[inset_0_1px_0_rgba(148,163,184,0.1),0_4px_12px_rgba(0,0,0,0.65)]">
+        {isEdge ? (
+          <svg viewBox="0 0 24 24" className="h-5 w-5 drop-shadow-[0_0_8px_rgba(34,211,238,0.45)]">
+            <defs>
+              <linearGradient id="edgeSwirlA" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#0ea5e9" />
+                <stop offset="100%" stopColor="#1e3a8a" />
+              </linearGradient>
+              <linearGradient id="edgeSwirlB" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#34d399" />
+                <stop offset="100%" stopColor="#38bdf8" />
+              </linearGradient>
+            </defs>
+            <circle cx="12" cy="12" r="9.5" fill="url(#edgeSwirlA)" />
+            <path d="M12 2.5a9.5 9.5 0 0 1 9.1 6.7c-1.8-1.4-4.3-2-6.8-1.4-3.7.8-6.4 4.1-5.8 7.5a5.5 5.5 0 0 0 5.4 4.6c2.6 0 4.9-1.2 6.3-2.9a9.5 9.5 0 0 1-8.2 4.5 9.5 9.5 0 0 1 0-19Z" fill="url(#edgeSwirlB)" opacity="0.92" />
+            <circle cx="13.2" cy="13.4" r="3.4" fill="#07111c" opacity="0.72" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" className="h-5 w-5 drop-shadow-[0_0_8px_rgba(52,211,153,0.4)]">
+            <defs>
+              <linearGradient id="browserBadgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor={isChrome ? '#34d399' : '#a78bfa'} />
+                <stop offset="100%" stopColor="#22d3ee" />
+              </linearGradient>
+            </defs>
+            <circle cx="12" cy="12" r="9.5" fill="none" stroke="url(#browserBadgeGrad)" strokeWidth="2.4" />
+            <circle cx="12" cy="12" r="4" fill="url(#browserBadgeGrad)" />
+            <path d="M12 2.5 A9.5 9.5 0 0 1 21 15" fill="none" stroke="#67e8f9" strokeWidth="1.6" strokeOpacity="0.65" />
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+};
+
+interface PanelTheme {
+  headerText: string;
+  headerBg: string;
+  accentLine: string;
+  borderOuter: string;
+  glowShadow: string;
+  rowIconText: string;
+  beamGradient: string;
+}
+
+const PANEL_THEMES: Record<'cyan' | 'green' | 'purple', PanelTheme> = {
   cyan: {
-    border: 'border-cyan-500/35 hover:border-cyan-400/75',
-    corner: 'border-cyan-400',
-    heading: 'text-cyan-300/80',
-    value: 'text-cyan-200 drop-shadow-[0_0_8px_rgba(0,240,255,0.55)]',
-    badge: 'bg-cyan-500/10 border-cyan-400/30 text-cyan-300',
-    glow: 'shadow-[inset_0_0_24px_rgba(0,240,255,0.06)]',
+    headerText: 'text-[#00f0ff]',
+    headerBg: 'from-cyan-500/[0.07] via-cyan-950/[0.04] to-transparent',
+    accentLine: 'from-[#00f0ff]/65 via-cyan-700/25 to-transparent',
+    borderOuter: 'linear-gradient(145deg, rgba(0,240,255,0.34) 0%, rgba(30,41,59,0.75) 48%, rgba(168,85,247,0.22) 100%)',
+    glowShadow: '0 20px 48px rgba(0,0,0,0.88), 0 0 18px rgba(0,240,255,0.06)',
+    rowIconText: 'text-cyan-400',
+    beamGradient: 'linear-gradient(90deg, transparent 0%, rgba(0,240,255,0.75) 50%, transparent 100%)',
   },
   green: {
-    border: 'border-emerald-500/35 hover:border-emerald-400/75',
-    corner: 'border-emerald-400',
-    heading: 'text-emerald-300/80',
-    value: 'text-emerald-200 drop-shadow-[0_0_8px_rgba(0,255,136,0.55)]',
-    badge: 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300',
-    glow: 'shadow-[inset_0_0_24px_rgba(0,255,136,0.06)]',
-  },
-  amber: {
-    border: 'border-amber-500/35 hover:border-amber-400/75',
-    corner: 'border-amber-400',
-    heading: 'text-amber-300/80',
-    value: 'text-amber-200 drop-shadow-[0_0_8px_rgba(255,170,0,0.55)]',
-    badge: 'bg-amber-500/10 border-amber-400/30 text-amber-300',
-    glow: 'shadow-[inset_0_0_24px_rgba(255,170,0,0.06)]',
+    headerText: 'text-[#00ff88]',
+    headerBg: 'from-emerald-500/[0.06] via-cyan-950/[0.03] to-transparent',
+    accentLine: 'from-[#00ff88]/60 via-emerald-700/25 to-transparent',
+    borderOuter: 'linear-gradient(145deg, rgba(0,255,136,0.30) 0%, rgba(30,41,59,0.75) 48%, rgba(0,240,255,0.24) 100%)',
+    glowShadow: '0 20px 48px rgba(0,0,0,0.88), 0 0 18px rgba(0,255,136,0.05)',
+    rowIconText: 'text-emerald-400',
+    beamGradient: 'linear-gradient(90deg, transparent 0%, rgba(0,255,136,0.7) 50%, transparent 100%)',
   },
   purple: {
-    border: 'border-violet-500/35 hover:border-violet-400/75',
-    corner: 'border-violet-400',
-    heading: 'text-violet-300/80',
-    value: 'text-violet-200 drop-shadow-[0_0_8px_rgba(168,85,247,0.55)]',
-    badge: 'bg-violet-500/10 border-violet-400/30 text-violet-300',
-    glow: 'shadow-[inset_0_0_24px_rgba(168,85,247,0.07)]',
-  },
-  pink: {
-    border: 'border-fuchsia-500/35 hover:border-fuchsia-400/75',
-    corner: 'border-fuchsia-400',
-    heading: 'text-fuchsia-300/80',
-    value: 'text-fuchsia-200 drop-shadow-[0_0_8px_rgba(232,121,249,0.55)]',
-    badge: 'bg-fuchsia-500/10 border-fuchsia-400/30 text-fuchsia-300',
-    glow: 'shadow-[inset_0_0_24px_rgba(232,121,249,0.07)]',
+    headerText: 'text-violet-300',
+    headerBg: 'from-violet-500/[0.07] via-fuchsia-950/[0.03] to-transparent',
+    accentLine: 'from-violet-400/60 via-violet-800/25 to-transparent',
+    borderOuter: 'linear-gradient(145deg, rgba(168,85,247,0.34) 0%, rgba(30,41,59,0.75) 48%, rgba(255,170,0,0.18) 100%)',
+    glowShadow: '0 20px 48px rgba(0,0,0,0.88), 0 0 18px rgba(168,85,247,0.06)',
+    rowIconText: 'text-violet-400',
+    beamGradient: 'linear-gradient(90deg, transparent 0%, rgba(196,181,253,0.75) 50%, transparent 100%)',
   },
 };
 
-const LedText: React.FC<{ text: string; className?: string }> = ({ text, className }) => (
-  <span className={className}>
-    {Array.from(text).map((character, index) => (
-      <span
-        className="visitor-led-char"
-        key={`${index}-${character}`}
-        style={{ animationDelay: `${-Math.min(index, 60) * 22}ms` }}
-      >
-        {character}
-      </span>
-    ))}
-  </span>
-);
+/* ───────────────────────── Main Overlay Component ───────────────────────── */
 
 const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
   const [networkInfo, setNetworkInfo] = useState(initialNetworkInfo);
@@ -305,7 +714,6 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
   const [diagnostics, setDiagnostics] = useState<LocalDiagnostics | null>(null);
   const [sections, setSections] = useState<VisitorSection[]>([]);
   const [visibleSectionCount, setVisibleSectionCount] = useState(0);
-  const [typedCharacters, setTypedCharacters] = useState(0);
   const [sequenceComplete, setSequenceComplete] = useState(false);
   const [localDate, setLocalDate] = useState<Date | null>(null);
 
@@ -313,8 +721,8 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
     if (!active) return;
 
     let cancelled = false;
+    let settled = false;
     let edgeData: VisitorNetworkInfo | null = null;
-    let edgeResolved = false;
     const abortController = new AbortController();
     const initialDiagnostics = collectLocalDiagnostics();
     setNetworkInfo(initialNetworkInfo);
@@ -322,15 +730,35 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
     setDiagnostics(initialDiagnostics);
     setSections([]);
     setVisibleSectionCount(0);
-    setTypedCharacters(0);
     setSequenceComplete(false);
     setLocalDate(new Date());
+
+    const finalize = (rawData: Partial<VisitorNetworkInfo> | null) => {
+      if (cancelled || settled) return;
+      settled = true;
+      window.clearTimeout(fallbackTimer);
+      const currentDiagnostics = collectLocalDiagnostics();
+      const { info, isLiveEdge } = mergeWithFallback(rawData, currentDiagnostics);
+      edgeData = info;
+      setNetworkInfo(info);
+      setNetworkUnavailable(!isLiveEdge);
+      setDiagnostics(currentDiagnostics);
+      setSections(createVisitorSections(info, currentDiagnostics, new Date()));
+    };
+
+    // Guarantee the overlay never stalls on LINKING if the API is slow, missing, or fails
+    const fallbackTimer = window.setTimeout(() => {
+      abortController.abort();
+      finalize(null);
+    }, 1200);
 
     const updateClock = () => setLocalDate(new Date());
     const updateDiagnostics = () => {
       const currentDiagnostics = collectLocalDiagnostics();
       setDiagnostics(currentDiagnostics);
-      if (edgeResolved) setSections(createVisitorSections(edgeData, currentDiagnostics, new Date()));
+      if (settled && edgeData) {
+        setSections(createVisitorSections(edgeData, currentDiagnostics, new Date()));
+      }
     };
     const clockInterval = window.setInterval(updateClock, 1000);
     window.addEventListener('resize', updateDiagnostics);
@@ -344,22 +772,14 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
     })
       .then(async response => {
         if (!response.ok) return null;
-        return await response.json() as VisitorNetworkInfo;
+        return (await response.json()) as Partial<VisitorNetworkInfo>;
       })
       .catch(() => null)
-      .then(data => {
-        if (cancelled) return;
-        edgeData = data;
-        edgeResolved = true;
-        setNetworkInfo(data || initialNetworkInfo);
-        setNetworkUnavailable(!data);
-        const currentDiagnostics = collectLocalDiagnostics();
-        setDiagnostics(currentDiagnostics);
-        setSections(createVisitorSections(data, currentDiagnostics, new Date()));
-      });
+      .then(data => finalize(data));
 
     return () => {
       cancelled = true;
+      window.clearTimeout(fallbackTimer);
       abortController.abort();
       window.clearInterval(clockInterval);
       window.removeEventListener('resize', updateDiagnostics);
@@ -370,288 +790,663 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
     if (!active || sections.length === 0) return;
 
     let cancelled = false;
-    const revealSections = async () => {
+    const reveal = async () => {
       setVisibleSectionCount(0);
-      setTypedCharacters(0);
       setSequenceComplete(false);
-      for (let index = 0; index < sections.length; index += 1) {
+      for (let i = 1; i <= sections.length; i += 1) {
         if (cancelled) return;
-        const section = sections[index];
-        setVisibleSectionCount(index + 1);
-        setTypedCharacters(0);
-        const characterCount = section.label.length + section.value.length + section.detail.length;
-        for (let count = 1; count <= characterCount; count += 1) {
-          await new Promise(resolve => window.setTimeout(resolve, 5));
-          if (cancelled) return;
-          setTypedCharacters(count);
-        }
-        await new Promise(resolve => window.setTimeout(resolve, 35));
+        setVisibleSectionCount(i);
+        await new Promise(resolve => window.setTimeout(resolve, 95));
       }
       if (!cancelled) setSequenceComplete(true);
     };
 
-    void revealSections();
+    void reveal();
     return () => { cancelled = true; };
-  }, [active, sections]);
+  }, [active, sections.length]);
 
   const language = diagnostics?.language.split(',')[0] || 'en';
-  const timezone = diagnostics?.timezone || 'Detecting local timezone…';
-  const timeFormatter = new Intl.DateTimeFormat(language, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: timezone === 'Detecting local timezone…' ? undefined : timezone,
-  });
-  const liveTime = localDate ? timeFormatter.format(localDate) : '--:--:--';
-  const sectionState = networkUnavailable ? 'EDGE LIMITED' : networkInfo.ip ? 'EDGE LIVE' : 'LINKING';
+  const timezone = diagnostics?.timezone || 'Detecting timezone…';
+  let liveTime = '--:--:--';
+  let liveDateLabel = '';
+  if (localDate) {
+    try {
+      liveTime = new Intl.DateTimeFormat(language, {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+        timeZone: timezone === 'Detecting timezone…' ? undefined : timezone,
+      }).format(localDate);
+      liveDateLabel = new Intl.DateTimeFormat(language, {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: timezone === 'Detecting timezone…' ? undefined : timezone,
+      }).format(localDate);
+    } catch {
+      liveTime = localDate.toTimeString().slice(0, 8);
+      liveDateLabel = localDate.toDateString();
+    }
+  }
+
+  const sectionState = networkInfo.ip
+    ? networkUnavailable
+      ? 'EDGE LIMITED'
+      : 'EDGE LIVE'
+    : 'LINKING';
+
+  const isLiveBadge = sectionState === 'EDGE LIVE';
+  const isLimitedBadge = sectionState === 'EDGE LIMITED';
+
+  const panelGroups = useMemo(() => {
+    const byId = new Map(sections.map((s, idx) => [s.id, { section: s, index: idx }]));
+    return [
+      {
+        title: 'PUBLIC ADDRESS & TELEMETRY',
+        theme: 'cyan' as const,
+        items: ['public-address', 'local-time', 'language-viewport']
+          .map(id => byId.get(id as VisitorSection['id']))
+          .filter((item): item is { section: VisitorSection; index: number } => Boolean(item)),
+      },
+      {
+        title: 'GEOLOCATION & CLIENT ENVIRONMENT',
+        theme: 'green' as const,
+        items: ['geo-location', 'browser-device', 'connection']
+          .map(id => byId.get(id as VisitorSection['id']))
+          .filter((item): item is { section: VisitorSection; index: number } => Boolean(item)),
+      },
+      {
+        title: 'NETWORK & HARDWARE',
+        theme: 'purple' as const,
+        items: ['carrier-network', 'device-profile', 'privacy-status']
+          .map(id => byId.get(id as VisitorSection['id']))
+          .filter((item): item is { section: VisitorSection; index: number } => Boolean(item)),
+      },
+    ];
+  }, [sections]);
+
+  // Progress bar ratios derived from live local diagnostics
+  const speedRatio = diagnostics?.downlinkMbps
+    ? Math.min(100, Math.max(18, (diagnostics.downlinkMbps / 20) * 100))
+    : 58;
+  const coresRatio = diagnostics ? Math.min(100, Math.max(20, (diagnostics.coresValue / 16) * 100)) : 50;
+  const memoryRatio = diagnostics ? Math.min(100, Math.max(20, (diagnostics.memoryValue / 32) * 100)) : 50;
 
   return (
     <div
-      className={`cyber-welcome cyber-welcome--intel fixed inset-0 z-[150] flex flex-col overflow-hidden bg-[#03060a] font-mono text-gray-100 transition-all duration-[1200ms] will-change-transform ${
+      className={`cyber-welcome cyber-welcome--intel fixed inset-0 z-[150] flex flex-col overflow-hidden bg-[#020408] font-sans text-[#e2e8f0] transition-all duration-700 will-change-transform ${
         active ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0 pointer-events-none'
       }`}
-      style={{ transitionTimingFunction: 'cubic-bezier(0.7, 0, 0.3, 1)' }}
+      style={{
+        backgroundImage: 'linear-gradient(180deg, #020408 0%, #04070d 55%, #020409 100%)',
+      }}
       aria-hidden={!active}
     >
-      {/* Inline Keyframes for Cyberpunk Scanline & Pulse */}
+      {/* Scoped GPU-accelerated glass HUD animations */}
       <style>{`
-        @keyframes overlayScanline {
-          0% { transform: translateY(-100%); }
-          100% { transform: translateY(100vh); }
+        @keyframes hudOrbFloat {
+          0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+          50% { transform: translate3d(14px, -12px, 0) scale(1.06); }
         }
-        @keyframes overlayEqPulse {
-          0%, 100% { transform: scaleY(0.3); opacity: 0.6; }
+        @keyframes hudSignalBar {
+          0%, 100% { transform: scaleY(0.86); opacity: 0.85; }
           50% { transform: scaleY(1); opacity: 1; }
+        }
+        @keyframes hudGridScan {
+          0% { transform: translateY(-25vh); opacity: 0; }
+          12% { opacity: 0.65; }
+          88% { opacity: 0.65; }
+          100% { transform: translateY(115vh); opacity: 0; }
+        }
+        @keyframes hudReticlePulse {
+          0%, 100% { opacity: 0.5; filter: drop-shadow(0 0 2px rgba(34,211,238,0.22)); }
+          50% { opacity: 0.95; filter: drop-shadow(0 0 6px rgba(34,211,238,0.65)); }
+        }
+        @keyframes hudEdgeSweepL {
+          0% { transform: translateX(-100%); opacity: 0; }
+          30% { opacity: 1; }
+          100% { transform: translateX(260%); opacity: 0; }
+        }
+        @keyframes hudEdgeSweepR {
+          0% { transform: translateX(100%); opacity: 0; }
+          30% { opacity: 1; }
+          100% { transform: translateX(-260%); opacity: 0; }
+        }
+        @keyframes hudNeonFlicker {
+          0%, 92%, 95%, 97.5%, 100% { opacity: 1; }
+          93% { opacity: 0.88; }
+          96% { opacity: 0.94; }
+          98.2% { opacity: 0.86; }
+        }
+        @keyframes hudDotPulse {
+          0%, 100% { opacity: 0.72; transform: scale(0.95); }
+          50% { opacity: 1; transform: scale(1.16); }
+        }
+        @keyframes hudWirePulse {
+          0% { stroke-dashoffset: 118; opacity: 0; }
+          10% { opacity: 1; }
+          85% { opacity: 1; }
+          100% { stroke-dashoffset: -18; opacity: 0; }
+        }
+        @keyframes hudNodePing {
+          0% { transform: scale(1); opacity: 0.85; }
+          38% { transform: scale(2.6); opacity: 0; }
+          100% { transform: scale(2.6); opacity: 0; }
+        }
+        @keyframes hudHaloSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        @keyframes hudEmblemBreathe {
+          0%, 100% { filter: drop-shadow(0 0 10px rgba(34,211,238,0.45)) drop-shadow(0 0 18px rgba(168,85,247,0.22)); }
+          50% { filter: drop-shadow(0 0 16px rgba(34,211,238,0.75)) drop-shadow(0 0 28px rgba(232,121,249,0.42)); }
+        }
+        @keyframes hudHeadTrace {
+          from { stroke-dashoffset: 100; }
+          to { stroke-dashoffset: -100; }
+        }
+        @keyframes hudEkgDraw {
+          0% { stroke-dashoffset: 100; opacity: 0.55; }
+          55% { stroke-dashoffset: 0; opacity: 1; }
+          100% { stroke-dashoffset: -100; opacity: 0.55; }
+        }
+        @keyframes hudRadarArc {
+          0%, 100% { opacity: 0.28; }
+          45% { opacity: 1; }
+        }
+        @keyframes hudStatusPulse {
+          0%, 100% { box-shadow: 0 0 10px rgba(0,255,136,0.12), inset 0 1px 0 rgba(0,255,136,0.18); }
+          50% { box-shadow: 0 0 18px rgba(0,255,136,0.24), inset 0 1px 0 rgba(0,255,136,0.28); }
+        }
+        @keyframes hudPanelBeam {
+          0% { transform: translateX(-110%); opacity: 0; }
+          18% { opacity: 0.9; }
+          82% { opacity: 0.9; }
+          100% { transform: translateX(260%); opacity: 0; }
+        }
+        @keyframes hudBarShimmer {
+          0% { transform: translateX(-120%) skewX(-20deg); }
+          100% { transform: translateX(280%) skewX(-20deg); }
+        }
+        @keyframes hudLaunchSweep {
+          0% { transform: translateX(-140%) skewX(-22deg); }
+          45%, 100% { transform: translateX(260%) skewX(-22deg); }
+        }
+        @keyframes hudLaunchAura {
+          0%, 100% { box-shadow: 0 0 16px rgba(0,240,255,0.18), 0 0 12px rgba(168,85,247,0.1), inset 0 1px 0 rgba(0,240,255,0.22); }
+          50% { box-shadow: 0 0 26px rgba(0,240,255,0.32), 0 0 18px rgba(168,85,247,0.2), inset 0 1px 0 rgba(0,240,255,0.36); }
+        }
+
+        .hud-orb-float { animation: hudOrbFloat 11s ease-in-out infinite; }
+        .hud-signal-bar { animation: hudSignalBar 2.4s ease-in-out infinite; }
+        .hud-grid-scan { animation: hudGridScan 9.5s linear infinite; }
+        .hud-reticle-pulse { animation: hudReticlePulse 3.8s ease-in-out infinite; }
+        .hud-edge-sweep-l { animation: hudEdgeSweepL 4.6s linear infinite; }
+        .hud-edge-sweep-r { animation: hudEdgeSweepR 4.6s linear infinite; }
+        .hud-neon-flicker { animation: hudNeonFlicker 8s linear infinite; }
+        .hud-dot-pulse { animation: hudDotPulse 2.1s ease-in-out infinite; }
+        .hud-wire-pulse { stroke-dasharray: 18 100; animation: hudWirePulse 2.8s linear infinite; }
+        .hud-node-ping { animation: hudNodePing 2.8s ease-out infinite; }
+        .hud-halo-spin { animation: hudHaloSpin 22s linear infinite; }
+        .hud-emblem-breathe { animation: hudEmblemBreathe 3.4s ease-in-out infinite; }
+        .hud-head-trace { stroke-dasharray: 18 82; animation: hudHeadTrace 3.6s linear infinite; }
+        .hud-ekg-draw { stroke-dasharray: 65 35; animation: hudEkgDraw 2.1s linear infinite; }
+        .hud-radar-inner { animation: hudRadarArc 1.8s ease-in-out infinite; }
+        .hud-radar-outer { animation: hudRadarArc 1.8s ease-in-out 0.32s infinite; }
+        .hud-status-pulse { animation: hudStatusPulse 2.8s ease-in-out infinite; }
+        .hud-panel-beam { animation: hudPanelBeam 5.4s ease-in-out infinite; }
+        .hud-bar-shimmer { animation: hudBarShimmer 2.6s ease-in-out infinite; }
+        .hud-launch-sweep { animation: hudLaunchSweep 3.8s ease-in-out infinite; }
+        .hud-launch-aura { animation: hudLaunchAura 2.8s ease-in-out infinite; }
+
+        @media (prefers-reduced-motion: reduce) {
+          .hud-orb-float,
+          .hud-signal-bar,
+          .hud-grid-scan,
+          .hud-reticle-pulse,
+          .hud-edge-sweep-l,
+          .hud-edge-sweep-r,
+          .hud-neon-flicker,
+          .hud-dot-pulse,
+          .hud-wire-pulse,
+          .hud-node-ping,
+          .hud-halo-spin,
+          .hud-emblem-breathe,
+          .hud-head-trace,
+          .hud-ekg-draw,
+          .hud-radar-inner,
+          .hud-radar-outer,
+          .hud-status-pulse,
+          .hud-panel-beam,
+          .hud-bar-shimmer,
+          .hud-launch-sweep,
+          .hud-launch-aura {
+            animation: none !important;
+          }
         }
       `}</style>
 
-      {/* Deep Grid Background + Scanline Overlay */}
+      {/* Restrained Deep-Void Ambient Accents (keeps obsidian canvas dark) */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div className="hud-orb-float absolute -top-28 left-1/2 -translate-x-1/2 h-[260px] w-[520px] rounded-full bg-cyan-950/30 blur-3xl" />
+        <div
+          className="hud-orb-float absolute top-[38%] left-[42%] h-[240px] w-[260px] rounded-full bg-violet-950/20 blur-3xl"
+          style={{ animationDelay: '-2.5s' }}
+        />
+        <div
+          className="hud-orb-float absolute top-[18%] right-[8%] h-[200px] w-[220px] rounded-full bg-emerald-950/15 blur-3xl"
+          style={{ animationDelay: '-6s' }}
+        />
+      </div>
+
+      {/* Delicate digital coordinate grid (rgba(0, 240, 255, 0.028)) */}
       <div
-        className="visitor-intel-grid absolute inset-0 pointer-events-none opacity-25"
+        className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage:
-            'linear-gradient(rgba(0,240,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.06) 1px, transparent 1px)',
-          backgroundSize: '36px 36px',
+            'linear-gradient(rgba(0, 240, 255, 0.028) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 240, 255, 0.028) 1px, transparent 1px)',
+          backgroundSize: '44px 44px',
         }}
         aria-hidden="true"
       />
+      {/* Slow subtle scanline sweep */}
       <div
-        className="visitor-intel-scan absolute inset-0 pointer-events-none opacity-[0.06]"
+        className="hud-grid-scan pointer-events-none absolute inset-x-0 top-0 h-24"
         style={{
-          backgroundImage:
-            'repeating-linear-gradient(0deg, #00f0ff 0px, #00f0ff 1px, transparent 1px, transparent 4px)',
+          background:
+            'linear-gradient(180deg, transparent 0%, rgba(0,240,255,0.015) 65%, rgba(0,240,255,0.065) 98%, transparent 100%)',
         }}
         aria-hidden="true"
       />
-      <div
-        className="absolute left-0 right-0 h-24 pointer-events-none opacity-[0.08] bg-gradient-to-b from-transparent via-cyan-400 to-transparent"
-        style={{ animation: 'overlayScanline 8s linear infinite' }}
-        aria-hidden="true"
-      />
 
-      {/* Ambient Neon Radial Glows */}
-      <div className="pointer-events-none absolute -top-24 left-1/4 h-72 w-72 rounded-full bg-cyan-500/10 blur-[110px]" aria-hidden="true" />
-      <div className="pointer-events-none absolute -bottom-24 right-1/4 h-72 w-72 rounded-full bg-violet-500/12 blur-[110px]" aria-hidden="true" />
+      {/* Outer HUD frame border + crisp L-shaped corner reticles */}
+      <div className="pointer-events-none fixed inset-3 sm:inset-5 hidden sm:block" aria-hidden="true">
+        <div className="absolute inset-0 rounded-2xl border border-slate-800/70" />
+        <span className="hud-reticle-pulse absolute top-0 left-0 h-7 w-7 rounded-tl-sm border-t-[1.5px] border-l-[1.5px] border-cyan-400/55" />
+        <span className="hud-reticle-pulse absolute top-0 right-0 h-7 w-7 rounded-tr-sm border-t-[1.5px] border-r-[1.5px] border-cyan-400/55" style={{ animationDelay: '-0.9s' }} />
+        <span className="hud-reticle-pulse absolute bottom-0 left-0 h-7 w-7 rounded-bl-sm border-b-[1.5px] border-l-[1.5px] border-cyan-400/45" style={{ animationDelay: '-1.9s' }} />
+        <span className="hud-reticle-pulse absolute bottom-0 right-0 h-7 w-7 rounded-br-sm border-b-[1.5px] border-r-[1.5px] border-cyan-400/45" style={{ animationDelay: '-2.8s' }} />
+      </div>
 
-      <div className="cyber-welcome-content visitor-intel-content relative z-10 mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col items-center overflow-y-auto px-4 py-4 sm:px-8 gap-3">
-        {/* ASCII Logo with Cyan-to-Emerald Glow */}
-        <div className="cyber-ascii-logo visitor-ascii-logo w-full flex justify-center overflow-hidden px-1">
-          <pre
-            className="visitor-ascii-art select-none whitespace-pre text-center font-mono leading-tight text-[5px] sm:text-[7px] md:text-[9px] text-cyan-300/90 drop-shadow-[0_0_10px_rgba(0,240,255,0.55)]"
-            aria-label="My Mickey AI ASCII logo"
-          >
-{`
- _______             _______ _________ _______  _        _______             _______ _________
-(       )|\\     /|  (       )\\__   __/(  ____ \\| \\    /\\(  ____ \\|\\     /|  (  ___  )\\__   __/
-| () () |( \\   / )  | () () |   ) (   | (    \\/|  \\  / /| (    \\/( \\   / )  | (   ) |   ) (
-| || || | \\ (_) /   | || || |   | |   | |      |  (_/ / | (__     \\ (_) /   | (___) |   | |
-| |(_)| |  \\   /    | |(_)| |   | |   | |      |   _ (  |  __)     \\   /    |  ___  |   | |
-| |   | |    ) (     | |   | |   | |   | |      |  ( \\ \\ | (         ) (     | (   ) |   | |
-| )   ( |    | |     | )   ( |___) (___| (____/\\|  /  \\ \\| (____/\\   | |     | )   ( |___) (___
-|/    \\|   \\_/     |/     \\|\\_______/(_______/|_/    \\/(_______/   \\_/     |/     \\|\\_______/
-`}
-          </pre>
-        </div>
-
-        {/* Hero Brand Header */}
-        <header className="visitor-intel-brand text-center">
+      {/* Main scrollable container (fits cleanly on desktop viewports) */}
+      <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1280px] flex-1 flex-col justify-between overflow-y-auto px-4 py-4 sm:px-8 sm:py-5 lg:py-6">
+        {/* ─── TOP HERO HEADER ─── */}
+        <header className="flex flex-col items-center shrink-0">
+          {/* Sleek Glowing Obsidian Title */}
           <h1
-            aria-label="My Mickey AI"
-            className="text-3xl sm:text-4xl font-bold tracking-[0.22em] uppercase"
+            className="hud-neon-flicker text-center text-3xl sm:text-5xl lg:text-[56px] font-bold tracking-[0.14em] leading-none bg-gradient-to-r from-[#00f0ff] via-sky-200 to-violet-400 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(0,240,255,0.3)] select-none"
+            style={{ fontFamily: "'Orbitron', ui-sans-serif, sans-serif" }}
           >
-            <span className="visitor-brand-word visitor-brand-my text-cyan-300 drop-shadow-[0_0_12px_rgba(0,240,255,0.65)]">My </span>
-            <span className="visitor-brand-word visitor-brand-mickey text-white drop-shadow-[0_0_14px_rgba(168,85,247,0.65)]">Mickey </span>
-            <span className="visitor-brand-word visitor-brand-ai text-emerald-300 drop-shadow-[0_0_12px_rgba(0,255,136,0.65)]">AI</span>
+            MY MICKEY AI
           </h1>
+
+          {/* Refined Subtitle */}
           <div
-            className="visitor-intel-brand-rule mx-auto mt-2 h-[1px] w-64 sm:w-96 bg-gradient-to-r from-transparent via-cyan-400/80 to-transparent shadow-[0_0_10px_#00f0ff]"
-            aria-hidden="true"
-          />
-        </header>
+            className="mt-1.5 text-sm sm:text-base font-medium tracking-[0.12em] bg-gradient-to-r from-[#00ff88]/90 via-cyan-300 to-violet-300/90 bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(0,240,255,0.2)]"
+            style={{ fontFamily: "'Orbitron', ui-sans-serif, sans-serif" }}
+          >
+            My Mickey AI
+          </div>
 
-        {/* MAIN VISITOR INTELLIGENCE HUD PANEL */}
-        <section
-          className="visitor-terminal relative w-full rounded-xl p-[1px] bg-gradient-to-r from-cyan-500/50 via-violet-500/40 to-emerald-500/50 shadow-[0_0_32px_rgba(0,240,255,0.12)]"
-          aria-label="Live visitor intelligence"
-        >
-          <div className="relative rounded-[11px] bg-[#060d16]/90 backdrop-blur-md p-4 sm:p-5 overflow-hidden">
-            {/* Panel Corner Reticles */}
-            <span className="absolute top-0 left-0 w-3.5 h-3.5 border-t-2 border-l-2 border-cyan-400 pointer-events-none" />
-            <span className="absolute top-0 right-0 w-3.5 h-3.5 border-t-2 border-r-2 border-emerald-400 pointer-events-none" />
-            <span className="absolute bottom-0 left-0 w-3.5 h-3.5 border-b-2 border-l-2 border-violet-400 pointer-events-none" />
-            <span className="absolute bottom-0 right-0 w-3.5 h-3.5 border-b-2 border-r-2 border-cyan-400 pointer-events-none" />
-
-            {/* Terminal Header Strip */}
-            <div className="visitor-terminal-heading flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-cyan-500/20">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`visitor-terminal-indicator w-2.5 h-2.5 rounded-full animate-pulse ${
-                    networkInfo.ip
-                      ? 'is-live bg-emerald-400 shadow-[0_0_10px_#00ff88]'
-                      : networkUnavailable
-                      ? 'is-limited bg-amber-400 shadow-[0_0_10px_#ffaa00]'
-                      : 'is-booting bg-cyan-400 shadow-[0_0_10px_#00f0ff]'
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className="text-xs sm:text-sm font-bold tracking-[0.22em] text-cyan-200 uppercase">
-                  VISITOR INTELLIGENCE
-                </span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                {/* Mini Live Equalizer Bars */}
-                <div className="hidden sm:flex items-center gap-[2.5px] h-4" aria-hidden="true">
-                  {[0.5, 0.9, 0.6, 1, 0.45, 0.85, 0.65].map((peak, i) => (
-                    <span
-                      key={i}
-                      className="w-[2px] rounded-full bg-gradient-to-t from-cyan-400 to-emerald-300"
-                      style={{
-                        height: `${Math.round(peak * 14)}px`,
-                        animation: `overlayEqPulse ${0.85 + (i % 3) * 0.2}s ease-in-out infinite`,
-                        animationDelay: `${i * 80}ms`,
-                      }}
-                    />
-                  ))}
-                </div>
-                <span
-                  className={`visitor-terminal-heading-state text-[10px] font-bold tracking-[0.2em] px-2.5 py-0.5 rounded-full border ${
-                    networkInfo.ip
-                      ? 'text-emerald-300 bg-emerald-500/10 border-emerald-400/40'
-                      : networkUnavailable
-                      ? 'text-amber-300 bg-amber-500/10 border-amber-400/40'
-                      : 'text-cyan-300 bg-cyan-500/10 border-cyan-400/40'
-                  }`}
-                >
-                  {sectionState}
-                </span>
-              </div>
+          {/* Flanking Smoked Glass Capsules + Centerpiece Mickey Circuit Emblem */}
+          <div className="mt-2 sm:mt-1 flex w-full flex-col lg:flex-row items-center justify-between gap-2.5 lg:gap-4 px-1">
+            {/* Left Smoked Glass Capsule */}
+            <div className="inline-flex items-center gap-2.5 rounded-xl bg-[#04080f]/88 backdrop-blur-md border border-slate-700/70 px-4 py-1.5 shadow-[inset_0_1px_0_rgba(148,163,184,0.1),0_10px_24px_rgba(0,0,0,0.75)] lg:min-w-[270px] justify-center">
+              <span className="relative flex h-2 w-2 items-center justify-center shrink-0">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-65 animate-ping" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-violet-400 shadow-[0_0_6px_#a855f7]" />
+              </span>
+              <span className="text-[10px] sm:text-[11px] font-medium tracking-[0.14em] text-[#e2e8f0] whitespace-nowrap font-mono">
+                VISITOR INTELLIGENCE OVERLAY
+              </span>
+              <svg viewBox="0 0 32 16" className="h-3.5 w-6 text-[#00f0ff] shrink-0 overflow-visible" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <path d="M1 9 H7 L10 3 L14 14 L18 6 L21 10 L24 9 H31" strokeOpacity="0.22" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M1 9 H7 L10 3 L14 14 L18 6 L21 10 L24 9 H31" pathLength={100} className="hud-ekg-draw" stroke="#00f0ff" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </div>
 
-            {/* 9 Diagnostic Cards Grid */}
-            <div className="visitor-intel-sections grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" aria-live="off">
-              {sections.slice(0, visibleSectionCount).map((section, index) => {
-                const isComplete = index < visibleSectionCount - 1 || sequenceComplete;
-                const count = isComplete
-                  ? section.label.length + section.value.length + section.detail.length
-                  : typedCharacters;
-                const visibleLabel = section.label.slice(0, Math.min(section.label.length, count));
-                const valueCount = Math.min(section.value.length, Math.max(0, count - section.label.length));
-                const detailCount = Math.min(section.detail.length, Math.max(0, count - section.label.length - section.value.length));
-                const isCurrent = !isComplete;
-                const toneStyle = TONE_STYLES[section.tone];
-
-                return (
-                  <section
-                    key={section.label}
-                    className={`visitor-intel-section tone-${section.tone} relative rounded-lg bg-[#08121e]/85 border p-3.5 transition-all overflow-hidden ${toneStyle.border} ${toneStyle.glow}`}
-                  >
-                    {/* Card Corner Brackets */}
-                    <span className={`absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2 pointer-events-none ${toneStyle.corner}`} />
-                    <span className={`absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2 pointer-events-none ${toneStyle.corner}`} />
-
-                    <div className={`visitor-section-heading flex items-center justify-between gap-2 text-[9px] uppercase tracking-[0.2em] mb-1.5 ${toneStyle.heading}`}>
-                      <span className="flex items-center gap-1.5">
-                        <LedText text={visibleLabel} />
-                        {isCurrent && count < section.label.length && (
-                          <span className="visitor-led-cursor text-cyan-300 animate-pulse" aria-hidden="true">▌</span>
-                        )}
-                      </span>
-                      <span className={`p-1 rounded border ${toneStyle.badge}`}>
-                        <section.Icon size={11} strokeWidth={1.7} aria-hidden="true" />
-                      </span>
-                    </div>
-
-                    <div className={`visitor-section-value text-sm sm:text-[15px] font-bold tracking-wide break-words ${toneStyle.value}`}>
-                      {section.flag && valueCount > 0 && (
-                        <span className="visitor-section-flag mr-1.5">{section.flag}</span>
-                      )}
-                      <LedText text={section.value.slice(0, valueCount)} />
-                      {isCurrent && count >= section.label.length && valueCount < section.value.length && (
-                        <span className="visitor-led-cursor text-cyan-300 animate-pulse" aria-hidden="true">▌</span>
-                      )}
-                    </div>
-
-                    <div className="visitor-section-detail text-[10px] text-gray-400 mt-1 tracking-wider border-t border-white/5 pt-1">
-                      <LedText text={section.detail.slice(0, detailCount)} />
-                      {isCurrent && valueCount === section.value.length && detailCount < section.detail.length && (
-                        <span className="visitor-led-cursor text-cyan-300 animate-pulse" aria-hidden="true">▌</span>
-                      )}
-                    </div>
-                  </section>
-                );
-              })}
+            {/* Center Emblem with Circuit Traces */}
+            <div className="flex items-center justify-center flex-1">
+              <CyberMickeyEmblem />
             </div>
 
-            {/* Bottom Status Footer Bar */}
-            <div className="visitor-terminal-status flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-cyan-500/20 text-[10px] tracking-[0.18em] text-cyan-200/70">
-              <span className="flex items-center gap-2">
+            {/* Right Status Smoked Glass Capsule */}
+            <div
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-1.5 backdrop-blur-md border lg:min-w-[140px] justify-center transition-colors shadow-[inset_0_1px_0_rgba(148,163,184,0.08),0_10px_24px_rgba(0,0,0,0.75)] ${
+                isLiveBadge
+                  ? 'hud-status-pulse border-[#00ff88]/40 bg-[#030f0a]/90 text-[#00ff88]'
+                  : isLimitedBadge
+                  ? 'border-[#ffaa00]/40 bg-[#100b02]/90 text-[#ffaa00]'
+                  : 'border-[#00f0ff]/40 bg-[#030d14]/90 text-[#00f0ff]'
+              }`}
+            >
+              <span className="relative flex h-2 w-2 items-center justify-center shrink-0">
                 <span
-                  className={`visitor-terminal-status-dot w-2 h-2 rounded-full animate-pulse ${
-                    networkInfo.ip
-                      ? 'is-live bg-emerald-400 shadow-[0_0_8px_#00ff88]'
-                      : networkUnavailable
-                      ? 'is-limited bg-amber-400 shadow-[0_0_8px_#ffaa00]'
-                      : 'is-booting bg-cyan-400 shadow-[0_0_8px_#00f0ff]'
+                  className={`absolute inline-flex h-full w-full rounded-full opacity-70 animate-ping ${
+                    isLiveBadge ? 'bg-[#00ff88]' : isLimitedBadge ? 'bg-[#ffaa00]' : 'bg-[#00f0ff]'
                   }`}
-                  aria-hidden="true"
                 />
+                <span
+                  className={`relative inline-flex h-2 w-2 rounded-full ${
+                    isLiveBadge
+                      ? 'bg-[#00ff88] shadow-[0_0_6px_#00ff88]'
+                      : isLimitedBadge
+                      ? 'bg-[#ffaa00] shadow-[0_0_6px_#ffaa00]'
+                      : 'bg-[#00f0ff] shadow-[0_0_6px_#00f0ff]'
+                  }`}
+                />
+              </span>
+              <span className="text-[10px] sm:text-[11px] font-semibold tracking-[0.16em] whitespace-nowrap font-mono">
                 {sectionState}
               </span>
-              <span className="text-cyan-300/80">
-                LOCAL <span className="text-white font-bold">{liveTime}</span> · {timezone}
-              </span>
-              {sequenceComplete && (
-                <span className="visitor-terminal-privacy text-emerald-300/80">
-                  EPHEMERAL // NO PROFILE STORED
-                </span>
-              )}
+              <svg viewBox="0 0 20 16" className="h-3.5 w-4 shrink-0 overflow-visible" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <circle cx="10" cy="8" r="1.6" fill="currentColor" />
+                <circle cx="10" cy="8" r="2.2" fill="none" stroke="currentColor" strokeWidth="0.9" className="hud-node-ping" style={{ animationDuration: '2s', transformOrigin: '10px 8px' }} />
+                <path d="M6.5 4.8 A5 5 0 0 0 6.5 11.2" strokeLinecap="round" className="hud-radar-inner" />
+                <path d="M13.5 4.8 A5 5 0 0 1 13.5 11.2" strokeLinecap="round" className="hud-radar-inner" />
+                <path d="M3.8 2.6 A8.5 8.5 0 0 0 3.8 13.4" strokeLinecap="round" className="hud-radar-outer" />
+                <path d="M16.2 2.6 A8.5 8.5 0 0 1 16.2 13.4" strokeLinecap="round" className="hud-radar-outer" />
+              </svg>
             </div>
           </div>
+        </header>
+
+        {/* ─── MAIN 3-COLUMN FROSTED GLASS TELEMETRY PANELS ─── */}
+        <section
+          aria-label="Live visitor intelligence"
+          className="my-4 lg:my-5 grid grid-cols-1 lg:grid-cols-3 gap-4 xl:gap-5 items-stretch"
+        >
+          {panelGroups.map((group, groupIndex) => {
+            const theme = PANEL_THEMES[group.theme];
+            return (
+              <div
+                key={group.title}
+                className="relative rounded-2xl p-[1px] flex flex-col overflow-hidden"
+                style={{
+                  background: theme.borderOuter,
+                  boxShadow: theme.glowShadow,
+                }}
+              >
+                {/* Subtle animated top-border light sweep */}
+                <span
+                  className="hud-panel-beam pointer-events-none absolute top-0 left-0 h-[1.5px] w-1/2 z-20"
+                  style={{
+                    animationDelay: `${groupIndex * 1.4}s`,
+                    background: theme.beamGradient,
+                  }}
+                  aria-hidden="true"
+                />
+
+                {/* Smoked Obsidian Glass Card Surface */}
+                <div className="relative flex flex-1 flex-col rounded-[15px] bg-[#050a12]/90 backdrop-blur-md p-3.5 sm:p-4 overflow-hidden shadow-[inset_0_1px_0_rgba(148,163,184,0.08),0_18px_40px_rgba(0,0,0,0.85)]">
+                  {/* Subtle Top-edge dark wash */}
+                  <div
+                    className={`pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b ${theme.headerBg}`}
+                    aria-hidden="true"
+                  />
+
+                  {/* Panel Header */}
+                  <div className="relative mb-3 pb-2 border-b border-slate-800/80">
+                    <h2 className={`text-[10.5px] sm:text-[11px] font-semibold tracking-[0.16em] uppercase font-mono ${theme.headerText}`}>
+                      {group.title}
+                    </h2>
+                    <span className={`mt-1.5 relative block h-[1px] w-full overflow-hidden bg-gradient-to-r ${theme.accentLine}`}>
+                      <span
+                        className="hud-panel-beam absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-cyan-200/60 to-transparent"
+                        style={{ animationDelay: `${groupIndex * 1.4 + 0.6}s` }}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </div>
+
+                  {/* 3 Stacked Smoked Obsidian Sub-cards */}
+                  <div className="relative flex flex-1 flex-col gap-2.5 justify-between">
+                    {group.items.map(({ section, index }) => {
+                      const isVisible = index < visibleSectionCount || sequenceComplete;
+                      return (
+                        <div
+                          key={section.id}
+                          className={`rounded-xl border border-slate-800/85 bg-[#03060c]/88 backdrop-blur-sm px-3.5 py-3 shadow-[inset_0_1px_0_rgba(148,163,184,0.05),0_8px_20px_rgba(0,0,0,0.72)] transition-all duration-300 ${
+                            isVisible ? 'opacity-100 translate-y-0' : 'opacity-20 translate-y-1'
+                          }`}
+                        >
+                          {/* Row Label */}
+                          <div className="flex items-center gap-2 text-[9.5px] uppercase tracking-[0.14em] text-[#64748b] mb-1.5 font-mono">
+                            <section.Icon size={13} className={`${theme.rowIconText} shrink-0`} strokeWidth={1.75} aria-hidden="true" />
+                            <span>{section.label}</span>
+                          </div>
+
+                          {/* Custom rich content matching reference layout */}
+                          {section.id === 'local-time' ? (
+                            <div className="flex items-center gap-3.5">
+                              <AnalogClock date={localDate} />
+                              <div className="min-w-0">
+                                <div className="text-lg sm:text-xl font-bold tracking-wider text-[#e2e8f0] tabular-nums leading-tight font-mono">
+                                  {liveTime}
+                                </div>
+                                <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                                  {liveDateLabel || section.detail}
+                                </div>
+                                <div className="text-[10px] text-[#64748b] truncate">
+                                  {section.extra || timezone}
+                                </div>
+                              </div>
+                            </div>
+                          ) : section.id === 'language-viewport' ? (
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="text-sm font-semibold text-[#e2e8f0] truncate">
+                                  {section.value}
+                                </div>
+                                <div className="text-[11px] text-[#64748b] mt-0.5 truncate tabular-nums">
+                                  {section.detail}
+                                </div>
+                              </div>
+                              <ViewportMiniGraphic />
+                            </div>
+                          ) : section.id === 'geo-location' ? (
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-cyan-500/30 bg-[#040d15] shadow-[inset_0_1px_0_rgba(0,240,255,0.14)]">
+                                <MapPin size={16} className="text-[#00f0ff]" aria-hidden="true" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-sm font-semibold text-[#e2e8f0] leading-snug break-words">
+                                  {section.flag && <span className="mr-1.5">{section.flag}</span>}
+                                  {section.value}
+                                </div>
+                                <div className="text-[11px] text-[#64748b] mt-0.5 truncate">
+                                  {section.detail}
+                                </div>
+                              </div>
+                            </div>
+                          ) : section.id === 'browser-device' ? (
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700/70 bg-[#04080f] shadow-[inset_0_1px_0_rgba(148,163,184,0.08)]">
+                                  <Monitor size={15} className="text-cyan-400" aria-hidden="true" />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-sm font-semibold text-[#e2e8f0] truncate">
+                                    {section.value}
+                                  </div>
+                                  <div className="text-[11px] text-[#64748b] mt-0.5 truncate">
+                                    {section.detail}
+                                  </div>
+                                </div>
+                              </div>
+                              <BrowserOsBadges
+                                os={diagnostics?.operatingSystem || ''}
+                                browser={diagnostics?.browser || ''}
+                              />
+                            </div>
+                          ) : section.id === 'connection' ? (
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="text-sm font-semibold text-[#e2e8f0] truncate tabular-nums">
+                                  {section.value}
+                                </div>
+                                <div className="text-[11px] text-[#64748b] mt-0.5 truncate">
+                                  {section.detail}
+                                </div>
+                              </div>
+                              <div className="flex flex-col items-end shrink-0 gap-1 w-24">
+                                <div className="h-2 w-full rounded-full bg-[#020408] overflow-hidden border border-slate-800/90 p-[1px]">
+                                  <div
+                                    className="relative overflow-hidden h-full rounded-full bg-gradient-to-r from-violet-500 via-[#00f0ff] to-[#00ff88] shadow-[0_0_6px_rgba(0,240,255,0.4)] transition-all duration-700"
+                                    style={{ width: `${speedRatio}%` }}
+                                  >
+                                    <span className="hud-bar-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent" />
+                                  </div>
+                                </div>
+                                <span className="text-[9px] text-[#64748b] tracking-wide">Connect Speed</span>
+                              </div>
+                            </div>
+                          ) : section.id === 'carrier-network' ? (
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="text-[15px] font-semibold text-[#e2e8f0] tracking-wide break-words leading-snug">
+                                  {section.value}
+                                </div>
+                                <div className="text-[11px] text-[#64748b] mt-0.5 font-mono tabular-nums">
+                                  {section.detail}
+                                </div>
+                              </div>
+                              <CarrierSignalChart isLive={isLiveBadge} />
+                            </div>
+                          ) : section.id === 'device-profile' ? (
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="text-sm font-semibold text-[#e2e8f0] truncate tabular-nums">
+                                  {section.value}
+                                </div>
+                                <div className="text-[11px] text-[#64748b] mt-0.5 truncate tabular-nums">
+                                  {section.detail}
+                                </div>
+                              </div>
+                              <div className="flex flex-col gap-2 shrink-0 w-24" aria-hidden="true">
+                                <div className="h-2 w-full rounded-full bg-[#020408] overflow-hidden border border-slate-800/90 p-[1px]">
+                                  <div
+                                    className="relative overflow-hidden h-full rounded-full bg-gradient-to-r from-violet-500 to-[#00f0ff] shadow-[0_0_5px_rgba(168,85,247,0.4)]"
+                                    style={{ width: `${coresRatio}%` }}
+                                  >
+                                    <span className="hud-bar-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/50 to-transparent" style={{ animationDelay: '-0.8s' }} />
+                                  </div>
+                                </div>
+                                <div className="h-2 w-full rounded-full bg-[#020408] overflow-hidden border border-slate-800/90 p-[1px]">
+                                  <div
+                                    className="relative overflow-hidden h-full rounded-full bg-gradient-to-r from-cyan-500 to-[#00ff88] shadow-[0_0_5px_rgba(0,255,136,0.35)]"
+                                    style={{ width: `${memoryRatio}%` }}
+                                  >
+                                    <span className="hud-bar-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/50 to-transparent" style={{ animationDelay: '-1.7s' }} />
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          ) : section.id === 'privacy-status' ? (
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-violet-500/35 bg-[#090612] shadow-[inset_0_1px_0_rgba(168,85,247,0.18),0_0_10px_rgba(168,85,247,0.15)]">
+                                <ShieldCheck size={17} className="text-violet-300" aria-hidden="true" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-[15px] font-semibold text-[#e2e8f0] tracking-wide break-words leading-snug">
+                                  {section.value}
+                                </div>
+                                <div className="text-[11px] text-[#64748b] mt-0.5">
+                                  {section.detail}
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <div>
+                              <div className="text-[15px] font-semibold text-[#00f0ff] tracking-wide break-words font-mono tabular-nums">
+                                {section.value}
+                              </div>
+                              <div className="text-[11px] text-[#64748b] mt-0.5">
+                                {section.detail}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {/* Smoked obsidian placeholder skeletons while initial fetch resolves */}
+                    {group.items.length === 0 && [0, 1, 2].map(slot => (
+                      <div
+                        key={slot}
+                        className="h-[74px] rounded-xl border border-slate-800/80 bg-[#03060c]/85 px-3.5 py-3 animate-pulse"
+                      >
+                        <div className="h-2.5 w-24 rounded bg-slate-800/70 mb-3" />
+                        <div className="h-3.5 w-3/4 rounded bg-slate-800/50" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </section>
 
-        {/* Launch Button Slot */}
-        <div className="visitor-launch-slot pt-1 pb-2">
-          <button
-            type="button"
-            onClick={onActivate}
-            className={`visitor-launch-button group relative inline-flex items-center gap-2.5 px-7 py-3 rounded-full bg-gradient-to-r from-cyan-500/20 via-violet-500/20 to-emerald-500/20 border border-cyan-400/70 text-cyan-200 font-bold text-xs sm:text-sm tracking-[0.24em] uppercase shadow-[0_0_24px_rgba(0,240,255,0.28)] hover:border-emerald-400 hover:text-white hover:shadow-[0_0_32px_rgba(0,255,136,0.45)] transition-all duration-300 ${
-              active && sequenceComplete ? 'is-visible opacity-100 translate-y-0' : 'opacity-0 translate-y-3 pointer-events-none'
-            }`}
-            aria-label="Meet Mickey AI and open the workspace"
-            aria-hidden={!active || !sequenceComplete}
-            tabIndex={active && sequenceComplete ? 0 : -1}
-          >
-            <ArrowUp
-              className="visitor-launch-arrow text-emerald-300 group-hover:-translate-y-0.5 transition-transform"
-              size={18}
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-            <span>MEET MICKEY AI</span>
-          </button>
-        </div>
+        {/* ─── BOTTOM GLASS STATUS BAR & LAUNCH BUTTON ─── */}
+        <footer className="shrink-0 pt-1">
+          {/* Sleek Smoked Obsidian Status Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#03060b]/92 backdrop-blur-md border border-slate-800/85 px-4 py-2 shadow-[inset_0_1px_0_rgba(148,163,184,0.06),0_10px_24px_rgba(0,0,0,0.7)] text-[10px] tracking-[0.14em] font-mono">
+            <span className="inline-flex items-center gap-2 text-[#e2e8f0] font-semibold">
+              <span
+                className={`h-2 w-2 rounded-full animate-pulse ${
+                  isLiveBadge
+                    ? 'bg-[#00ff88] shadow-[0_0_6px_#00ff88]'
+                    : isLimitedBadge
+                    ? 'bg-[#ffaa00] shadow-[0_0_6px_#ffaa00]'
+                    : 'bg-[#00f0ff] shadow-[0_0_6px_#00f0ff]'
+                }`}
+                aria-hidden="true"
+              />
+              {sectionState}
+            </span>
+            <span className="text-[#64748b] uppercase text-[9.5px] sm:text-[10px]">
+              LOCAL <span className="text-[#00f0ff] font-semibold tabular-nums">{liveTime}</span> - {timezone}{' '}
+              <span className="mx-2 text-slate-700">|</span>
+              <span className="text-slate-400">EPHEMERAL / NO PROFILE STORED</span>
+            </span>
+          </div>
+
+          {/* Sharp Smoked-Black Launch Button */}
+          <div className="mt-4 flex items-center justify-center">
+            <button
+              type="button"
+              onClick={onActivate}
+              className={`group relative overflow-hidden rounded-xl bg-[#040a12]/92 hover:bg-[#071522] backdrop-blur-md border border-[#00f0ff]/55 hover:border-[#00f0ff] px-8 sm:px-10 py-2.5 transition-all duration-300 ${
+                active && sequenceComplete
+                  ? 'hud-launch-aura opacity-100 translate-y-0 scale-100'
+                  : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
+              }`}
+              aria-label="Meet Mickey AI and open the workspace"
+              aria-hidden={!active || !sequenceComplete}
+              tabIndex={active && sequenceComplete ? 0 : -1}
+            >
+              {active && sequenceComplete && (
+                <span
+                  className="hud-launch-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[#00f0ff]/20 to-transparent"
+                  aria-hidden="true"
+                />
+              )}
+              <span
+                className="relative flex items-center gap-2.5 text-xs sm:text-sm font-bold tracking-[0.2em] text-[#e2e8f0] uppercase transition-colors group-hover:text-white"
+                style={{ fontFamily: "'Orbitron', ui-sans-serif, sans-serif" }}
+              >
+                <ArrowUp
+                  size={16}
+                  strokeWidth={2.2}
+                  className="text-[#00f0ff] transition-transform duration-200 group-hover:-translate-y-0.5"
+                  aria-hidden="true"
+                />
+                <span>MEET MICKEY AI</span>
+              </span>
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
   );

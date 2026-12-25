@@ -14,9 +14,6 @@
     "paths": {
       "@/*": [
         "./*"
-      ],
-      "@/components/ui/*": [
-        "./ui/*"
       ]
     },
     "plugins": [
@@ -35,18 +32,10 @@
     "next-env.d.ts",
     "app/**/*.ts",
     "app/**/*.tsx",
-    "components/**/*.ts",
-    "components/**/*.tsx",
     "contexts/**/*.ts",
     "contexts/**/*.tsx",
-    "lib/**/*.ts",
-    "services/**/*.ts",
-    "src/**/*.ts",
-    "ui/**/*.ts",
-    "ui/**/*.tsx",
-    "voice-call/**/*.ts",
-    "voice-call/**/*.tsx",
-    "worker-configuration.d.ts",
+    "universal-chat/**/*.ts",
+    "universal-chat/**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],

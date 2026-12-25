@@ -100,7 +100,7 @@ const sanitizeErrorMessage = (error: any): string => {
   }
   
   // Hide provider names and API details
-  if (message.includes('openai') || message.includes('mistral') || message.includes('anthropic') || message.includes('xai')) {
+  if (message.includes('openai') || message.includes('gemini')) {
     return 'AI service temporarily unavailable. Please try again.';
   }
   
@@ -159,6 +159,77 @@ const App: React.FC<AppProps> = ({
   const [isRecordingSTT, setIsRecordingSTT] = useState(false);
   const [voiceText, setVoiceText] = useState(''); // Voice transcript to pass to ChatBox
 
+  // Single-active-panel coordination across App drawers & ChatBox inline panels
+  const closeAllOuterPanels = useCallback(() => {
+    setIsLeftPanelOpen(false);
+    setIsRightPanelOpen(false);
+    setIsHelpPanelOpen(false);
+    setIsMapPanelOpen(false);
+    setIsFilePanelOpen(false);
+    setIsNavDrawerOpen(false);
+  }, []);
+
+  const notifyChatBoxClosePanels = useCallback((panel: string) => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('universal-chat:panel-opened', { detail: { source: 'app', panel } })
+      );
+    }
+  }, []);
+
+  const openOnlyOuterPanel = useCallback(
+    (panel: 'left' | 'right' | 'help' | 'map' | 'files' | 'nav') => {
+      setIsLeftPanelOpen(panel === 'left');
+      setIsRightPanelOpen(panel === 'right');
+      setIsHelpPanelOpen(panel === 'help');
+      setIsMapPanelOpen(panel === 'map');
+      setIsFilePanelOpen(panel === 'files');
+      setIsNavDrawerOpen(panel === 'nav');
+      notifyChatBoxClosePanels(panel);
+    },
+    [notifyChatBoxClosePanels]
+  );
+
+  const toggleOuterPanel = useCallback(
+    (panel: 'left' | 'right' | 'help' | 'map' | 'files' | 'nav') => {
+      const isCurrentlyOpen =
+        (panel === 'left' && isLeftPanelOpen) ||
+        (panel === 'right' && isRightPanelOpen) ||
+        (panel === 'help' && isHelpPanelOpen) ||
+        (panel === 'map' && isMapPanelOpen) ||
+        (panel === 'files' && isFilePanelOpen) ||
+        (panel === 'nav' && isNavDrawerOpen);
+
+      if (isCurrentlyOpen) {
+        closeAllOuterPanels();
+      } else {
+        openOnlyOuterPanel(panel);
+      }
+    },
+    [
+      isLeftPanelOpen,
+      isRightPanelOpen,
+      isHelpPanelOpen,
+      isMapPanelOpen,
+      isFilePanelOpen,
+      isNavDrawerOpen,
+      closeAllOuterPanels,
+      openOnlyOuterPanel,
+    ]
+  );
+
+  // Close all outer panels when any inline/modal panel opens inside ChatBox
+  useEffect(() => {
+    const handlePanelOpened = (e: Event) => {
+      const detail = (e as CustomEvent<{ source?: string; panel?: string }>).detail;
+      if (detail?.source === 'chatbox') {
+        closeAllOuterPanels();
+      }
+    };
+    window.addEventListener('universal-chat:panel-opened', handlePanelOpened);
+    return () => window.removeEventListener('universal-chat:panel-opened', handlePanelOpened);
+  }, [closeAllOuterPanels]);
+
   // Virtual filesystem state — files created/modified by AI agent
   const [projectFiles, setProjectFiles] = useState<Record<string, string>>({});
 
@@ -173,8 +244,8 @@ const App: React.FC<AppProps> = ({
   // Backend owns provider/model selection via AGENT_PROVIDERS in agent-strict-prompts.js
   // Frontend just sends agentId — backend resolves the rest
   const isStudio = initialAgentId === 'ai-studio';
-  const resolvedProvider = initialProvider || 'workers-ai';
-  const resolvedModel = initialModel || (resolvedProvider === 'workers-ai' ? '@cf/meta/llama-3.3-70b-instruct-fp8-fast' : '');
+  const resolvedProvider = initialProvider === 'gemini' ? 'gemini' : 'openai';
+  const resolvedModel = initialModel || (resolvedProvider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o-mini');
   const initialSettings: SettingsState = {
     ...DEFAULT_SETTINGS,
     agentId: initialAgentId,
@@ -511,7 +582,7 @@ const App: React.FC<AppProps> = ({
                   }
                   setMapTabs(prev => [...prev, tab]);
                   setActiveMapTabId(tab.id);
-                  setIsMapPanelOpen(true);
+                  openOnlyOuterPanel('map');
                   break;
                 }
                 case 'show_message':
@@ -1283,12 +1354,12 @@ const App: React.FC<AppProps> = ({
       <Overlay active={isOverlayActive} onActivate={() => setIsOverlayActive(false)} agentName={initialAgentName} />
       <div className={`flex flex-col h-full transition-opacity duration-300 ${isNavDrawerOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
         <Header
-          onToggleLeft={() => setIsLeftPanelOpen(!isLeftPanelOpen)}
-          onToggleRight={() => setIsRightPanelOpen(!isRightPanelOpen)}
-          onToggleNav={() => setIsNavDrawerOpen(!isNavDrawerOpen)}
-          onToggleFiles={() => setIsFilePanelOpen(!isFilePanelOpen)}
+          onToggleLeft={() => toggleOuterPanel('left')}
+          onToggleRight={() => toggleOuterPanel('right')}
+          onToggleNav={() => toggleOuterPanel('nav')}
+          onToggleFiles={() => toggleOuterPanel('files')}
           onToggleMap={() => {
-            if (mapTabs.length === 0) {
+            if (!isMapPanelOpen && mapTabs.length === 0) {
               const id = `map-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
               setMapTabs([{
                 id,
@@ -1300,9 +1371,9 @@ const App: React.FC<AppProps> = ({
               }]);
               setActiveMapTabId(id);
             }
-            setIsMapPanelOpen(open => !open);
+            toggleOuterPanel('map');
           }}
-          onToggleHelp={() => setIsHelpPanelOpen(!isHelpPanelOpen)}
+          onToggleHelp={() => toggleOuterPanel('help')}
           fileCount={Object.keys(projectFiles).length}
           onClear={() => {
             const active = sessions.find(s => s.active);
@@ -1313,13 +1384,17 @@ const App: React.FC<AppProps> = ({
               sessionApiService.deleteAllMessages(active.id, userId).catch(() => {});
             }
           }}
-          onLock={() => setIsOverlayActive(true)}
+          onLock={() => {
+            closeAllOuterPanels();
+            notifyChatBoxClosePanels('lock');
+            setIsOverlayActive(true);
+          }}
           leftOpen={isLeftPanelOpen} rightOpen={isRightPanelOpen} helpOpen={isHelpPanelOpen}
           navOpen={isNavDrawerOpen} mapOpen={isMapPanelOpen}
         />
         <div className="flex-grow flex relative overflow-hidden z-10">
-          {(isLeftPanelOpen || isRightPanelOpen || isHelpPanelOpen) && (
-            <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] z-[50] transition-opacity animate-in fade-in duration-300" onClick={() => { setIsLeftPanelOpen(false); setIsRightPanelOpen(false); setIsHelpPanelOpen(false); }}></div>
+          {(isLeftPanelOpen || isRightPanelOpen || isHelpPanelOpen || isMapPanelOpen) && (
+            <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] z-[50] transition-opacity animate-in fade-in duration-300" onClick={closeAllOuterPanels}></div>
           )}
           <Sidebar
             sessions={sessions}

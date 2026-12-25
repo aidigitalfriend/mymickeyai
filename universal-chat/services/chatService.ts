@@ -4,7 +4,7 @@
  * This service replaces direct SDK calls with secure backend API calls.
  * All API keys are kept server-side, never exposed to browser.
  * 
- * Supports: Anthropic, Mistral, xAI, Cerebras, Groq, OpenAI, Gemini
+ * Supports: Google Gemini, OpenAI
  * Now with multimodal vision support and real-time streaming! 🔥
  */
 
@@ -241,7 +241,7 @@ export const sendMessage = async (
       body: JSON.stringify({
         message: prompt,
         conversationHistory,
-        provider: settings.provider,           // anthropic, gemini, openai, etc.
+        provider: settings.provider,           // gemini or openai
         model: settings.model,                 // User's selected model
         systemPrompt: settings.customPrompt,   // Custom system instructions
         imageData,                             // Vision support for images
@@ -369,16 +369,7 @@ export const formatConversationHistory = (
  * (Backend handles this, but we can show status in UI)
  */
 export const getAvailableProviders = (): string[] => {
-  // All providers supported by backend
-  return [
-    'anthropic',
-    'mistral',
-    'xai',
-    'cerebras',
-    'groq',
-    'openai',
-    'gemini',
-  ];
+  return ['gemini', 'openai'];
 };
 
 /**

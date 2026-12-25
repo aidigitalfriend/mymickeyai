@@ -1,0 +1,1013 @@
+import crypto from 'node:crypto';
+
+export const dynamic = 'force-dynamic';
+
+const SESSION_COOKIE = 'mymickey_session';
+const DEFAULT_SESSION_TTL_SECONDS = 3600;
+const MAX_JSON_BYTES = 2 * 1024 * 1024;
+const DEFAULT_MAX_UPLOAD_MB = Math.max(1, Number(process.env.NEXT_PUBLIC_MAX_FILE_SIZE) || 10);
+const MAX_UPLOAD_BYTES = DEFAULT_MAX_UPLOAD_MB * 1024 * 1024;
+
+interface SessionIdentity {
+  id: string;
+  expiresAt: number;
+}
+
+interface StoredMessage {
+  id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  timestamp: number;
+  isPinned: number;
+  isSaved: number;
+  metadata?: Record<string, unknown>;
+}
+
+interface StoredChatSession {
+  id: string;
+  name: string;
+  agentId: string | null;
+  createdAt: number;
+  updatedAt: number;
+  messages: StoredMessage[];
+  files: Record<string, string>;
+  settings?: Record<string, unknown>;
+}
+
+interface StoredFile {
+  data: Uint8Array;
+  contentType: string;
+  filename: string;
+  etag: string;
+}
+
+interface StoredMemoryRecord {
+  userProfile: Record<string, unknown>;
+  memories: Array<{ id: string; type: string; content: string; importance: number; createdAt: string }>;
+  memoryEnabled: boolean;
+}
+
+interface StoredFeedbackRecord {
+  liked: string[];
+  disliked: string[];
+}
+
+interface SessionBrainState {
+  sessions: Map<string, StoredChatSession>;
+  artifacts: Map<string, Record<string, unknown>>;
+  activeSessionId?: string;
+}
+
+interface ApiMetric {
+  sessionId: string;
+  status: number;
+  durationMs: number;
+  createdAt: number;
+}
+
+interface MemoryStore {
+  brains: Map<string, SessionBrainState>;
+  files: Map<string, StoredFile>;
+  feedback: Map<string, StoredFeedbackRecord>;
+  agentMemory: Map<string, StoredMemoryRecord>;
+  studioStats: Map<string, Record<string, unknown>>;
+  metrics: ApiMetric[];
+}
+
+const globalForStore = globalThis as unknown as { __mymickeyMemoryStore?: MemoryStore };
+const memoryStore: MemoryStore = globalForStore.__mymickeyMemoryStore ?? {
+  brains: new Map(),
+  files: new Map(),
+  feedback: new Map(),
+  agentMemory: new Map(),
+  studioStats: new Map(),
+  metrics: [],
+};
+globalForStore.__mymickeyMemoryStore = memoryStore;
+// Ensure newly added maps exist across hot reloads
+memoryStore.feedback ??= new Map();
+memoryStore.agentMemory ??= new Map();
+memoryStore.studioStats ??= new Map();
+
+const SERVER_STARTED_AT = Date.now();
+
+function getBrainState(identityId: string): SessionBrainState {
+  let brain = memoryStore.brains.get(identityId);
+  if (!brain) {
+    brain = { sessions: new Map(), artifacts: new Map() };
+    memoryStore.brains.set(identityId, brain);
+  }
+  return brain;
+}
+
+function getFeedbackRecord(userId: string): StoredFeedbackRecord {
+  let record = memoryStore.feedback.get(userId);
+  if (!record) {
+    record = { liked: [], disliked: [] };
+    memoryStore.feedback.set(userId, record);
+  }
+  return record;
+}
+
+function getMemoryRecord(userId: string, agentId: string): StoredMemoryRecord {
+  const key = `${userId}:${agentId}`;
+  let record = memoryStore.agentMemory.get(key);
+  if (!record) {
+    record = { userProfile: {}, memories: [], memoryEnabled: true };
+    memoryStore.agentMemory.set(key, record);
+  }
+  return record;
+}
+
+function json(data: unknown, status = 200, headers?: HeadersInit): Response {
+  const resultHeaders = new Headers(headers);
+  resultHeaders.set('Content-Type', 'application/json; charset=utf-8');
+  return new Response(JSON.stringify(data), { status, headers: resultHeaders });
+}
+
+function copySafeProperties(target: Record<string, unknown>, source: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(source)) {
+    if (key !== '__proto__' && key !== 'constructor' && key !== 'prototype') {
+      target[key] = value;
+    }
+  }
+}
+
+function readIdentity(request: Request): { identity: SessionIdentity; isNew: boolean } {
+  const cookieHeader = request.headers.get('cookie') || '';
+  const match = cookieHeader
+    .split(';')
+    .map(item => item.trim())
+    .find(item => item.startsWith(`${SESSION_COOKIE}=`));
+  if (match) {
+    const raw = decodeURIComponent(match.slice(SESSION_COOKIE.length + 1));
+    const [id, expStr] = raw.split('.');
+    const expiresAt = Number(expStr);
+    if (id && Number.isSafeInteger(expiresAt) && expiresAt > Date.now()) {
+      return { identity: { id, expiresAt }, isNew: false };
+    }
+  }
+  const ttl = Math.max(60, Number(process.env.SESSION_TTL_SECONDS) || DEFAULT_SESSION_TTL_SECONDS);
+  return {
+    identity: { id: crypto.randomUUID(), expiresAt: Date.now() + ttl * 1000 },
+    isNew: true,
+  };
+}
+
+function withCookie(response: Response, identity: SessionIdentity, isNew: boolean): Response {
+  if (!isNew) return response;
+  const ttl = Math.max(60, Number(process.env.SESSION_TTL_SECONDS) || DEFAULT_SESSION_TTL_SECONDS);
+  const headers = new Headers(response.headers);
+  const value = encodeURIComponent(`${identity.id}.${identity.expiresAt}`);
+  headers.append('Set-Cookie', `${SESSION_COOKIE}=${value}; Max-Age=${ttl}; Path=/; HttpOnly; SameSite=Lax`);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+async function readJson(request: Request): Promise<Record<string, any>> {
+  const text = await request.text();
+  if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BYTES) {
+    throw json({ error: 'Request body is too large.' }, 413);
+  }
+  if (!text.trim()) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw json({ error: 'A valid JSON request body is required.' }, 400);
+  }
+}
+
+interface AiMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+function parseMessages(input: Record<string, any>): AiMessage[] {
+  const history = Array.isArray(input.conversationHistory) ? input.conversationHistory : [];
+  const prompt = typeof input.message === 'string' ? input.message : '';
+  if (!prompt.trim() || prompt.length > 100_000) {
+    throw json({ error: 'A message between 1 and 100000 characters is required.' }, 400);
+  }
+  const system = input.settings?.systemPrompt || input.systemPrompt;
+  const messages: AiMessage[] = [];
+  if (typeof system === 'string' && system.trim()) {
+    messages.push({ role: 'system', content: system.slice(0, 20_000) });
+  }
+  for (const message of history.slice(-40)) {
+    if (message && ['user', 'assistant'].includes(message.role) && typeof message.content === 'string') {
+      messages.push({ role: message.role, content: message.content.slice(0, 100_000) });
+    }
+  }
+  messages.push({ role: 'user', content: prompt });
+  return messages;
+}
+
+function textStreamResponse(text: string, streamField: 'token' | 'delta', provider: string): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ [streamField]: text })}\n\n`));
+      controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      controller.close();
+    },
+  });
+  return new Response(body, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'X-Provider': provider,
+    },
+  });
+}
+
+async function callGeminiChat(
+  apiKey: string,
+  messages: AiMessage[],
+  options: { model?: string; temperature?: number; maxTokens?: number },
+): Promise<{ provider: 'gemini'; text: string } | null> {
+  const model = options.model && options.model.startsWith('gemini') ? options.model : 'gemini-2.5-flash';
+  const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n');
+  const contents = messages
+    .filter(m => m.role !== 'system')
+    .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  const body: Record<string, unknown> = {
+    contents,
+    generationConfig: {
+      temperature: options.temperature ?? 0.7,
+      maxOutputTokens: options.maxTokens ?? 2048,
+    },
+  };
+  if (system) body.system_instruction = { parts: [{ text: system }] };
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify(body),
+    },
+  );
+  if (!response.ok) return null;
+  const data = (await response.json()) as any;
+  const text = data.candidates?.[0]?.content?.parts?.map((part: any) => part.text || '').join('') || '';
+  return text ? { provider: 'gemini', text } : null;
+}
+
+async function callOpenAiChat(
+  apiKey: string,
+  messages: AiMessage[],
+  options: { model?: string; temperature?: number; maxTokens?: number },
+): Promise<{ provider: 'openai'; text: string } | null> {
+  const model =
+    options.model && (options.model.startsWith('gpt-') || options.model.startsWith('o'))
+      ? options.model
+      : 'gpt-4o-mini';
+  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model,
+      messages,
+      temperature: options.temperature ?? 0.7,
+      max_tokens: options.maxTokens ?? 2048,
+    }),
+  });
+  if (!response.ok) return null;
+  const data = (await response.json()) as any;
+  const text = data.choices?.[0]?.message?.content || '';
+  return text ? { provider: 'openai', text } : null;
+}
+
+async function callUpstreamChat(
+  messages: AiMessage[],
+  options: { provider?: string; model?: string; temperature?: number; maxTokens?: number },
+): Promise<{ provider: 'gemini' | 'openai'; text: string } | null> {
+  const requested = String(options.provider || '').toLowerCase().trim();
+  const geminiKey = process.env.GEMINI_API_KEY;
+  const openaiKey = process.env.OPENAI_API_KEY;
+
+  const order: Array<'gemini' | 'openai'> =
+    requested === 'gemini' || requested === 'google' ? ['gemini', 'openai'] : ['openai', 'gemini'];
+
+  for (const provider of order) {
+    if (provider === 'gemini' && geminiKey) {
+      const result = await callGeminiChat(geminiKey, messages, options);
+      if (result) return result;
+    }
+    if (provider === 'openai' && openaiKey) {
+      const result = await callOpenAiChat(openaiKey, messages, options);
+      if (result) return result;
+    }
+  }
+  return null;
+}
+
+async function handleChat(request: Request, body: Record<string, any>): Promise<Response> {
+  const startedAt = Date.now();
+  const messages = parseMessages(body);
+  const url = new URL(request.url);
+  const wantsStream = body.stream === true || url.pathname.endsWith('-stream');
+  const streamField: 'token' | 'delta' = url.pathname === '/api/studio/chat' ? 'delta' : 'token';
+  const maxTokens = Math.max(1, Math.min(8192, Math.floor(Number(body.settings?.maxTokens || body.maxTokens) || 2048)));
+
+  let provider: 'gemini' | 'openai' | 'local-preview' = 'local-preview';
+  let text = '';
+
+  try {
+    const upstream = await callUpstreamChat(messages, {
+      provider: body.provider || body.settings?.provider,
+      model: body.model || body.settings?.model,
+      temperature: Number(body.settings?.temperature) || 0.7,
+      maxTokens,
+    });
+    if (upstream) {
+      provider = upstream.provider;
+      text = upstream.text;
+    }
+  } catch (error) {
+    console.warn('[API] Upstream chat request failed:', error);
+  }
+
+  if (!text) {
+    const userPrompt = messages[messages.length - 1]?.content?.trim() || '';
+    const snippet = userPrompt.length > 140 ? `${userPrompt.slice(0, 140)}…` : userPrompt;
+    text = snippet
+      ? `Hey! I'm **Mickey** running smoothly in **preview mode**. I received your message:\n\n> "${snippet}"\n\nAll workspace panels, chat history, memory, file tools, and voice UI are active and ready to explore.`
+      : `Hey! I'm **Mickey** running in **preview mode**. How can I help you explore the workspace today?`;
+  }
+
+  if (wantsStream) {
+    return textStreamResponse(text, streamField, provider);
+  }
+
+  return json({
+    response: text,
+    ...(url.pathname === '/api/agent/chat' ? { message: text } : {}),
+    provider,
+    durationMs: Date.now() - startedAt,
+    success: true,
+  });
+}
+
+function handleArtifact(
+  brain: SessionBrainState,
+  key: string,
+  field: string | null,
+  entry: string | null,
+  method: string,
+  incoming?: Record<string, unknown>,
+): Response {
+  if (!key || key.length > 160) return json({ error: 'A valid artifact key is required' }, 400);
+  if (method === 'GET') {
+    const data = brain.artifacts.get(key) ?? {};
+    if (!field) return json({ success: true, data });
+    const value = data[field] as Record<string, unknown> | undefined;
+    return json({ success: true, data: entry ? value?.[entry] : value || {} });
+  }
+  if (method !== 'PUT' && method !== 'POST' && method !== 'PATCH') {
+    return json({ error: 'Method not allowed' }, 405);
+  }
+  const payload = incoming ?? {};
+  const data: Record<string, unknown> = { ...(brain.artifacts.get(key) ?? {}) };
+  if (field) {
+    const target: Record<string, unknown> =
+      data[field] && typeof data[field] === 'object' ? { ...(data[field] as Record<string, unknown>) } : {};
+    if (entry) {
+      if (entry === '__proto__' || entry === 'constructor' || entry === 'prototype') {
+        return json({ error: 'Invalid preference key' }, 400);
+      }
+      if (field === 'agentThemes') target[entry] = payload.theme;
+      else if (field === 'messageFeedback') target[entry] = payload.feedback;
+      else target[entry] = payload;
+    } else {
+      copySafeProperties(target, payload);
+    }
+    data[field] = target;
+  } else {
+    copySafeProperties(data, payload);
+  }
+  brain.artifacts.set(key, data);
+  return json({ success: true, data });
+}
+
+function safeHttpsPreview(rawUrl: string | null): Response {
+  if (!rawUrl) return json({ success: false, error: 'URL is required.' }, 400);
+  try {
+    const parsed = new URL(rawUrl);
+    if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password) {
+      return json({ success: false, error: 'Only public HTTP(S) URLs are accepted.' }, 400);
+    }
+    return json({
+      success: true,
+      url: parsed.href,
+      title: parsed.hostname,
+      description: '',
+      image: '',
+      data: {
+        title: parsed.hostname,
+        description: '',
+        image: '',
+        siteName: parsed.hostname,
+        favicon: '',
+        domain: parsed.hostname,
+      },
+    });
+  } catch {
+    return json({ success: false, error: 'A valid URL is required.' }, 400);
+  }
+}
+
+async function handleApi(request: Request, identity: SessionIdentity): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const brain = getBrainState(identity.id);
+
+  if (path === '/api/visitor-intelligence' && request.method === 'GET') {
+    const forwardedIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const ip = forwardedIp || '127.0.0.1 / Preview';
+    return json({
+      ip,
+      ipVersion: forwardedIp ? (forwardedIp.includes(':') ? 'IPv6' : 'IPv4') : 'IPv4 · Local Preview',
+      countryCode: null,
+      region: 'Preview Environment',
+      regionCode: 'DEV',
+      city: 'Local Node',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      asn: null,
+      isp: 'Local Preview Network',
+      httpProtocol: 'HTTP/1.1 · Preview',
+      secure: url.protocol === 'https:',
+    });
+  }
+
+  if (path === '/api/auth/session' && request.method === 'GET') {
+    return json({
+      success: true,
+      authenticated: true,
+      user: { id: identity.id, name: 'Guest', email: null, role: 'guest' },
+      expiresAt: identity.expiresAt,
+    });
+  }
+
+  if (path === '/api/health' || path === '/api/status') {
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const recent = memoryStore.metrics.filter(m => m.createdAt >= since);
+    const totalRequests = recent.length;
+    const errorCount = recent.filter(m => m.status >= 400).length;
+    const avgResponseMs = totalRequests
+      ? Math.round((recent.reduce((sum, m) => sum + m.durationMs, 0) / totalRequests) * 100) / 100
+      : 0;
+    const provider = process.env.GEMINI_API_KEY
+      ? 'gemini'
+      : process.env.OPENAI_API_KEY
+        ? 'openai'
+        : 'preview';
+    return json({
+      success: true,
+      status: 'ok',
+      provider,
+      uptime: Math.floor((Date.now() - SERVER_STARTED_AT) / 1000),
+      metrics: {
+        avgResponseMs,
+        errorRate: totalRequests ? Math.round((100 * errorCount) / totalRequests * 100) / 100 : 0,
+        totalRequests,
+      },
+    });
+  }
+
+  if (path === '/api/status/analytics' && request.method === 'GET') {
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const recent = memoryStore.metrics.filter(m => m.createdAt >= since);
+    const totalRequests = recent.length;
+    const successCount = recent.filter(m => m.status < 400).length;
+    const avgResponseTime = totalRequests
+      ? Math.round((recent.reduce((sum, m) => sum + m.durationMs, 0) / totalRequests) * 100) / 100
+      : 0;
+    const activeUsers = new Set(recent.map(m => m.sessionId)).size || 1;
+    return json({
+      overview: {
+        totalRequests,
+        successRate: totalRequests ? Math.round((100 * successCount) / totalRequests * 100) / 100 : 100,
+        avgResponseTime,
+        activeUsers,
+      },
+    });
+  }
+
+  // Studio feedback (/api/studio/feedback)
+  if (path === '/api/studio/feedback') {
+    if (request.method === 'GET') {
+      const userId = url.searchParams.get('userId') || identity.id;
+      const record = getFeedbackRecord(userId);
+      return json({ success: true, liked: record.liked, disliked: record.disliked });
+    }
+    if (request.method === 'POST') {
+      const body = await readJson(request);
+      const userId = typeof body.userId === 'string' && body.userId ? body.userId : identity.id;
+      const messageId = typeof body.messageId === 'string' ? body.messageId : '';
+      const type = body.type;
+      if (messageId) {
+        const record = getFeedbackRecord(userId);
+        record.liked = record.liked.filter(id => id !== messageId);
+        record.disliked = record.disliked.filter(id => id !== messageId);
+        if (type === 'like') record.liked.push(messageId);
+        else if (type === 'dislike') record.disliked.push(messageId);
+      }
+      return json({ success: true });
+    }
+    return json({ error: 'Method not allowed' }, 405);
+  }
+
+  // Studio stats (/api/studio/stats and /api/studio/stats/:sessionId)
+  if (path === '/api/studio/stats' && request.method === 'POST') {
+    const body = await readJson(request);
+    if (typeof body.sessionId === 'string' && body.sessionId) {
+      memoryStore.studioStats.set(`${identity.id}:${body.sessionId}`, body);
+    }
+    return json({ success: true });
+  }
+  const studioStatsMatch = path.match(/^\/api\/studio\/stats\/([^/]+)$/);
+  if (studioStatsMatch && request.method === 'GET') {
+    const sessionId = decodeURIComponent(studioStatsMatch[1]);
+    const stats = memoryStore.studioStats.get(`${identity.id}:${sessionId}`);
+    return json({ success: true, stats });
+  }
+
+  // Agent memory (/api/agents/memory/:userId/:agentId[/profile|/learn|/add])
+  const memoryMatch = path.match(/^\/api\/agents\/memory\/([^/]+)\/([^/]+)(?:\/(profile|learn|add))?$/);
+  if (memoryMatch) {
+    const userId = decodeURIComponent(memoryMatch[1]);
+    const agentId = decodeURIComponent(memoryMatch[2]);
+    const action = memoryMatch[3];
+    const record = getMemoryRecord(userId, agentId);
+
+    if (!action && request.method === 'GET') {
+      return json({
+        success: true,
+        data: {
+          userProfile: record.userProfile,
+          memories: record.memories,
+          memoryEnabled: record.memoryEnabled,
+        },
+      });
+    }
+    if (!action && request.method === 'DELETE') {
+      record.memories = [];
+      return json({ success: true });
+    }
+    if (action === 'profile' && request.method === 'POST') {
+      const body = await readJson(request);
+      const updates = body.updates && typeof body.updates === 'object' ? (body.updates as Record<string, unknown>) : {};
+      if (typeof updates._memoryEnabled === 'boolean') {
+        record.memoryEnabled = updates._memoryEnabled;
+      }
+      const profileUpdates = { ...updates };
+      delete profileUpdates._memoryEnabled;
+      copySafeProperties(record.userProfile, profileUpdates);
+      return json({ success: true });
+    }
+    if (action === 'add' && request.method === 'POST') {
+      const body = await readJson(request);
+      if (typeof body.content === 'string' && body.content.trim()) {
+        record.memories.push({
+          id: crypto.randomUUID(),
+          type: typeof body.type === 'string' ? body.type : 'note',
+          content: body.content.trim().slice(0, 2000),
+          importance: typeof body.importance === 'number' ? body.importance : 5,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      return json({ success: true });
+    }
+    if (action === 'learn' && request.method === 'POST') {
+      return json({ success: true });
+    }
+    return json({ error: 'Method not allowed' }, 405);
+  }
+
+  // Link preview endpoints
+  if ((path === '/api/og-preview' || path === '/api/agents/tools/link-preview') && request.method === 'GET') {
+    return safeHttpsPreview(url.searchParams.get('url'));
+  }
+
+  // Support bug report
+  if (path === '/api/support/bug-report' && request.method === 'POST') {
+    const ticketId = crypto.randomUUID();
+    return json({ success: true, ticketId });
+  }
+
+  // AI chat endpoints (Gemini & OpenAI only)
+  if (
+    path === '/api/agent/chat-stream' ||
+    path === '/api/agent/chat' ||
+    path === '/api/studio/chat' ||
+    /^\/api\/agent\/[^/]+\/(chat|code|images|search)-stream$/.test(path)
+  ) {
+    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+    return handleChat(request, await readJson(request));
+  }
+
+  // OpenAI Realtime voice session token (graceful preview fallback when unconfigured)
+  if (/^\/api\/agent\/[^/]+\/realtime\/token$/.test(path) && request.method === 'POST') {
+    const openaiKey = process.env.OPENAI_API_KEY;
+    if (!openaiKey) {
+      return json({ mode: 'preview', token: null, wsUrl: null });
+    }
+    const body = await readJson(request);
+    const instructions = typeof body.systemPrompt === 'string' ? body.systemPrompt.slice(0, 20_000) : 'You are a helpful conversational assistant.';
+    const upstream = await fetch('https://api.openai.com/v1/realtime/client_secrets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+      body: JSON.stringify({
+        session: {
+          type: 'realtime',
+          model: 'gpt-realtime',
+          instructions,
+          audio: { output: { voice: 'alloy' } },
+        },
+      }),
+    });
+    if (!upstream.ok) {
+      return json({ mode: 'preview', token: null, wsUrl: null });
+    }
+    const result = (await upstream.json()) as {
+      value?: string;
+      client_secret?: { value?: string };
+      model?: string;
+      session?: { model?: string };
+    };
+    const token = result.value || result.client_secret?.value;
+    if (!token) return json({ mode: 'preview', token: null, wsUrl: null });
+    const model = result.session?.model || result.model || 'gpt-realtime';
+    return json({ mode: 'live', token, wsUrl: `wss://api.openai.com/v1/realtime?model=${encodeURIComponent(model)}` });
+  }
+
+  // OpenAI TTS endpoint (signals client to use browser speech synthesis in preview mode)
+  if (path === '/api/tts' && request.method === 'POST') {
+    const openaiKey = process.env.OPENAI_API_KEY;
+    if (!openaiKey) {
+      return new Response(null, { status: 204 });
+    }
+    const body = await readJson(request);
+    const text = typeof body.text === 'string' ? body.text.trim().slice(0, 5000) : '';
+    if (!text) return json({ error: 'Text is required.' }, 400);
+    const upstream = await fetch('https://api.openai.com/v1/audio/speech', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+      body: JSON.stringify({ model: 'gpt-4o-mini-tts', input: text, voice: 'alloy', response_format: 'mp3' }),
+    });
+    if (!upstream.ok || !upstream.body) {
+      return new Response(null, { status: 204 });
+    }
+    return new Response(upstream.body, {
+      headers: {
+        'Content-Type': upstream.headers.get('content-type') || 'audio/mpeg',
+        'Cache-Control': 'private, no-store',
+      },
+    });
+  }
+
+  if (/^\/api\/agent\/[^/]+\/search$/.test(path) && request.method === 'POST') {
+    return json({ success: true, summary: 'Preview mode active — web search results will appear here once live API access is enabled.' });
+  }
+
+  if (path === '/api/media/generate-image' && request.method === 'POST') {
+    return json({ success: true, mode: 'preview', message: 'Image generation is in preview mode.' });
+  }
+
+  if (path === '/api/audio/transcribe' && request.method === 'POST') {
+    return json({ success: true, mode: 'preview', result: { text: '' } });
+  }
+
+  // Uploads (in-memory session-scoped)
+  if (path === '/api/uploads/presign' && request.method === 'POST') {
+    const body = await readJson(request);
+    const filename = typeof body.filename === 'string' ? body.filename.slice(0, 200) : 'upload';
+    const size = Number(body.size);
+    if (!Number.isSafeInteger(size) || size < 0 || size > MAX_UPLOAD_BYTES) {
+      return json({ message: 'Invalid file size. Maximum upload is 25 MB.' }, 400);
+    }
+    const id = crypto.randomUUID();
+    const base = url.origin;
+    return json({
+      uploadUrl: `${base}/api/uploads/upload/${id}`,
+      fileUrl: `${base}/api/uploads/file/${id}`,
+      fileId: id,
+      filename,
+    });
+  }
+
+  const uploadPut = path.match(/^\/api\/uploads\/upload\/([a-zA-Z0-9_-]{1,120})$/);
+  if (uploadPut && request.method === 'PUT') {
+    const buffer = new Uint8Array(await request.arrayBuffer());
+    if (buffer.byteLength > MAX_UPLOAD_BYTES) {
+      return json({ error: 'File exceeds the 25 MB upload limit.' }, 413);
+    }
+    const fileId = decodeURIComponent(uploadPut[1]);
+    memoryStore.files.set(`sessions/${identity.id}/${fileId}`, {
+      data: buffer,
+      contentType: request.headers.get('content-type') || 'application/octet-stream',
+      filename: fileId,
+      etag: `"${crypto.createHash('sha1').update(buffer).digest('hex')}"`,
+    });
+    return json({ success: true });
+  }
+
+  const uploadGet = path.match(/^\/api\/uploads\/file\/([a-zA-Z0-9_-]{1,120})$/);
+  if ((uploadGet || path === '/api/agents/files/download') && request.method === 'GET') {
+    const fileId = uploadGet
+      ? decodeURIComponent(uploadGet[1])
+      : url.searchParams.get('fileId') || url.searchParams.get('id');
+    if (!fileId || !/^[a-zA-Z0-9_-]{1,120}$/.test(fileId)) {
+      return json({ error: 'A valid file ID is required.' }, 400);
+    }
+    const stored = memoryStore.files.get(`sessions/${identity.id}/${fileId}`);
+    if (!stored) return json({ error: 'File not found.' }, 404);
+    const headers = new Headers({
+      'Content-Type': stored.contentType,
+      ETag: stored.etag,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    if (/^(text\/html|text\/css|text\/javascript|application\/javascript|image\/svg\+xml)$/i.test(stored.contentType)) {
+      headers.set('Content-Disposition', 'attachment; filename="download"');
+    }
+    return new Response(Buffer.from(stored.data), { headers });
+  }
+
+  if (path === '/api/uploads/proxy-download') {
+    return json({ error: 'Remote URL proxying is disabled to prevent server-side request forgery.' }, 403);
+  }
+
+  // Chat sessions (/api/chat/sessions*)
+  if (path === '/api/chat/sessions' && request.method === 'GET') {
+    const agentId = url.searchParams.get('agentId');
+    const sessions = Array.from(brain.sessions.values())
+      .filter(s => !agentId || s.agentId === agentId)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map(s => ({
+        id: s.id,
+        name: s.name,
+        agentId: s.agentId,
+        updatedAt: s.updatedAt,
+        messageCount: s.messages.length,
+      }));
+    return json({ success: true, sessions });
+  }
+
+  if (path === '/api/chat/sessions' && request.method === 'POST') {
+    const input = await readJson(request);
+    const id = `session-${crypto.randomUUID()}`;
+    const now = Date.now();
+    const name = typeof input.name === 'string' && input.name.trim() ? input.name.trim().slice(0, 120) : 'New Chat';
+    const agentId = typeof input.agentId === 'string' ? input.agentId.slice(0, 100) : null;
+    brain.sessions.set(id, { id, name, agentId, createdAt: now, updatedAt: now, messages: [], files: {} });
+    return json({ success: true, session: { id, name, updatedAt: now } });
+  }
+
+  const chatSessionMatch = path.match(/^\/api\/chat\/sessions\/([^/]+)(?:\/(messages))?$/);
+  if (chatSessionMatch) {
+    const id = decodeURIComponent(chatSessionMatch[1]);
+    const suffix = chatSessionMatch[2];
+    const existing = brain.sessions.get(id);
+
+    if (request.method === 'GET') {
+      if (!existing) return json({ success: false, error: 'Session not found' }, 404);
+      return json({
+        success: true,
+        session: {
+          id: existing.id,
+          name: existing.name,
+          createdAt: existing.createdAt,
+          updatedAt: existing.updatedAt,
+          messages: existing.messages,
+        },
+      });
+    }
+    if (request.method === 'DELETE') {
+      brain.sessions.delete(id);
+      return json({ success: true });
+    }
+    if (request.method === 'PUT') {
+      const input = await readJson(request);
+      const name = typeof input.title === 'string' ? input.title.trim().slice(0, 120) : '';
+      if (!name) return json({ error: 'A non-empty title is required' }, 400);
+      if (existing) {
+        existing.name = name;
+        existing.updatedAt = Date.now();
+      }
+      return json({ success: true });
+    }
+    if (request.method === 'POST') {
+      const input = await readJson(request);
+      const incomingMessages = suffix === 'messages' ? input.messages : [input];
+      if (!Array.isArray(incomingMessages) || incomingMessages.length > 100) {
+        return json({ error: 'Invalid message batch' }, 400);
+      }
+      const now = Date.now();
+      let session = existing;
+      if (!session) {
+        session = { id, name: 'New Chat', agentId: null, createdAt: now, updatedAt: now, messages: [], files: {} };
+        brain.sessions.set(id, session);
+      }
+      const saved: Array<{ id: string }> = [];
+      for (const message of incomingMessages) {
+        if (!message || !['user', 'assistant', 'system'].includes(message.role) || typeof message.content !== 'string') {
+          return json({ error: 'Invalid message payload' }, 400);
+        }
+        const messageId = crypto.randomUUID();
+        session.messages.push({
+          id: messageId,
+          role: message.role,
+          content: message.content.slice(0, 100_000),
+          timestamp: now,
+          isPinned: 0,
+          isSaved: 0,
+          metadata: message.metadata,
+        });
+        saved.push({ id: messageId });
+      }
+      session.updatedAt = now;
+      return json({ success: true, messages: saved });
+    }
+    return json({ error: 'Method not allowed' }, 405);
+  }
+
+  const pinMatch = path.match(/^\/api\/chat\/messages\/([^/]+)\/(pin|save)$/);
+  if (pinMatch && ['PATCH', 'POST'].includes(request.method)) {
+    const messageId = decodeURIComponent(pinMatch[1]);
+    const field = pinMatch[2] === 'pin' ? 'isPinned' : 'isSaved';
+    for (const session of brain.sessions.values()) {
+      const message = session.messages.find(m => m.id === messageId);
+      if (message) {
+        message[field] = message[field] ? 0 : 1;
+        break;
+      }
+    }
+    return json({ success: true });
+  }
+
+  // Session API routes (/api/sessions/*)
+  if (path === '/api/sessions/load' && request.method === 'GET') {
+    const agentId = url.searchParams.get('agentId');
+    const sessions = Array.from(brain.sessions.values())
+      .filter(s => !agentId || s.agentId === agentId)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    return json({ success: true, sessions, activeSessionId: brain.activeSessionId });
+  }
+  if (path === '/api/sessions/active' && request.method === 'PUT') {
+    const body = await readJson(request);
+    if (typeof body.sessionId === 'string') brain.activeSessionId = body.sessionId;
+    return json({ success: true });
+  }
+  if (path === '/api/sessions' && request.method === 'POST') {
+    const body = await readJson(request);
+    const id = typeof body.localId === 'string' && body.localId ? body.localId : `session-${crypto.randomUUID()}`;
+    const now = Date.now();
+    brain.sessions.set(id, {
+      id,
+      name: typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'New Chat',
+      agentId: typeof body.agentId === 'string' ? body.agentId : null,
+      createdAt: now,
+      updatedAt: now,
+      messages: [],
+      files: {},
+      settings: body.settings,
+    });
+    return json({ success: true, id });
+  }
+  const legacySessionMatch = path.match(/^\/api\/sessions\/([^/]+)(?:\/(files|messages|settings)(?:\/([^/]+))?)?$/);
+  if (legacySessionMatch) {
+    const id = decodeURIComponent(legacySessionMatch[1]);
+    const sub = legacySessionMatch[2];
+    const subId = legacySessionMatch[3] ? decodeURIComponent(legacySessionMatch[3]) : undefined;
+    const session = brain.sessions.get(id);
+    if (!sub) {
+      if (request.method === 'DELETE') {
+        brain.sessions.delete(id);
+        return json({ success: true });
+      }
+      if (request.method === 'PUT') {
+        const body = await readJson(request);
+        if (session && typeof body.title === 'string') {
+          session.name = body.title;
+          session.updatedAt = Date.now();
+        }
+        return json({ success: true });
+      }
+    } else if (sub === 'files') {
+      if (request.method === 'GET') return json({ success: true, files: session?.files ?? {} });
+      if (request.method === 'POST') {
+        const body = await readJson(request);
+        if (session && body.files && typeof body.files === 'object') {
+          session.files = { ...session.files, ...body.files };
+        }
+        return json({ success: true });
+      }
+      if (request.method === 'DELETE' && subId && session) {
+        delete session.files[subId];
+        return json({ success: true });
+      }
+    } else if (sub === 'messages') {
+      if (request.method === 'DELETE' && !subId) {
+        if (session) session.messages = [];
+        return json({ success: true });
+      }
+      if (request.method === 'DELETE' && subId) {
+        if (session) session.messages = session.messages.filter(m => m.id !== subId);
+        return json({ success: true });
+      }
+      if (request.method === 'PUT' && subId) {
+        const body = await readJson(request);
+        const msg = session?.messages.find(m => m.id === subId);
+        if (msg && typeof body.content === 'string') msg.content = body.content;
+        return json({ success: true });
+      }
+    } else if (sub === 'settings' && request.method === 'PUT') {
+      const body = await readJson(request);
+      if (session && body.settings && typeof body.settings === 'object') {
+        session.settings = { ...(session.settings ?? {}), ...body.settings };
+      }
+      return json({ success: true });
+    }
+  }
+
+  // User preferences & memory
+  if (path === '/api/user/preferences') {
+    const body = request.method === 'GET' ? undefined : await readJson(request);
+    return handleArtifact(brain, 'preferences', null, null, request.method, body);
+  }
+  const prefRoute = path.match(/^\/api\/user\/preferences\/(ui-flags|message-feedback|agent-settings\/([^/]+)|agent-theme\/([^/]+))$/);
+  if (prefRoute) {
+    const body = request.method === 'GET' ? undefined : await readJson(request);
+    const field =
+      prefRoute[1] === 'ui-flags'
+        ? 'uiFlags'
+        : prefRoute[1] === 'message-feedback'
+          ? 'messageFeedback'
+          : prefRoute[2]
+            ? 'agentSettings'
+            : 'agentThemes';
+    const entry =
+      field === 'agentSettings'
+        ? decodeURIComponent(prefRoute[2])
+        : field === 'agentThemes'
+          ? decodeURIComponent(prefRoute[3] || '')
+          : field === 'messageFeedback' && typeof body?.messageId === 'string'
+            ? body.messageId
+            : null;
+    const value =
+      field === 'messageFeedback'
+        ? { feedback: body?.feedback }
+        : field === 'agentThemes'
+          ? { theme: body?.theme }
+          : body;
+    return handleArtifact(brain, 'preferences', field, entry, request.method, value);
+  }
+  if (path === '/api/user/memory') {
+    const body = request.method === 'GET' ? undefined : await readJson(request);
+    return handleArtifact(brain, 'memory', null, null, request.method, body);
+  }
+  if (path === '/api/live-support/ticket' && request.method === 'POST') {
+    const body = await readJson(request);
+    const ticketId = crypto.randomUUID();
+    return handleArtifact(brain, `ticket-${ticketId}`, null, null, 'PUT', {
+      ...body,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  return json({ error: 'API endpoint not found.' }, 404);
+}
+
+async function dispatch(request: Request): Promise<Response> {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204 });
+  }
+  const { identity, isNew } = readIdentity(request);
+  const startedAt = Date.now();
+  try {
+    const response = await handleApi(request, identity);
+    memoryStore.metrics.push({
+      sessionId: identity.id,
+      status: response.status,
+      durationMs: Math.max(0, Date.now() - startedAt),
+      createdAt: Date.now(),
+    });
+    if (memoryStore.metrics.length > 5000) memoryStore.metrics.splice(0, 1000);
+    return withCookie(response, identity, isNew);
+  } catch (error) {
+    if (error instanceof Response) return withCookie(error, identity, isNew);
+    console.error('API request failed:', error);
+    return withCookie(json({ error: 'The request could not be completed. Please try again.' }, 500), identity, isNew);
+  }
+}
+
+export const GET = dispatch;
+export const POST = dispatch;
+export const PUT = dispatch;
+export const PATCH = dispatch;
+export const DELETE = dispatch;
+export const OPTIONS = dispatch;

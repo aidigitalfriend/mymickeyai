@@ -4,14 +4,8 @@ import tailwindcssAnimate from 'tailwindcss-animate';
 const config: Config = {
   content: [
     './app/**/*.{js,ts,jsx,tsx,mdx}',
-    './components/**/*.{js,ts,jsx,tsx,mdx}',
     './contexts/**/*.{js,ts,jsx,tsx,mdx}',
-    './lib/**/*.{js,ts,jsx,tsx,mdx}',
-    './ui/**/*.{js,ts,jsx,tsx,mdx}',
     './universal-chat/**/*.{js,ts,jsx,tsx,mdx}',
-    '!./universal-chat/node_modules/**',
-    '!./universal-chat/dist/**',
-    './voice-call/**/*.{js,ts,jsx,tsx,mdx}',
   ],
   theme: {
     extend: {
