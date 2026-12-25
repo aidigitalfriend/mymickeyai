@@ -11,6 +11,7 @@ import {
   Wifi,
   type LucideIcon,
 } from 'lucide-react';
+import MickeyCoinIcon from './MickeyCoinIcon';
 
 interface OverlayProps {
   active: boolean;
@@ -446,57 +447,10 @@ const CyberMickeyEmblem: React.FC = () => (
       <circle cx="60" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.1s' }} />
     </svg>
 
-    {/* Centerpiece glowing cyber Mickey outline */}
-    <svg
-      viewBox="0 0 100 94"
-      className="hud-emblem-breathe h-14 w-14 sm:h-[68px] sm:w-[68px] shrink-0 mx-1 overflow-visible"
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id="mickeyCyberGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#22d3ee" />
-          <stop offset="50%" stopColor="#818cf8" />
-          <stop offset="100%" stopColor="#e879f9" />
-        </linearGradient>
-        <linearGradient id="mickeyTraceGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#67e8f9" />
-          <stop offset="50%" stopColor="#f5f3ff" />
-          <stop offset="100%" stopColor="#e879f9" />
-        </linearGradient>
-      </defs>
-      {/* Rotating faint dashed halo ring behind emblem */}
-      <g className="hud-halo-spin" style={{ transformOrigin: '50px 48px' }}>
-        <circle cx="50" cy="48" r="44" fill="none" stroke="rgba(34,211,238,0.22)" strokeWidth="0.9" strokeDasharray="3 6" />
-        <circle cx="50" cy="48" r="47" fill="none" stroke="rgba(232,121,249,0.16)" strokeWidth="0.7" strokeDasharray="12 18" />
-      </g>
-      {/* Ears */}
-      <circle cx="24" cy="24" r="15.5" fill="rgba(5,12,24,0.88)" stroke="url(#mickeyCyberGrad)" strokeWidth="2.4" />
-      <circle cx="76" cy="24" r="15.5" fill="rgba(5,12,24,0.88)" stroke="url(#mickeyCyberGrad)" strokeWidth="2.4" />
-      <circle cx="24" cy="24" r="15.5" pathLength={100} fill="none" stroke="url(#mickeyTraceGrad)" strokeWidth="1.8" className="hud-head-trace" style={{ animationDuration: '4.2s' }} />
-      <circle cx="76" cy="24" r="15.5" pathLength={100} fill="none" stroke="url(#mickeyTraceGrad)" strokeWidth="1.8" className="hud-head-trace" style={{ animationDuration: '4.2s', animationDelay: '-2.1s' }} />
-      <circle cx="24" cy="24" r="11" fill="none" stroke="rgba(103,232,249,0.28)" strokeWidth="1" />
-      <circle cx="76" cy="24" r="11" fill="none" stroke="rgba(232,121,249,0.28)" strokeWidth="1" />
-      {/* Head */}
-      <circle cx="50" cy="54" r="27" fill="rgba(5,12,24,0.94)" stroke="url(#mickeyCyberGrad)" strokeWidth="2.6" />
-      <circle cx="50" cy="54" r="27" pathLength={100} fill="none" stroke="url(#mickeyTraceGrad)" strokeWidth="2" className="hud-head-trace" style={{ animationDuration: '3.6s' }} />
-      {/* Inner face mask contour */}
-      <path
-        d="M50 38 C42 30 31 36 33 49 C29 53 28 60 32 66 C37 74 63 74 68 66 C72 60 71 53 67 49 C69 36 58 30 50 38 Z"
-        fill="rgba(14, 26, 48, 0.72)"
-        stroke="rgba(103,232,249,0.72)"
-        strokeWidth="1.35"
-      />
-      {/* Eyes */}
-      <ellipse cx="43.5" cy="50" rx="3.4" ry="7.2" fill="#060d18" stroke="#67e8f9" strokeWidth="1.3" />
-      <ellipse cx="56.5" cy="50" rx="3.4" ry="7.2" fill="#060d18" stroke="#67e8f9" strokeWidth="1.3" />
-      <ellipse cx="43.5" cy="52.5" rx="1.6" ry="3.2" fill="#67e8f9" className="hud-dot-pulse" />
-      <ellipse cx="56.5" cy="52.5" rx="1.6" ry="3.2" fill="#67e8f9" className="hud-dot-pulse" />
-      {/* Nose */}
-      <ellipse cx="50" cy="60.2" rx="4.2" ry="2.6" fill="#e879f9" fillOpacity="0.92" className="hud-dot-pulse" style={{ animationDelay: '0.6s' }} />
-      {/* Smile */}
-      <path d="M38.5 64.5 Q50 73.5 61.5 64.5" fill="none" stroke="url(#mickeyCyberGrad)" strokeWidth="1.7" strokeLinecap="round" />
-      <path d="M44 68 Q50 71.5 56 68" fill="none" stroke="rgba(232,121,249,0.75)" strokeWidth="1.2" strokeLinecap="round" />
-    </svg>
+    {/* Centerpiece glowing circular Mickey AI mascot coin */}
+    <div className="hud-emblem-breathe relative flex h-14 w-14 sm:h-[68px] sm:w-[68px] shrink-0 items-center justify-center mx-2">
+      <MickeyCoinIcon size="2xl" showOuterRing={true} spinMode="coin" alt="My Mickey AI" />
+    </div>
 
     {/* Right circuit traces */}
     <svg viewBox="0 0 140 60" className="h-11 sm:h-12 flex-1 overflow-visible opacity-95" aria-hidden="true">

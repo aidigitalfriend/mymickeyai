@@ -1,5 +1,6 @@
 import React from 'react';
-import { Columns, Menu, Trash2, ExternalLink, Lock, ChevronRight, HelpCircle, Map, Cpu, Zap } from 'lucide-react';
+import { Columns, Menu, Trash2, ExternalLink, Lock, ChevronRight, HelpCircle, Map, Zap } from 'lucide-react';
+import MickeyCoinIcon from './MickeyCoinIcon';
 
 interface HeaderProps {
   onToggleLeft: () => void;
@@ -134,7 +135,7 @@ const Header: React.FC<HeaderProps> = ({
 
       {/* Center Subtle HUD Readout */}
       <div className="hidden md:flex items-center gap-2 text-[9px] uppercase tracking-[0.22em] text-[#64748b] select-none">
-        <Cpu size={12} className="text-[#00f0ff]/85 animate-pulse" />
+        <MickeyCoinIcon size="sm" spinMode="coin" alt="My Mickey AI" />
         <span className="text-[#e2e8f0] font-bold">MY_MICKEY_AI</span>
         <span className="text-slate-700">//</span>
         <span className="text-[#00ff88]">SYS: ONLINE</span>

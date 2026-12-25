@@ -979,6 +979,258 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     });
   }
 
+  // AI Tools endpoints (/api/tools/*) — strict validation, server-only env keys, preview fallback
+  if (path.startsWith('/api/tools/')) {
+    const validDomainRe = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/;
+    const validIpv4Re = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+    const validIpv6Re = /^[0-9a-fA-F:]{2,39}$/;
+    const isPublicIp = (ip: string): boolean => {
+      if (validIpv4Re.test(ip)) {
+        const [a, b] = ip.split('.').map(Number);
+        if (a === 10 || a === 127 || a === 0) return false;
+        if (a === 169 && b === 254) return false;
+        if (a === 172 && b >= 16 && b <= 31) return false;
+        if (a === 192 && b === 168) return false;
+        return true;
+      }
+      if (ip.includes(':') && validIpv6Re.test(ip)) {
+        const lower = ip.toLowerCase();
+        return lower !== '::1' && !lower.startsWith('fe80:') && !lower.startsWith('fc') && !lower.startsWith('fd');
+      }
+      return false;
+    };
+    const isIp = (val: string) => validIpv4Re.test(val) || (val.includes(':') && validIpv6Re.test(val));
+    const isHostOrIp = (val: string) => validDomainRe.test(val) || isIp(val);
+    const cleanTarget = (raw: unknown): string =>
+      typeof raw === 'string'
+        ? raw.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/:\d+$/, '').toLowerCase().slice(0, 253)
+        : '';
+
+    if (path === '/api/tools/speed-test' && request.method === 'GET') {
+      return json({
+        mode: 'preview',
+        pingMs: 14,
+        jitterMs: 2.1,
+        serverName: 'Edge POP · Preview',
+        serverLocation: 'Auto-Selected',
+      });
+    }
+
+    if (path === '/api/tools/threat-intelligence' && request.method === 'POST') {
+      const body = await readJson(request);
+      const target = cleanTarget(body.target);
+      if (!isHostOrIp(target)) {
+        return json({ error: 'A valid domain or IP address is required.' }, 400);
+      }
+      const vtKey = process.env.VIRUSTOTAL_API_KEY;
+      if (vtKey && (!isIp(target) || isPublicIp(target))) {
+        try {
+          const endpoint = isIp(target)
+            ? `https://www.virustotal.com/api/v3/ip_addresses/${encodeURIComponent(target)}`
+            : `https://www.virustotal.com/api/v3/domains/${encodeURIComponent(target)}`;
+          const upstream = await fetch(endpoint, { headers: { 'x-apikey': vtKey } });
+          if (upstream.ok) {
+            const payload = (await upstream.json()) as {
+              data?: { attributes?: { last_analysis_stats?: Record<string, number> } };
+            };
+            const stats = payload.data?.attributes?.last_analysis_stats || {};
+            const malicious = Number(stats.malicious || 0);
+            const suspicious = Number(stats.suspicious || 0);
+            const total = Math.max(1, malicious + suspicious + Number(stats.harmless || 0) + Number(stats.undetected || 0));
+            const riskScore = Math.min(100, Math.round(((malicious * 2 + suspicious) / total) * 100));
+            const severity = riskScore >= 80 ? 'Critical' : riskScore >= 60 ? 'High' : riskScore >= 35 ? 'Moderate' : riskScore >= 15 ? 'Low' : 'Clean';
+            return json({
+              target,
+              targetType: isIp(target) ? 'IP' : 'Domain',
+              riskScore,
+              severity,
+              reputation: malicious > 0 ? 'Flagged by VirusTotal security engines.' : 'Verified clean across VirusTotal engines.',
+              indicators: {
+                phishing: { detected: malicious > 0, confidence: Math.min(99, malicious * 14 + 5), detail: 'Derived from live VT engine analysis.' },
+                malware: { detected: malicious >= 2, confidence: Math.min(99, malicious * 12 + 4), detail: 'Derived from live VT engine analysis.' },
+                spam: { detected: suspicious >= 2, confidence: Math.min(95, suspicious * 15 + 6), detail: 'Derived from live VT suspicious ratio.' },
+                suspicious: { detected: suspicious > 0, confidence: Math.min(95, suspicious * 18 + 6), detail: 'Derived from live VT heuristics.' },
+              },
+              threatTypes: malicious > 0 ? ['VT Flagged'] : ['Clean'],
+              enginesFlagged: malicious + suspicious,
+              enginesTotal: total,
+              lastSeen: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
+              mode: 'live',
+            });
+          }
+        } catch {
+          // Fall through to preview signal
+        }
+      }
+      return json({ mode: 'preview', target });
+    }
+
+    if (path === '/api/tools/ip-info' && request.method === 'POST') {
+      const body = await readJson(request);
+      const ip = typeof body.ip === 'string' ? body.ip.trim().slice(0, 45) : '';
+      if (!isIp(ip)) return json({ error: 'A valid IP address is required.' }, 400);
+      const ipinfoToken = process.env.IPINFO_TOKEN;
+      if (ipinfoToken && isPublicIp(ip)) {
+        try {
+          const upstream = await fetch(`https://ipinfo.io/${encodeURIComponent(ip)}/json?token=${encodeURIComponent(ipinfoToken)}`);
+          if (upstream.ok) {
+            const d = (await upstream.json()) as Record<string, any>;
+            const [latStr, lonStr] = String(d.loc || '0,0').split(',');
+            return json({
+              ip: d.ip || ip,
+              version: ip.includes(':') ? 'IPv6' : 'IPv4',
+              city: d.city || 'Unknown',
+              region: d.region || 'Unknown',
+              country: d.country || 'Unknown',
+              countryCode: d.country || 'XX',
+              postal: d.postal || '—',
+              timezone: d.timezone || 'UTC',
+              latitude: Number(latStr) || 0,
+              longitude: Number(lonStr) || 0,
+              isp: String(d.org || 'Unknown').replace(/^AS\d+\s+/, ''),
+              org: d.org || 'Unknown',
+              asn: String(d.org || '').match(/^AS\d+/)?.[0] || '—',
+              domain: d.hostname || '—',
+              security: {
+                vpn: Boolean(d.privacy?.vpn),
+                proxy: Boolean(d.privacy?.proxy),
+                tor: Boolean(d.privacy?.tor),
+                hosting: Boolean(d.privacy?.hosting),
+                threatLevel: d.privacy?.tor ? 'High' : d.privacy?.proxy || d.privacy?.vpn ? 'Medium' : 'Low',
+              },
+              abuse: {
+                name: d.abuse?.name || 'Network Abuse',
+                email: d.abuse?.email || 'abuse@unknown',
+                phone: d.abuse?.phone || '—',
+                network: d.abuse?.network || '—',
+              },
+              mode: 'live',
+            });
+          }
+        } catch {
+          // Fall through to preview signal
+        }
+      }
+      return json({ mode: 'preview' });
+    }
+
+    if (path === '/api/tools/ip-blacklist' && request.method === 'POST') {
+      const body = await readJson(request);
+      const ip = typeof body.ip === 'string' ? body.ip.trim().slice(0, 45) : '';
+      if (!isIp(ip)) return json({ error: 'A valid IP address is required.' }, 400);
+      return json({ mode: 'preview' });
+    }
+
+    if (path === '/api/tools/port-scanner' && request.method === 'POST') {
+      const body = await readJson(request);
+      const host = cleanTarget(body.host);
+      if (!isHostOrIp(host)) return json({ error: 'A valid hostname or IP is required.' }, 400);
+      return json({ mode: 'preview' });
+    }
+
+    if (path === '/api/tools/ping-test' && request.method === 'POST') {
+      const body = await readJson(request);
+      const host = cleanTarget(body.host);
+      if (!isHostOrIp(host)) return json({ error: 'A valid hostname or IP is required.' }, 400);
+      return json({ mode: 'preview' });
+    }
+
+    if (path === '/api/tools/ip-netblocks' && request.method === 'POST') {
+      const body = await readJson(request);
+      const query = cleanTarget(body.query);
+      if (!isHostOrIp(query) && !/^as\d+$/i.test(query)) {
+        return json({ error: 'A valid IP, domain, or ASN is required.' }, 400);
+      }
+      return json({ mode: 'preview' });
+    }
+
+    if (path === '/api/tools/bin-lookup' && request.method === 'POST') {
+      const body = await readJson(request);
+      // Strictly accept 6–8 digits only (reject full card numbers immediately)
+      const bin = typeof body.bin === 'string' ? body.bin.trim() : '';
+      if (!/^\d{6,8}$/.test(bin)) {
+        return json({ error: 'Provide strictly a 6 to 8 digit BIN/IIN prefix.' }, 400);
+      }
+      const binlistKey = process.env.BINLIST_API_KEY;
+      if (binlistKey) {
+        try {
+          const upstream = await fetch(`https://lookup.binlist.net/${encodeURIComponent(bin)}`, {
+            headers: { 'Accept-Version': '3', Authorization: `Bearer ${binlistKey}` },
+          });
+          if (upstream.ok) {
+            const d = (await upstream.json()) as Record<string, any>;
+            const rawScheme = String(d.scheme || '').toLowerCase();
+            const networkMap: Record<string, string> = {
+              visa: 'Visa',
+              mastercard: 'Mastercard',
+              amex: 'Amex',
+              discover: 'Discover',
+              jcb: 'JCB',
+              unionpay: 'UnionPay',
+            };
+            return json({
+              bin,
+              maskedDisplay: `${bin}${'•'.repeat(Math.max(0, 16 - bin.length))}`.replace(/(.{4})/g, '$1 ').trim(),
+              network: networkMap[rawScheme] || 'Unknown',
+              type: d.prepaid ? 'Prepaid' : String(d.type || '').toLowerCase() === 'debit' ? 'Debit' : 'Credit',
+              tier: d.brand || 'Standard',
+              issuer: d.bank?.name || 'Unknown Issuer',
+              issuerUrl: typeof d.bank?.url === 'string' ? d.bank.url : undefined,
+              country: d.country?.name || 'Unknown',
+              countryCode: d.country?.alpha2 || 'XX',
+              currency: d.country?.currency || 'USD',
+              mode: 'live',
+            });
+          }
+        } catch {
+          // Graceful DEV_MOCK fallback
+        }
+      }
+      return json({ mode: 'preview', bin });
+    }
+
+    if (path === '/api/tools/leak-check' && request.method === 'GET') {
+      const forwardedIp =
+        request.headers.get('cf-connecting-ip') ||
+        request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        '';
+      const ipinfoToken = process.env.IPINFO_TOKEN;
+      if (ipinfoToken && forwardedIp && isPublicIp(forwardedIp)) {
+        try {
+          const upstream = await fetch(`https://ipinfo.io/${encodeURIComponent(forwardedIp)}/json?token=${encodeURIComponent(ipinfoToken)}`);
+          if (upstream.ok) {
+            const d = (await upstream.json()) as Record<string, any>;
+            const isMasked = Boolean(d.privacy?.vpn || d.privacy?.tor || d.privacy?.proxy);
+            return json({
+              publicIp: d.ip || forwardedIp,
+              vpn: Boolean(d.privacy?.vpn),
+              proxy: Boolean(d.privacy?.proxy),
+              tor: Boolean(d.privacy?.tor),
+              hosting: Boolean(d.privacy?.hosting),
+              dnsStatus: isMasked ? 'Masked / Secure' : 'Standard Resolver',
+              isp: String(d.org || 'Unknown ISP').replace(/^AS\d+\s+/, ''),
+              country: d.country || '—',
+              mode: 'live',
+            });
+          }
+        } catch {
+          // Fall through to DEV_MOCK signal
+        }
+      }
+      return json({
+        publicIp: forwardedIp || 'Local Preview Node',
+        vpn: false,
+        proxy: false,
+        tor: false,
+        hosting: false,
+        dnsStatus: 'Unverified',
+        isp: 'Set IPINFO_TOKEN in Cloudflare env vars for live exit-node checks',
+        country: '—',
+        mode: 'preview',
+      });
+    }
+  }
+
   return json({ error: 'API endpoint not found.' }, 404);
 }
 

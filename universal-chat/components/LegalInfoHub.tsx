@@ -24,6 +24,7 @@ import {
   Scale,
   Server,
 } from 'lucide-react';
+import MickeyCoinIcon from './MickeyCoinIcon';
 
 export type LegalViewId = 'privacy' | 'terms' | 'about' | 'payments';
 
@@ -739,6 +740,11 @@ const GaugeActionButton: React.FC<{
             {item.shortLabel}
           </span>
         </div>
+
+        {/* Tiny coin-sized Mickey AI brand seal anchored on the gauge rim */}
+        <span className="absolute bottom-0.5 sm:bottom-1 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+          <MickeyCoinIcon size="xs" showOuterRing={false} spinMode="coin" alt="My Mickey AI seal" />
+        </span>
       </div>
 
       {/* Label + route badge */}

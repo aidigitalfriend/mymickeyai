@@ -115,7 +115,10 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
 
   // Handle browser Back button (popstate) cleanly inside the app
   useEffect(() => {
-    const handlePopState = () => {
+    const handlePopState = (e: PopStateEvent) => {
+      if (activeView === 'tools' && (e.state?.helpView === 'tools' || window.location.pathname === '/tools')) {
+        return;
+      }
       if (activeView) {
         closeOverlayView(false);
         previousUrlRef.current = null;
@@ -342,7 +345,7 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
           />
         )}
         {renderedView === 'support' && <LiveSupportView userEmail={userEmail} />}
-        {renderedView === 'tools' && <AiToolsView />}
+        {renderedView === 'tools' && <AiToolsView onCloseAll={handleCloseAll} />}
         {renderedView === 'lab' && <AiLabView />}
         {renderedView === 'stats' && <StatsView />}
       </HelpOverlayShell>

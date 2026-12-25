@@ -4,6 +4,7 @@ import { feedbackService } from '../services/feedbackService';
 import { statsService, SessionStats } from '../services/statsService';
 import { agentMemoryService } from '../services/agentMemoryService';
 import { ttsService } from '../services/ttsService';
+import MickeyCoinIcon from './MickeyCoinIcon';
 import {
   Send,
   Upload,
@@ -2035,6 +2036,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             {filteredMessages.map((msg) => (
               <div key={msg.id} className={`group mb-7 animate-in fade-in slide-in-from-bottom-2 duration-300 flex flex-col ${msg.sender === 'YOU' ? 'items-end' : 'items-start'}`}>
                 <div className={`flex items-center gap-2.5 mb-1.5 ${msg.sender === 'YOU' ? 'flex-row-reverse' : 'flex-row'}`}>
+                  {msg.sender === 'AGENT' && (
+                    <MickeyCoinIcon size="sm" showOuterRing={false} spinMode="coin" alt={agentSettings.agentName || 'My Mickey AI'} />
+                  )}
                   <span
                     className={`inline-flex items-center gap-1.5 font-mono font-bold text-[10px] tracking-[0.18em] uppercase px-2 py-0.5 rounded border ${
                       msg.sender === 'YOU'

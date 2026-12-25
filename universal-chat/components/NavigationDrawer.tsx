@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { X, Cpu, Activity, Zap, TrendingUp, Clock, Server, Gauge, MessageSquare, FileText, Timer, Hash, Wifi } from 'lucide-react';
 import { NAV_ITEMS } from '../constants';
 import { NavItem, SettingsState, Message, ChatSession } from '../types';
+import MickeyCoinIcon from './MickeyCoinIcon';
 
 // Map provider keys to display names
 const PROVIDER_DISPLAY: Record<string, string> = {
@@ -428,9 +429,9 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
 
             <div className="relative flex items-center gap-4">
               <div className="relative flex items-center justify-center w-12 h-12 rounded-full bg-[#0c0614] border border-violet-400/40">
-                <span className="text-2xl">{agentIcon}</span>
+                <MickeyCoinIcon size="lg" showOuterRing={false} spinMode="coin" alt={agentName} />
                 <span
-                  className="nd-motion absolute inset-0 rounded-full border border-dashed border-[#00f0ff]/40"
+                  className="nd-motion pointer-events-none absolute inset-0 rounded-full border border-dashed border-[#00f0ff]/45"
                   style={{ animation: 'cyberSpinSlow 16s linear infinite' }}
                 />
               </div>

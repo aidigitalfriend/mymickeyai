@@ -35,6 +35,7 @@ import {
   ChevronDown,
   FileText,
 } from 'lucide-react';
+import ToolsHub from './ToolsHub';
 
 export type HelpViewId = 'bug' | 'support' | 'tools' | 'lab' | 'stats';
 
@@ -1607,126 +1608,9 @@ const MOCK_TOOLS = [
   },
 ];
 
-export const AiToolsView: React.FC = () => {
-  const [filter, setFilter] = useState('All');
-  const [selectedToolId, setSelectedToolId] = useState<string | null>(null);
-  const categories = ['All', 'Build', 'Create', 'Analyze', 'Realtime'];
-
-  const filtered = filter === 'All' ? MOCK_TOOLS : MOCK_TOOLS.filter((t) => t.category === filter);
-  const selectedTool = MOCK_TOOLS.find((t) => t.id === selectedToolId) || null;
-
-  const toneClasses: Record<string, { icon: string; badge: string; border: string }> = {
-    cyan: {
-      icon: 'bg-[#031018] border-[#00f0ff]/40 text-[#00f0ff]',
-      badge: 'bg-[#031018] border-[#00f0ff]/35 text-[#00f0ff]',
-      border: 'hover:border-[#00f0ff]/55',
-    },
-    pink: {
-      icon: 'bg-[#140614] border-fuchsia-400/40 text-fuchsia-300',
-      badge: 'bg-[#140614] border-fuchsia-400/35 text-fuchsia-300',
-      border: 'hover:border-fuchsia-400/55',
-    },
-    green: {
-      icon: 'bg-[#03120c] border-[#00ff88]/40 text-[#00ff88]',
-      badge: 'bg-[#03120c] border-[#00ff88]/35 text-[#00ff88]',
-      border: 'hover:border-[#00ff88]/55',
-    },
-    purple: {
-      icon: 'bg-[#0c0614] border-violet-400/40 text-violet-300',
-      badge: 'bg-[#0c0614] border-violet-400/35 text-violet-300',
-      border: 'hover:border-violet-400/55',
-    },
-    amber: {
-      icon: 'bg-[#120c02] border-[#ffaa00]/40 text-[#ffaa00]',
-      badge: 'bg-[#120c02] border-[#ffaa00]/35 text-[#ffaa00]',
-      border: 'hover:border-[#ffaa00]/55',
-    },
-  };
-
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setFilter(cat)}
-              className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-[0.16em] border transition-all ${
-                filter === cat
-                  ? 'bg-[#0c0614] border-violet-400/55 text-violet-300'
-                  : 'bg-[#04080f] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-        <span className="text-[9px] text-[#64748b] uppercase tracking-[0.2em]">
-          UI Preview · {filtered.length} Modules
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filtered.map((tool) => {
-          const Icon = tool.icon;
-          const style = toneClasses[tool.tone];
-          const isSelected = selectedToolId === tool.id;
-          return (
-            <button
-              key={tool.id}
-              type="button"
-              onClick={() => setSelectedToolId(isSelected ? null : tool.id)}
-              className={`relative text-left p-4 rounded-xl bg-[#04080f] border transition-all space-y-3 ${
-                isSelected ? 'border-violet-400/65 shadow-[0_0_20px_rgba(168,85,247,0.16)]' : `border-slate-800/90 ${style.border}`
-              }`}
-            >
-              <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]/55" />
-              <div className="flex items-start justify-between gap-2">
-                <div className={`p-2 rounded-lg border ${style.icon}`}>
-                  <Icon size={17} />
-                </div>
-                <span className={`text-[8.5px] px-2 py-0.5 rounded-full border font-bold tracking-widest ${style.badge}`}>
-                  {tool.status}
-                </span>
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-[#e2e8f0] uppercase tracking-[0.14em]">{tool.name}</h3>
-                <p className="text-[10.5px] text-[#64748b] mt-1 leading-relaxed">{tool.desc}</p>
-              </div>
-              <div className="pt-2 border-t border-slate-800/75 flex items-center justify-between text-[9px] text-[#64748b]">
-                <span>{tool.metric}</span>
-                <span className="text-[#00f0ff] uppercase tracking-wider font-bold">
-                  {isSelected ? 'Preview Open' : 'Preview →'}
-                </span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {selectedTool && (
-        <div className="relative rounded-xl bg-[#03060b] border border-violet-400/45 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-violet-400/80" />
-          <div className="space-y-1">
-            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-violet-300">
-              Tool Preview // {selectedTool.name}
-            </div>
-            <p className="text-xs text-[#94a3b8]">
-              This module is staged with mock data only. Real-time backend wiring will connect here next.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSelectedToolId(null)}
-            className="px-4 py-2 rounded-lg bg-[#04080f] border border-slate-700 text-[10px] font-bold uppercase tracking-[0.16em] text-[#e2e8f0] hover:border-violet-400/50 transition-all shrink-0"
-          >
-            Dismiss Preview
-          </button>
-        </div>
-      )}
-    </div>
-  );
-};
+export const AiToolsView: React.FC<{ onCloseAll?: () => void }> = ({ onCloseAll }) => (
+  <ToolsHub onCloseAll={onCloseAll} />
+);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 4. AI Lab View (/lab)
@@ -2474,7 +2358,7 @@ export const HELP_VIEW_META: Record<
   },
   tools: {
     title: 'AI_TOOLS',
-    subtitle: 'WORKSPACE MODULE DIRECTORY // MOCK DATA',
+    subtitle: '9 SECURITY, NETWORK & UTILITY DIAGNOSTICS',
     routePath: '/tools',
     accentColor: 'purple',
     icon: Wrench,
