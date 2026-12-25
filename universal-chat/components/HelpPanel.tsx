@@ -7,7 +7,7 @@ import {
   Headphones,
   Wrench,
   FlaskConical,
-  Gift,
+  BarChart3,
   X,
   Activity,
   Zap,
@@ -20,9 +20,10 @@ import {
   LiveSupportView,
   AiToolsView,
   AiLabView,
-  RewardsView,
+  StatsView,
   HELP_VIEW_META,
   type HelpViewId,
+  type BugReportPayload,
 } from './HelpCenterViews';
 
 interface HelpPanelProps {
@@ -43,7 +44,7 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [ticketRef, setTicketRef] = useState('MM-BUG-0000');
+  const [ticketRef, setTicketRef] = useState('BUG-0000');
 
   const [emailCopied, setEmailCopied] = useState(false);
   const previousUrlRef = useRef<string | null>(null);
@@ -188,11 +189,11 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
       color: 'amber',
     },
     {
-      id: 'rewards',
-      icon: Gift,
-      label: 'Rewards',
-      description: 'Tier progress, XP & milestones',
-      color: 'pink',
+      id: 'stats',
+      icon: BarChart3,
+      label: 'Stats',
+      description: 'Analytics, uptime & API health',
+      color: 'cyan',
     },
   ];
 
@@ -200,19 +201,27 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
     const files = e.target.files;
     if (files) {
       const newImages = Array.from(files).slice(0, 5 - bugImages.length); // Max 5 images
-      setBugImages([...bugImages, ...newImages]);
+      setBugImages((prev) => [...prev, ...newImages]);
     }
     e.target.value = '';
   };
 
+  const handleAddBugFiles = (files: File[]) => {
+    setBugImages((prev) => {
+      const remaining = 5 - prev.length;
+      if (remaining <= 0) return prev;
+      return [...prev, ...files.slice(0, remaining)];
+    });
+  };
+
   const removeImage = (index: number) => {
-    setBugImages(bugImages.filter((_, i) => i !== index));
+    setBugImages((prev) => prev.filter((_, i) => i !== index));
   };
 
   // Mock/dev submission flow routed to support@mymickey.ai (no backend email wiring required yet)
-  const handleSubmitBug = async (severity: string, contactEmail: string) => {
-    if (!bugDescription.trim()) {
-      setSubmitError('Please describe the bug');
+  const handleSubmitBug = async (payload: BugReportPayload) => {
+    if (!payload.title.trim() || !payload.description.trim()) {
+      setSubmitError('Please fill in the required bug title and description.');
       return;
     }
 
@@ -220,9 +229,7 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
     setSubmitError('');
 
     try {
-      const ref = `MM-BUG-${Math.floor(1000 + Math.random() * 9000)}`;
-      void severity;
-      void contactEmail;
+      const ref = `BUG-${Math.floor(1000 + Math.random() * 9000)}`;
       await new Promise((resolve) => window.setTimeout(resolve, 650));
       setTicketRef(ref);
       setSubmitSuccess(true);
@@ -324,6 +331,7 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
             setBugDescription={setBugDescription}
             bugImages={bugImages}
             onImageUpload={handleImageUpload}
+            onAddFiles={handleAddBugFiles}
             onRemoveImage={removeImage}
             isSubmitting={isSubmitting}
             submitSuccess={submitSuccess}
@@ -336,7 +344,7 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
         {renderedView === 'support' && <LiveSupportView userEmail={userEmail} />}
         {renderedView === 'tools' && <AiToolsView />}
         {renderedView === 'lab' && <AiLabView />}
-        {renderedView === 'rewards' && <RewardsView />}
+        {renderedView === 'stats' && <StatsView />}
       </HelpOverlayShell>
     );
   };
