@@ -83,6 +83,7 @@ export interface StreamCallbacks {
   onVideoJob?: (job: VideoJobState) => void;
   onToolEvent?: (event: AgentToolEvent) => void;
   onMemorySave?: (item: UnifiedMemoryItem) => void;
+  onMemoryClear?: (category?: string) => void;
   onMeta?: (meta: { dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable'; provider?: string; mode?: ComposerMode }) => void;
 }
 
@@ -105,6 +106,8 @@ export interface AgentUIEvent {
   uiAction: string;
   text?: string;
   title?: string;
+  action?: string;
+  impact?: string;
   level?: 'info' | 'warning' | 'error';
   question?: string;
   options?: string[];
@@ -283,6 +286,10 @@ export const sendMessageStream = async (
           }
           if (parsed.type === 'memory_save' && parsed.item && typeof parsed.item === 'object') {
             callbacks.onMemorySave?.(parsed.item as UnifiedMemoryItem);
+            continue;
+          }
+          if (parsed.type === 'memory_clear') {
+            callbacks.onMemoryClear?.(typeof parsed.category === 'string' ? parsed.category : undefined);
             continue;
           }
           if (parsed.type === 'tool_event' && typeof parsed.name === 'string') {

@@ -21,6 +21,7 @@ import { sendMessage, sendMessageStream, pollVideoStatus, formatConversationHist
 import { sessionService } from './services/sessionService';
 import { sessionApiService } from './services/sessionApiService';
 import {
+  clearMemoryItemsByCategory,
   extractAndSaveMemoriesFromMessage,
   upsertMemoryItem,
 } from './services/unifiedMemoryStore';
@@ -764,6 +765,19 @@ const App: React.FC<AppProps> = ({
                 // Non-fatal
               }
             },
+            onMemoryClear: (category) => {
+              try {
+                clearMemoryItemsByCategory(category);
+                toast.info(
+                  'Memory Updated',
+                  category && category !== 'all'
+                    ? `Cleared ${category.replace(/_/g, ' ')} memories.`
+                    : 'Cleared Unified Memory vault.',
+                );
+              } catch {
+                // Non-fatal
+              }
+            },
             onComplete: (fullText: string, provider: string, meta) => {
               console.log(`[My Mickey AI] Streaming complete from: ${provider}`);
               const keepStreamingForVideo = Boolean(videoJobHolder.current && !requestSignal.aborted);
@@ -886,10 +900,57 @@ const App: React.FC<AppProps> = ({
                 case 'workflow_cancelled':
                   toast.warning('Workflow Cancelled', title || 'Workflow was cancelled');
                   break;
-                case 'ask_user':
-                  // For now, show as info toast — full modal prompt can be added later
-                  toast.info('Agent Question', event.question || text || '');
+                case 'request_approval': {
+                  const actionPrompt = event.action || text || 'Approve proposed action?';
+                  const options = Array.isArray(event.options) && event.options.length > 0
+                    ? event.options
+                    : ['Approve', 'Cancel'];
+                  setSessions(prev => prev.map(s =>
+                    s.active ? {
+                      ...s,
+                      messages: s.messages.map(m =>
+                        m.id === agentMsgId
+                          ? {
+                              ...m,
+                              interactivePrompt: {
+                                kind: 'approval',
+                                title: title || 'Approval Required',
+                                prompt: actionPrompt,
+                                detail: text && text !== actionPrompt ? text : undefined,
+                                impact: event.impact,
+                                options,
+                              },
+                            }
+                          : m
+                      )
+                    } : s
+                  ));
                   break;
+                }
+                case 'ask_user': {
+                  const q = event.question || text || 'Please clarify how you would like to proceed.';
+                  const options = Array.isArray(event.options) ? event.options : [];
+                  setSessions(prev => prev.map(s =>
+                    s.active ? {
+                      ...s,
+                      messages: s.messages.map(m =>
+                        m.id === agentMsgId
+                          ? {
+                              ...m,
+                              interactivePrompt: {
+                                kind: 'question',
+                                title: title || 'Quick Question',
+                                prompt: q,
+                                detail: text && text !== q ? text : undefined,
+                                options,
+                              },
+                            }
+                          : m
+                      )
+                    } : s
+                  ));
+                  break;
+                }
                 default:
                   if (text) toast.info(title || 'Agent', text);
               }

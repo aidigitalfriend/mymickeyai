@@ -13,8 +13,10 @@ import {
   Layers,
   Loader2,
   Wrench,
+  ShieldAlert,
+  HelpCircle,
 } from 'lucide-react';
-import type { ResearchStage, SearchSource, GeneratedMedia, AgentToolEvent } from '../../types';
+import type { ResearchStage, SearchSource, GeneratedMedia, AgentToolEvent, AgentInteractivePrompt } from '../../types';
 
 export const DataModeBadge: React.FC<{ dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable'; provider?: string }> = ({
   dataMode,
@@ -418,6 +420,92 @@ export const ToolEventPills: React.FC<{ events: AgentToolEvent[] }> = ({ events 
           </div>
         );
       })}
+    </div>
+  );
+};
+
+export const AgentPromptCard: React.FC<{
+  prompt: AgentInteractivePrompt;
+  onSelectOption: (choice: string) => void;
+}> = ({ prompt, onSelectOption }) => {
+  const [selected, setSelected] = useState<string | null>(prompt.resolvedChoice || null);
+  const isApproval = prompt.kind === 'approval';
+
+  const handleChoose = (opt: string) => {
+    if (selected) return;
+    setSelected(opt);
+    onSelectOption(opt);
+  };
+
+  return (
+    <div
+      className={`mt-3 rounded-xl border p-3.5 space-y-2.5 bg-[#03070e]/95 backdrop-blur-md ${
+        isApproval ? 'border-amber-400/45' : 'border-cyan-400/40'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div
+          className={`flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.18em] ${
+            isApproval ? 'text-amber-300' : 'text-cyan-300'
+          }`}
+        >
+          {isApproval ? <ShieldAlert size={13} /> : <HelpCircle size={13} />}
+          <span>{prompt.title}</span>
+        </div>
+        {selected && (
+          <span className="font-mono text-[9px] uppercase tracking-[0.16em] px-2 py-0.5 rounded border border-emerald-400/40 bg-[#03120c] text-emerald-300">
+            Selected: {selected}
+          </span>
+        )}
+      </div>
+
+      <p className="text-xs font-semibold text-[#e2f1ff] leading-relaxed">
+        {prompt.prompt}
+      </p>
+
+      {prompt.detail && prompt.detail !== prompt.prompt && (
+        <p className="text-[11px] text-[#94a3b8] leading-relaxed">
+          {prompt.detail}
+        </p>
+      )}
+
+      {prompt.impact && (
+        <p className="font-mono text-[10px] text-amber-200/85 bg-[#120c02]/85 border border-amber-400/25 rounded-md px-2.5 py-1.5">
+          Impact: {prompt.impact}
+        </p>
+      )}
+
+      {prompt.options.length > 0 && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          {prompt.options.map((opt) => {
+            const lower = opt.toLowerCase();
+            const isApproveBtn = isApproval && (lower === 'approve' || lower.startsWith('confirm') || lower === 'yes');
+            const isCancelBtn = isApproval && (lower === 'cancel' || lower === 'deny' || lower === 'no');
+            const isPicked = selected === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                disabled={Boolean(selected)}
+                onClick={() => handleChoose(opt)}
+                className={`px-3 py-1.5 rounded-lg border font-mono text-[10px] font-bold uppercase tracking-[0.14em] transition-colors disabled:cursor-default ${
+                  isPicked
+                    ? 'border-emerald-400/65 bg-[#031a12] text-emerald-300'
+                    : selected
+                      ? 'border-slate-800/70 bg-[#02050a] text-slate-600 opacity-60'
+                      : isApproveBtn
+                        ? 'border-emerald-400/55 bg-[#03150e] text-emerald-300 hover:border-emerald-300 hover:text-white'
+                        : isCancelBtn
+                          ? 'border-red-500/45 bg-[#140507] text-red-300 hover:border-red-400 hover:text-white'
+                          : 'border-cyan-400/45 bg-[#031018] text-cyan-200 hover:border-cyan-300 hover:text-white'
+                }`}
+              >
+                {opt}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

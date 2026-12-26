@@ -28,6 +28,7 @@ import {
   MediaScannerCard,
   GeneratedVideoCard,
   ToolEventPills,
+  AgentPromptCard,
 } from './chat/ModeWidgets';
 import {
   Send,
@@ -2869,6 +2870,23 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                           animateReveal={msg.sender === 'AGENT' && animatedMsgIdsRef.current.has(msg.id)}
                           components={markdownComponents}
                           onRevealTick={scrollToBottomIfNear}
+                        />
+                      )}
+                      {msg.sender === 'AGENT' && msg.interactivePrompt && (
+                        <AgentPromptCard
+                          prompt={msg.interactivePrompt}
+                          onSelectOption={(choice) => {
+                            if (msg.interactivePrompt?.kind === 'approval') {
+                              const lower = choice.toLowerCase();
+                              if (lower === 'approve' || lower.startsWith('confirm') || lower === 'yes') {
+                                onSend(`Approved: ${msg.interactivePrompt.prompt}. Please proceed.`);
+                              } else {
+                                onSend(`Cancelled: Do not proceed with "${msg.interactivePrompt.prompt}".`);
+                              }
+                            } else {
+                              onSend(choice);
+                            }
+                          }}
                         />
                       )}
                       {msg.sender === 'AGENT' && msg.sources && msg.sources.length > 0 && (

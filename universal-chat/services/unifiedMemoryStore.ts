@@ -339,6 +339,19 @@ export function clearMemoryItems(): UnifiedMemoryState {
   return saveUnifiedMemory({ ...current, items: [] });
 }
 
+export function clearMemoryItemsByCategory(category?: string): UnifiedMemoryState {
+  const raw = String(category || '').trim().toLowerCase();
+  if (!raw || raw === 'all') {
+    return clearMemoryItems();
+  }
+  const normalized = normalizeMemoryCategory(raw);
+  const current = loadUnifiedMemory();
+  return saveUnifiedMemory({
+    ...current,
+    items: current.items.filter((i) => i.category !== normalized),
+  });
+}
+
 export function resetUnifiedProfile(): UnifiedMemoryState {
   const current = loadUnifiedMemory();
   return saveUnifiedMemory({

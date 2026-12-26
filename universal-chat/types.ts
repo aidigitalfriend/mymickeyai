@@ -42,6 +42,16 @@ export interface AgentToolEvent {
   missingEnv?: string[];
 }
 
+export interface AgentInteractivePrompt {
+  kind: 'approval' | 'question';
+  title: string;
+  prompt: string;
+  detail?: string;
+  impact?: string;
+  options: string[];
+  resolvedChoice?: string;
+}
+
 export interface GeneratedMedia {
   kind: 'image' | 'video';
   url: string;
@@ -86,6 +96,7 @@ export interface Message {
   mediaStatusLabel?: string;
   videoJob?: VideoJobState;
   toolEvents?: AgentToolEvent[];
+  interactivePrompt?: AgentInteractivePrompt;
 }
 
 export interface ChatSession {
