@@ -12,8 +12,9 @@ import {
   Search,
   Layers,
   Loader2,
+  Wrench,
 } from 'lucide-react';
-import type { ResearchStage, SearchSource, GeneratedMedia } from '../../types';
+import type { ResearchStage, SearchSource, GeneratedMedia, AgentToolEvent } from '../../types';
 
 export const DataModeBadge: React.FC<{ dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable'; provider?: string }> = ({
   dataMode,
@@ -386,6 +387,39 @@ export const GeneratedVideoCard: React.FC<{
           </span>
         </div>
       )}
+    </div>
+  );
+};
+
+export const ToolEventPills: React.FC<{ events: AgentToolEvent[] }> = ({ events }) => {
+  if (!events || events.length === 0) return null;
+
+  return (
+    <div className="mb-3 flex flex-wrap gap-1.5">
+      {events.map((evt, idx) => {
+        const isLive = evt.status === 'LIVE';
+        const isMissing = evt.status === 'MISSING_ENV';
+        const toneClasses = isLive
+          ? 'bg-[#03120c] border-[#00ff88]/35 text-[#00ff88]'
+          : isMissing
+            ? 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00]'
+            : 'bg-[#140507] border-red-500/40 text-red-300';
+        const dotColor = isLive ? 'bg-[#00ff88]' : isMissing ? 'bg-[#ffaa00]' : 'bg-red-400';
+
+        return (
+          <div
+            key={`${evt.name}-${idx}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border font-mono text-[9.5px] tracking-wide ${toneClasses}`}
+            title={evt.summary}
+          >
+            <Wrench size={10} className="shrink-0 opacity-85" />
+            <span className="font-bold uppercase">{evt.name}</span>
+            <span className="opacity-50">·</span>
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
+            <span className="uppercase font-semibold">{evt.status}</span>
+          </div>
+        );
+      })}
     </div>
   );
 };

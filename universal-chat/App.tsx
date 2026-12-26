@@ -723,6 +723,18 @@ const App: React.FC<AppProps> = ({
                 } : s
               ));
             },
+            onToolEvent: (toolEvent) => {
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId
+                      ? { ...m, toolEvents: [...(m.toolEvents || []), toolEvent] }
+                      : m
+                  )
+                } : s
+              ));
+            },
             onComplete: (fullText: string, provider: string, meta) => {
               console.log(`[My Mickey AI] Streaming complete from: ${provider}`);
               const keepStreamingForVideo = Boolean(videoJobHolder.current && !requestSignal.aborted);

@@ -8,7 +8,7 @@
  * Now with multimodal vision support and real-time streaming! 🔥
  */
 
-import { SettingsState, ComposerMode, ResearchStage, SearchSource, GeneratedMedia, NeuralTool, VideoJobState } from '../types';
+import { SettingsState, ComposerMode, ResearchStage, SearchSource, GeneratedMedia, NeuralTool, VideoJobState, AgentToolEvent } from '../types';
 
 export function toolToComposerMode(tool?: NeuralTool): ComposerMode {
   switch (tool) {
@@ -76,6 +76,7 @@ export interface StreamCallbacks {
   onMediaProgress?: (progress: number, label: string) => void;
   onMedia?: (media: GeneratedMedia) => void;
   onVideoJob?: (job: VideoJobState) => void;
+  onToolEvent?: (event: AgentToolEvent) => void;
   onMeta?: (meta: { dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable'; provider?: string; mode?: ComposerMode }) => void;
 }
 
@@ -267,6 +268,20 @@ export const sendMessageStream = async (
                 ? parsed.status
                 : 'QUEUED',
               prompt: typeof parsed.prompt === 'string' ? parsed.prompt : undefined,
+            });
+            continue;
+          }
+          if (parsed.type === 'tool_event' && typeof parsed.name === 'string') {
+            const rawStatus = String(parsed.status || 'UNAVAILABLE').toUpperCase();
+            const status: AgentToolEvent['status'] =
+              rawStatus === 'LIVE' || rawStatus === 'MISSING_ENV' || rawStatus === 'INVALID_INPUT'
+                ? rawStatus
+                : 'UNAVAILABLE';
+            callbacks.onToolEvent?.({
+              name: parsed.name,
+              status,
+              summary: typeof parsed.summary === 'string' ? parsed.summary : status,
+              missingEnv: Array.isArray(parsed.missingEnv) ? parsed.missingEnv.map(String) : undefined,
             });
             continue;
           }

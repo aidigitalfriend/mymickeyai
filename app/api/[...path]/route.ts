@@ -1341,6 +1341,806 @@ function buildSseStream(
   });
 }
 
+// ============================================================================
+// CLOUDFLARE-NATIVE AGENT TOOL REGISTRY & FUNCTION-CALLING LOOP
+// Strictly OpenAI & Gemini native schemas — zero Node.js modules, zero mocks
+// ============================================================================
+
+interface AgentToolSchema {
+  name: string;
+  description: string;
+  parameters: {
+    type: 'object';
+    properties: Record<string, unknown>;
+    required?: string[];
+  };
+}
+
+interface AgentToolResult {
+  status: 'LIVE' | 'MISSING_ENV' | 'UNAVAILABLE' | 'INVALID_INPUT';
+  summary: string;
+  missingEnv?: string[];
+  data?: unknown;
+  error?: string;
+}
+
+interface AgentToolContext {
+  env: EnvMap;
+  preferredProvider: 'gemini' | 'openai';
+  preferredModel?: string;
+  projectFiles: Record<string, string>;
+  send: (payload: Record<string, unknown>) => void;
+}
+
+const AGENT_TOOL_SCHEMAS: AgentToolSchema[] = [
+  {
+    name: 'web_search',
+    description: 'Search the live web for current facts, documentation, or citations. Always returns verified source URLs or MISSING_ENV.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search query string.' },
+        maxResults: { type: 'number', description: 'Maximum results (1-6, default 5).' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'news_lookup',
+    description: 'Fetch recent live news articles using NEWS_API_KEY.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'News topic or keyword.' },
+        maxResults: { type: 'number', description: 'Maximum articles (1-5, default 4).' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'calculate',
+    description: 'Evaluate a mathematical expression safely (supports +, -, *, /, %, ^, parentheses, sqrt, abs, round, floor, ceil, sin, cos, tan, log, ln, exp, pow, min, max, pi, e).',
+    parameters: {
+      type: 'object',
+      properties: {
+        expression: { type: 'string', description: 'Math expression to evaluate, e.g. "(125 * 1.15) + sqrt(144)".' },
+      },
+      required: ['expression'],
+    },
+  },
+  {
+    name: 'current_time',
+    description: 'Get the real current UTC date/time and optionally formatted local time for an IANA timezone.',
+    parameters: {
+      type: 'object',
+      properties: {
+        timezone: { type: 'string', description: 'Optional IANA timezone, e.g. "America/New_York" or "UTC".' },
+      },
+    },
+  },
+  {
+    name: 'vfs_list_files',
+    description: 'List all files currently open in the user workspace projectFiles snapshot.',
+    parameters: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    name: 'vfs_read_file',
+    description: 'Read the contents of a file from the user workspace projectFiles snapshot.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Relative workspace file path (e.g. "src/app.ts").' },
+      },
+      required: ['path'],
+    },
+  },
+  {
+    name: 'vfs_write_file',
+    description: 'Create or update a file inside the user workspace virtual file system.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Relative workspace file path (no leading slash or ..).' },
+        content: { type: 'string', description: 'Full UTF-8 file content to write.' },
+      },
+      required: ['path', 'content'],
+    },
+  },
+  {
+    name: 'vfs_delete_file',
+    description: 'Delete a file from the user workspace virtual file system.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Relative workspace file path to delete.' },
+      },
+      required: ['path'],
+    },
+  },
+  {
+    name: 'dns_lookup',
+    description: 'Perform a live DNS-over-HTTPS query for a domain via Cloudflare DoH.',
+    parameters: {
+      type: 'object',
+      properties: {
+        domain: { type: 'string', description: 'Domain name to query (e.g. "example.com").' },
+        recordType: { type: 'string', description: 'DNS record type: A, AAAA, MX, TXT, CNAME, NS, CAA, or SOA.' },
+      },
+      required: ['domain'],
+    },
+  },
+  {
+    name: 'ip_geolocation',
+    description: 'Lookup IP geolocation and ASN metadata using IPGEOLOCATION_API_KEY or IPINFO_TOKEN.',
+    parameters: {
+      type: 'object',
+      properties: {
+        ip: { type: 'string', description: 'IPv4 or IPv6 address to inspect.' },
+      },
+      required: ['ip'],
+    },
+  },
+  {
+    name: 'market_quote',
+    description: 'Fetch a live stock market quote via Alpha Vantage using ALPHA_VANTAGE_API_KEY.',
+    parameters: {
+      type: 'object',
+      properties: {
+        symbol: { type: 'string', description: 'Ticker symbol, e.g. "AAPL" or "MSFT".' },
+      },
+      required: ['symbol'],
+    },
+  },
+  {
+    name: 'generate_image',
+    description: 'Generate a real image using OpenAI (OPENAI_API_KEY) or Gemini (GEMINI_API_KEY) and attach it to the chat.',
+    parameters: {
+      type: 'object',
+      properties: {
+        prompt: { type: 'string', description: 'Detailed visual prompt for image generation.' },
+      },
+      required: ['prompt'],
+    },
+  },
+];
+
+function sanitizeWorkspacePath(raw: unknown): string | null {
+  const path = String(raw || '').trim().replace(/\\/g, '/');
+  if (!path || path.length > 260) return null;
+  if (path.startsWith('/') || path.includes('\0') || path.includes('..')) return null;
+  if (!/^[a-zA-Z0-9._\-\/]+$/.test(path)) return null;
+  return path;
+}
+
+function sanitizeProjectFiles(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const entries = Object.entries(raw as Record<string, unknown>).slice(0, 120);
+  for (const [k, v] of entries) {
+    const cleanKey = sanitizeWorkspacePath(k);
+    if (!cleanKey || typeof v !== 'string') continue;
+    if (v.length <= 200_000) out[cleanKey] = v;
+  }
+  return out;
+}
+
+/**
+ * Pure recursive-descent arithmetic evaluator (zero eval / zero new Function).
+ */
+function safeEvaluateMath(expr: string): { ok: true; value: number } | { ok: false; error: string } {
+  const cleaned = expr.trim();
+  if (!cleaned || cleaned.length > 256) return { ok: false, error: 'Expression must be 1-256 characters.' };
+  const tokens: string[] = [];
+  let idx = 0;
+  while (idx < cleaned.length) {
+    const ch = cleaned[idx];
+    if (/\s/.test(ch)) { idx++; continue; }
+    if (/[0-9.]/.test(ch)) {
+      let num = '';
+      while (idx < cleaned.length && /[0-9.]/.test(cleaned[idx])) num += cleaned[idx++];
+      if (!/^(?:\d+\.?\d*|\.\d+)$/.test(num)) return { ok: false, error: `Invalid number "${num}".` };
+      tokens.push(num);
+      continue;
+    }
+    if (/[a-zA-Z]/.test(ch)) {
+      let ident = '';
+      while (idx < cleaned.length && /[a-zA-Z]/.test(cleaned[idx])) ident += cleaned[idx++];
+      tokens.push(ident.toLowerCase());
+      continue;
+    }
+    if ('+-*/%^(),'.includes(ch)) {
+      tokens.push(ch);
+      idx++;
+      continue;
+    }
+    return { ok: false, error: `Unsupported character "${ch}".` };
+  }
+
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const next = () => tokens[pos++];
+
+  const parseExpr = (): number => {
+    let left = parseTerm();
+    while (peek() === '+' || peek() === '-') {
+      const op = next();
+      const right = parseTerm();
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  };
+
+  const parseTerm = (): number => {
+    let left = parsePower();
+    while (peek() === '*' || peek() === '/' || peek() === '%') {
+      const op = next();
+      const right = parsePower();
+      if ((op === '/' || op === '%') && right === 0) throw new Error('Division by zero.');
+      left = op === '*' ? left * right : op === '/' ? left / right : left % right;
+    }
+    return left;
+  };
+
+  const parsePower = (): number => {
+    let base = parseUnary();
+    if (peek() === '^') {
+      next();
+      const exp = parsePower();
+      base = Math.pow(base, exp);
+    }
+    return base;
+  };
+
+  const parseUnary = (): number => {
+    if (peek() === '+') { next(); return parseUnary(); }
+    if (peek() === '-') { next(); return -parseUnary(); }
+    return parsePrimary();
+  };
+
+  const parsePrimary = (): number => {
+    const tok = peek();
+    if (!tok) throw new Error('Unexpected end of expression.');
+    if (tok === '(') {
+      next();
+      const val = parseExpr();
+      if (next() !== ')') throw new Error('Missing closing parenthesis.');
+      return val;
+    }
+    if (/^(?:\d+\.?\d*|\.\d+)$/.test(tok)) {
+      next();
+      return Number(tok);
+    }
+    if (/^[a-z]+$/.test(tok)) {
+      next();
+      if (tok === 'pi') return Math.PI;
+      if (tok === 'e') return Math.E;
+      if (next() !== '(') throw new Error(`Expected "(" after function "${tok}".`);
+      const args: number[] = [];
+      if (peek() !== ')') {
+        args.push(parseExpr());
+        while (peek() === ',') { next(); args.push(parseExpr()); }
+      }
+      if (next() !== ')') throw new Error(`Missing ")" after function "${tok}".`);
+      switch (tok) {
+        case 'sqrt': return Math.sqrt(args[0]);
+        case 'abs': return Math.abs(args[0]);
+        case 'round': return Math.round(args[0]);
+        case 'floor': return Math.floor(args[0]);
+        case 'ceil': return Math.ceil(args[0]);
+        case 'sin': return Math.sin(args[0]);
+        case 'cos': return Math.cos(args[0]);
+        case 'tan': return Math.tan(args[0]);
+        case 'log': return Math.log10(args[0]);
+        case 'ln': return Math.log(args[0]);
+        case 'exp': return Math.exp(args[0]);
+        case 'pow': return Math.pow(args[0], args[1] ?? 1);
+        case 'min': return Math.min(...args);
+        case 'max': return Math.max(...args);
+        default: throw new Error(`Unsupported function "${tok}".`);
+      }
+    }
+    throw new Error(`Unexpected token "${tok}".`);
+  };
+
+  try {
+    const value = parseExpr();
+    if (pos !== tokens.length) return { ok: false, error: `Unexpected trailing token "${tokens[pos]}".` };
+    if (!Number.isFinite(value)) return { ok: false, error: 'Result is not a finite number.' };
+    return { ok: true, value };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Invalid math expression.' };
+  }
+}
+
+async function executeAgentTool(
+  toolName: string,
+  rawArgs: Record<string, unknown>,
+  ctx: AgentToolContext,
+): Promise<AgentToolResult> {
+  switch (toolName) {
+    case 'web_search': {
+      const query = String(rawArgs.query || '').trim();
+      if (!query) return { status: 'INVALID_INPUT', summary: 'Missing query', error: 'query is required.' };
+      const maxResults = Math.max(1, Math.min(6, Math.floor(Number(rawArgs.maxResults) || 5)));
+      const res = await runLiveWebSearch(ctx.env, query, maxResults, ctx.preferredModel);
+      if (!res.ok) {
+        return {
+          status: res.status,
+          summary: `${res.status}: ${res.error}`,
+          missingEnv: res.missingEnv,
+          error: res.error,
+        };
+      }
+      ctx.send({ type: 'sources', sources: res.sources });
+      return {
+        status: 'LIVE',
+        summary: `Found ${res.sources.length} sources via ${res.provider}`,
+        data: { provider: res.provider, results: res.sources },
+      };
+    }
+
+    case 'news_lookup': {
+      const query = String(rawArgs.query || '').trim();
+      if (!query) return { status: 'INVALID_INPUT', summary: 'Missing query', error: 'query is required.' };
+      const maxResults = Math.max(1, Math.min(5, Math.floor(Number(rawArgs.maxResults) || 4)));
+      const res = await fetchNewsSignals(ctx.env, query, maxResults);
+      if (!res.ok) {
+        return {
+          status: res.status,
+          summary: `${res.status}: ${res.error}`,
+          missingEnv: res.missingEnv,
+          error: res.error,
+        };
+      }
+      const newsSources: SearchSourceItem[] = res.articles.map((a) => ({
+        title: a.title.slice(0, 120),
+        url: a.url,
+        snippet: a.description,
+        domain: safeUrlDomain(a.url),
+        source: 'newsapi',
+      }));
+      if (newsSources.length > 0) ctx.send({ type: 'sources', sources: newsSources });
+      return {
+        status: 'LIVE',
+        summary: `Fetched ${res.articles.length} news articles`,
+        data: { articles: res.articles },
+      };
+    }
+
+    case 'calculate': {
+      const expression = String(rawArgs.expression || '').trim();
+      const evaluated = safeEvaluateMath(expression);
+      if (!evaluated.ok) {
+        return { status: 'INVALID_INPUT', summary: evaluated.error, error: evaluated.error };
+      }
+      return {
+        status: 'LIVE',
+        summary: `${expression} = ${evaluated.value}`,
+        data: { expression, result: evaluated.value },
+      };
+    }
+
+    case 'current_time': {
+      const now = new Date();
+      const tz = String(rawArgs.timezone || 'UTC').trim() || 'UTC';
+      try {
+        const formatted = new Intl.DateTimeFormat('en-US', {
+          timeZone: tz,
+          dateStyle: 'full',
+          timeStyle: 'long',
+        }).format(now);
+        return {
+          status: 'LIVE',
+          summary: `${formatted} (${tz})`,
+          data: { isoUtc: now.toISOString(), timezone: tz, formatted },
+        };
+      } catch {
+        return {
+          status: 'INVALID_INPUT',
+          summary: `Invalid timezone "${tz}"`,
+          error: `Timezone "${tz}" is not a valid IANA timezone.`,
+        };
+      }
+    }
+
+    case 'vfs_list_files': {
+      const files = Object.keys(ctx.projectFiles).sort();
+      return {
+        status: 'LIVE',
+        summary: `${files.length} workspace file(s)`,
+        data: { files, count: files.length },
+      };
+    }
+
+    case 'vfs_read_file': {
+      const path = sanitizeWorkspacePath(rawArgs.path);
+      if (!path) return { status: 'INVALID_INPUT', summary: 'Invalid file path', error: 'Invalid workspace file path.' };
+      if (!Object.prototype.hasOwnProperty.call(ctx.projectFiles, path)) {
+        return { status: 'UNAVAILABLE', summary: `Not found: ${path}`, error: `File "${path}" does not exist in workspace.` };
+      }
+      return {
+        status: 'LIVE',
+        summary: `Read ${path} (${ctx.projectFiles[path].length} chars)`,
+        data: { path, content: ctx.projectFiles[path] },
+      };
+    }
+
+    case 'vfs_write_file': {
+      const path = sanitizeWorkspacePath(rawArgs.path);
+      const content = typeof rawArgs.content === 'string' ? rawArgs.content : null;
+      if (!path || content === null) {
+        return { status: 'INVALID_INPUT', summary: 'Invalid path or content', error: 'Valid relative path and string content are required.' };
+      }
+      if (content.length > 200_000) {
+        return { status: 'INVALID_INPUT', summary: 'File too large', error: 'File content exceeds 200KB limit.' };
+      }
+      ctx.projectFiles[path] = content;
+      ctx.send({ type: 'file_operation', action: 'update_file', path, content });
+      return {
+        status: 'LIVE',
+        summary: `Wrote ${path} (${content.length} chars)`,
+        data: { path, bytes: content.length, updated: true },
+      };
+    }
+
+    case 'vfs_delete_file': {
+      const path = sanitizeWorkspacePath(rawArgs.path);
+      if (!path) return { status: 'INVALID_INPUT', summary: 'Invalid file path', error: 'Invalid workspace file path.' };
+      delete ctx.projectFiles[path];
+      ctx.send({ type: 'file_operation', action: 'delete_file', path });
+      return {
+        status: 'LIVE',
+        summary: `Deleted ${path}`,
+        data: { path, deleted: true },
+      };
+    }
+
+    case 'dns_lookup': {
+      const domain = String(rawArgs.domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+      if (!domain || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(domain)) {
+        return { status: 'INVALID_INPUT', summary: 'Invalid domain', error: 'A valid domain name is required.' };
+      }
+      const allowedTypes = ['A', 'AAAA', 'MX', 'TXT', 'CNAME', 'NS', 'CAA', 'SOA'];
+      const rawType = String(rawArgs.recordType || 'A').toUpperCase().trim();
+      const recordType = allowedTypes.includes(rawType) ? rawType : 'A';
+      try {
+        const res = await fetch(
+          `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${encodeURIComponent(recordType)}`,
+          { headers: { Accept: 'application/dns-json' }, signal: AbortSignal.timeout(10_000) },
+        );
+        if (!res.ok) return { status: 'UNAVAILABLE', summary: `DoH HTTP ${res.status}`, error: `Cloudflare DoH returned HTTP ${res.status}.` };
+        const payload = (await res.json()) as { Status?: number; Answer?: Array<{ name?: string; type?: number; TTL?: number; data?: string }> };
+        const answers = (payload.Answer || []).slice(0, 20);
+        return {
+          status: 'LIVE',
+          summary: `${domain} ${recordType}: ${answers.length} record(s)`,
+          data: { domain, recordType, dnsStatus: payload.Status, answers },
+        };
+      } catch {
+        return { status: 'UNAVAILABLE', summary: 'DNS query failed', error: 'Cloudflare DoH request failed or timed out.' };
+      }
+    }
+
+    case 'ip_geolocation': {
+      const ip = String(rawArgs.ip || '').trim();
+      const isValidIp = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip) || /^[a-fA-F0-9:]{2,39}$/.test(ip);
+      if (!isValidIp) return { status: 'INVALID_INPUT', summary: 'Invalid IP address', error: 'A valid IPv4 or IPv6 address is required.' };
+      const ipGeoKey = getEnv(ctx.env, 'IPGEOLOCATION_API_KEY');
+      const ipinfoToken = getEnv(ctx.env, 'IPINFO_TOKEN');
+      if (!ipGeoKey && !ipinfoToken) {
+        return {
+          status: 'MISSING_ENV',
+          summary: 'MISSING_ENV: IPGEOLOCATION_API_KEY / IPINFO_TOKEN',
+          missingEnv: ['IPGEOLOCATION_API_KEY', 'IPINFO_TOKEN'],
+          error: 'MISSING_ENV: Configure IPGEOLOCATION_API_KEY or IPINFO_TOKEN in Cloudflare Dashboard.',
+        };
+      }
+      try {
+        if (ipGeoKey) {
+          const res = await fetch(
+            `https://api.ipgeolocation.io/ipgeo?apiKey=${encodeURIComponent(ipGeoKey)}&ip=${encodeURIComponent(ip)}`,
+            { signal: AbortSignal.timeout(10_000) },
+          );
+          if (!res.ok) return { status: 'UNAVAILABLE', summary: `IPGeo HTTP ${res.status}`, error: `ipgeolocation.io returned HTTP ${res.status}.` };
+          const data = await res.json();
+          return { status: 'LIVE', summary: `Geolocated ${ip}`, data };
+        }
+        const res = await fetch(
+          `https://ipinfo.io/${encodeURIComponent(ip)}/json?token=${encodeURIComponent(ipinfoToken!)}`,
+          { signal: AbortSignal.timeout(10_000) },
+        );
+        if (!res.ok) return { status: 'UNAVAILABLE', summary: `ipinfo HTTP ${res.status}`, error: `ipinfo.io returned HTTP ${res.status}.` };
+        const data = await res.json();
+        return { status: 'LIVE', summary: `Geolocated ${ip}`, data };
+      } catch {
+        return { status: 'UNAVAILABLE', summary: 'IP lookup failed', error: 'IP geolocation upstream request failed.' };
+      }
+    }
+
+    case 'market_quote': {
+      const symbol = String(rawArgs.symbol || '').trim().toUpperCase();
+      if (!/^[A-Z0-9.\-]{1,12}$/.test(symbol)) {
+        return { status: 'INVALID_INPUT', summary: 'Invalid ticker symbol', error: 'Provide a valid ticker symbol (e.g. AAPL).' };
+      }
+      const avKey = getEnv(ctx.env, 'ALPHA_VANTAGE_API_KEY');
+      if (!avKey) {
+        return {
+          status: 'MISSING_ENV',
+          summary: 'MISSING_ENV: ALPHA_VANTAGE_API_KEY',
+          missingEnv: ['ALPHA_VANTAGE_API_KEY'],
+          error: 'MISSING_ENV: Configure ALPHA_VANTAGE_API_KEY in Cloudflare Dashboard for live market quotes.',
+        };
+      }
+      try {
+        const res = await fetch(
+          `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(symbol)}&apikey=${encodeURIComponent(avKey)}`,
+          { signal: AbortSignal.timeout(10_000) },
+        );
+        if (!res.ok) return { status: 'UNAVAILABLE', summary: `AlphaVantage HTTP ${res.status}`, error: `Alpha Vantage returned HTTP ${res.status}.` };
+        const data = (await res.json()) as { 'Global Quote'?: Record<string, string>; Note?: string; Information?: string };
+        const quote = data['Global Quote'];
+        if (!quote || Object.keys(quote).length === 0) {
+          return {
+            status: 'UNAVAILABLE',
+            summary: data.Note || data.Information || `No quote for ${symbol}`,
+            error: data.Note || data.Information || `No live quote data returned for ${symbol}.`,
+          };
+        }
+        return {
+          status: 'LIVE',
+          summary: `${symbol} $${quote['05. price'] || '—'}`,
+          data: quote,
+        };
+      } catch {
+        return { status: 'UNAVAILABLE', summary: 'Market quote failed', error: 'Alpha Vantage request failed.' };
+      }
+    }
+
+    case 'generate_image': {
+      const prompt = String(rawArgs.prompt || '').trim();
+      if (!prompt) return { status: 'INVALID_INPUT', summary: 'Missing prompt', error: 'Image prompt is required.' };
+      const imgRes = await generateLiveImage(ctx.env, prompt, ctx.preferredProvider);
+      if (!imgRes.ok) {
+        return {
+          status: imgRes.status,
+          summary: `${imgRes.status}: ${imgRes.error}`,
+          missingEnv: imgRes.missingEnv,
+          error: imgRes.error,
+        };
+      }
+      ctx.send({
+        type: 'media',
+        media: {
+          kind: 'image',
+          url: imgRes.url,
+          prompt,
+          alt: 'Generated Image',
+          aspectRatio: '1:1',
+        },
+      });
+      return {
+        status: 'LIVE',
+        summary: `Image generated via ${imgRes.provider}`,
+        data: { generated: true, provider: imgRes.provider, prompt: prompt.slice(0, 140) },
+      };
+    }
+
+    default:
+      return { status: 'UNAVAILABLE', summary: `Unknown tool: ${toolName}`, error: `Tool "${toolName}" is not registered.` };
+  }
+}
+
+async function runToolAwareChat(
+  env: EnvMap,
+  messages: AiMessage[],
+  options: CallChatOptions,
+  projectFiles: Record<string, string>,
+  send: (payload: Record<string, unknown>) => void,
+  streamField: 'token' | 'delta',
+): Promise<{ handled: true } | { handled: false; fallback?: 'stream' }> {
+  const geminiKey = getEnv(env, 'GEMINI_API_KEY');
+  const openaiKey = getEnv(env, 'OPENAI_API_KEY');
+  const strict = resolveStrictProvider(options.provider);
+
+  if (strict === 'gemini' && !geminiKey) return { handled: false, fallback: 'stream' };
+  if (strict === 'openai' && !openaiKey) return { handled: false, fallback: 'stream' };
+  if (!geminiKey && !openaiKey) return { handled: false, fallback: 'stream' };
+
+  const provider: 'gemini' | 'openai' = strict || (openaiKey ? 'openai' : 'gemini');
+  const ctx: AgentToolContext = {
+    env,
+    preferredProvider: provider,
+    preferredModel: options.model,
+    projectFiles,
+    send,
+  };
+
+  if (provider === 'openai' && openaiKey) {
+    const model =
+      options.model && (options.model.startsWith('gpt-') || options.model.startsWith('o'))
+        ? options.model
+        : getEnv(env, 'OPENAI_CHAT_MODEL') || 'gpt-4o-mini';
+    if (model.startsWith('o1-mini')) return { handled: false, fallback: 'stream' };
+    const openAiBaseUrl = envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
+    const convo: Array<Record<string, unknown>> = messages.map((m) => ({ role: m.role, content: m.content }));
+    const openAiTools = AGENT_TOOL_SCHEMAS.map((t) => ({
+      type: 'function',
+      function: { name: t.name, description: t.description, parameters: t.parameters },
+    }));
+
+    for (let round = 0; round < 3; round++) {
+      const payload: Record<string, unknown> = {
+        model,
+        messages: convo,
+        tools: openAiTools,
+        tool_choice: 'auto',
+      };
+      if (isOpenAiReasoningModel(model)) {
+        payload.max_completion_tokens = options.maxTokens ?? 4096;
+      } else {
+        payload.temperature = options.temperature ?? 0.7;
+        payload.max_tokens = options.maxTokens ?? 2048;
+      }
+      const res = await fetch(`${openAiBaseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!res.ok) {
+        if (round === 0 && (res.status === 400 || res.status === 404)) {
+          return { handled: false, fallback: 'stream' };
+        }
+        send({ type: 'meta', dataMode: 'unavailable', provider: 'unconfigured', mode: 'chat', status: 'UNAVAILABLE' });
+        send({ [streamField]: `UNAVAILABLE: OpenAI tool request responded with status ${res.status}.` });
+        return { handled: true };
+      }
+      const data = (await res.json()) as {
+        choices?: Array<{
+          message?: {
+            role?: string;
+            content?: string | null;
+            tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }>;
+          };
+        }>;
+      };
+      const assistantMsg = data.choices?.[0]?.message;
+      const toolCalls = assistantMsg?.tool_calls || [];
+
+      if (toolCalls.length === 0) {
+        const text = typeof assistantMsg?.content === 'string' ? assistantMsg.content : '';
+        if (!text) return { handled: false, fallback: 'stream' };
+        send({ type: 'meta', dataMode: 'live', provider: 'openai', mode: 'chat' });
+        send({ [streamField]: text });
+        return { handled: true };
+      }
+
+      if (round === 0) send({ type: 'meta', dataMode: 'live', provider: 'openai', mode: 'chat' });
+      convo.push({
+        role: 'assistant',
+        content: assistantMsg?.content ?? null,
+        tool_calls: toolCalls,
+      });
+
+      for (const tc of toolCalls.slice(0, 6)) {
+        let parsedArgs: Record<string, unknown> = {};
+        try { parsedArgs = JSON.parse(tc.function.arguments || '{}') as Record<string, unknown>; } catch { parsedArgs = {}; }
+        const toolResult = await executeAgentTool(tc.function.name, parsedArgs, ctx);
+        send({
+          type: 'tool_event',
+          name: tc.function.name,
+          status: toolResult.status,
+          summary: toolResult.summary,
+          ...(toolResult.missingEnv ? { missingEnv: toolResult.missingEnv } : {}),
+        });
+        convo.push({
+          role: 'tool',
+          tool_call_id: tc.id,
+          content: JSON.stringify(toolResult),
+        });
+      }
+    }
+
+    // Final synthesis round without tool calls
+    const finalRes = await callOpenAiChat(env, openaiKey, convo.filter((m) => m.role === 'system' || m.role === 'user' || m.role === 'assistant').map((m) => ({
+      role: m.role as 'system' | 'user' | 'assistant',
+      content: typeof m.content === 'string' ? m.content : '',
+    })), options);
+    if (finalRes?.text) {
+      send({ [streamField]: finalRes.text });
+    }
+    return { handled: true };
+  }
+
+  if (provider === 'gemini' && geminiKey) {
+    const model =
+      options.model && options.model.startsWith('gemini')
+        ? options.model
+        : getEnv(env, 'GEMINI_CHAT_MODEL') || 'gemini-2.5-flash';
+    const baseUrl = envBaseUrl(env, 'GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta');
+    const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+    const contents: Array<Record<string, unknown>> = messages
+      .filter((m) => m.role !== 'system')
+      .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+    const functionDeclarations = AGENT_TOOL_SCHEMAS.map((t) => ({
+      name: t.name,
+      description: t.description,
+      parameters: t.parameters,
+    }));
+
+    for (let round = 0; round < 3; round++) {
+      const payload: Record<string, unknown> = {
+        contents,
+        tools: [{ functionDeclarations }],
+        generationConfig: {
+          temperature: options.temperature ?? 0.7,
+          maxOutputTokens: options.maxTokens ?? 2048,
+        },
+      };
+      if (system) payload.system_instruction = { parts: [{ text: system }] };
+      const res = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!res.ok) {
+        if (round === 0 && (res.status === 400 || res.status === 404)) {
+          return { handled: false, fallback: 'stream' };
+        }
+        send({ type: 'meta', dataMode: 'unavailable', provider: 'unconfigured', mode: 'chat', status: 'UNAVAILABLE' });
+        send({ [streamField]: `UNAVAILABLE: Gemini tool request responded with status ${res.status}.` });
+        return { handled: true };
+      }
+      const data = (await res.json()) as {
+        candidates?: Array<{
+          content?: {
+            role?: string;
+            parts?: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }>;
+          };
+        }>;
+      };
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      const calls = parts.filter((p) => p.functionCall && p.functionCall.name).map((p) => p.functionCall!);
+
+      if (calls.length === 0) {
+        const text = parts.map((p) => p.text || '').join('');
+        if (!text) return { handled: false, fallback: 'stream' };
+        send({ type: 'meta', dataMode: 'live', provider: 'gemini', mode: 'chat' });
+        send({ [streamField]: text });
+        return { handled: true };
+      }
+
+      if (round === 0) send({ type: 'meta', dataMode: 'live', provider: 'gemini', mode: 'chat' });
+      contents.push({ role: 'model', parts });
+      const responseParts: Array<Record<string, unknown>> = [];
+      for (const fc of calls.slice(0, 6)) {
+        const toolResult = await executeAgentTool(fc.name, fc.args || {}, ctx);
+        send({
+          type: 'tool_event',
+          name: fc.name,
+          status: toolResult.status,
+          summary: toolResult.summary,
+          ...(toolResult.missingEnv ? { missingEnv: toolResult.missingEnv } : {}),
+        });
+        responseParts.push({
+          functionResponse: {
+            name: fc.name,
+            response: toolResult,
+          },
+        });
+      }
+      contents.push({ role: 'user', parts: responseParts });
+    }
+    return { handled: true };
+  }
+
+  return { handled: false, fallback: 'stream' };
+}
+
 async function handleChat(request: Request, env: EnvMap, body: Record<string, unknown>): Promise<Response> {
   const startedAt = Date.now();
   const messages = parseMessages(body);
@@ -1361,6 +2161,19 @@ async function handleChat(request: Request, env: EnvMap, body: Record<string, un
     return buildSseStream(
       async send => {
         if (mode === 'chat') {
+          const projectFiles = sanitizeProjectFiles(body.projectFiles);
+          const enableTools = body.enableTools !== false;
+          if (enableTools) {
+            const toolAttempt = await runToolAwareChat(
+              env,
+              messages,
+              { provider: requestedProvider, model: requestedModel, temperature, maxTokens },
+              projectFiles,
+              send,
+              streamField,
+            );
+            if (toolAttempt.handled) return;
+          }
           const streamRes = await streamProviderChat(
             env,
             messages,

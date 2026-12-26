@@ -35,6 +35,13 @@ export interface VideoJobState {
   prompt?: string;
 }
 
+export interface AgentToolEvent {
+  name: string;
+  status: 'LIVE' | 'MISSING_ENV' | 'UNAVAILABLE' | 'INVALID_INPUT';
+  summary: string;
+  missingEnv?: string[];
+}
+
 export interface GeneratedMedia {
   kind: 'image' | 'video';
   url: string;
@@ -78,6 +85,7 @@ export interface Message {
   mediaProgress?: number;
   mediaStatusLabel?: string;
   videoJob?: VideoJobState;
+  toolEvents?: AgentToolEvent[];
 }
 
 export interface ChatSession {

@@ -12,6 +12,7 @@ import {
   SourceCitationCards,
   MediaScannerCard,
   GeneratedVideoCard,
+  ToolEventPills,
 } from './chat/ModeWidgets';
 import {
   Send,
@@ -88,6 +89,10 @@ import {
   Map,
   Ruler,
   Wrench,
+  Eye,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
   type LucideIcon
 } from 'lucide-react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
@@ -102,7 +107,167 @@ import { AGENT_VOICE_MAP } from '../constants';
 import VoiceCallModal from './VoiceCallModal';
 
 // ============================================================================
-// COLLAPSIBLE CODE BLOCK — foldable with arrow toggle
+// MARKDOWN & CODE HELPERS — zero raw artifacts, safe sandboxed previews
+// ============================================================================
+const LANG_EXTENSION_MAP: Record<string, string> = {
+  html: 'html',
+  htm: 'html',
+  css: 'css',
+  scss: 'scss',
+  javascript: 'js',
+  js: 'js',
+  mjs: 'mjs',
+  jsx: 'jsx',
+  typescript: 'ts',
+  ts: 'ts',
+  tsx: 'tsx',
+  json: 'json',
+  python: 'py',
+  py: 'py',
+  markdown: 'md',
+  md: 'md',
+  svg: 'svg',
+  xml: 'xml',
+  sql: 'sql',
+  bash: 'sh',
+  sh: 'sh',
+  shell: 'sh',
+  zsh: 'sh',
+  yaml: 'yml',
+  yml: 'yml',
+  rust: 'rs',
+  rs: 'rs',
+  go: 'go',
+  java: 'java',
+  c: 'c',
+  cpp: 'cpp',
+  csharp: 'cs',
+  cs: 'cs',
+  php: 'php',
+  ruby: 'rb',
+  rb: 'rb',
+  toml: 'toml',
+  csv: 'csv',
+  text: 'txt',
+  txt: 'txt',
+};
+
+function getExtensionForLanguage(language: string): string {
+  const key = (language || 'text').toLowerCase().trim();
+  return LANG_EXTENSION_MAP[key] || 'txt';
+}
+
+function escapeHtmlForPreview(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderSafeMarkdownPreviewHtml(markdown: string): string {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const out: string[] = [];
+  let inCode = false;
+  let inList = false;
+
+  const formatInline = (text: string): string => {
+    let s = escapeHtmlForPreview(text);
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return s;
+  };
+
+  for (const rawLine of lines) {
+    if (rawLine.trim().startsWith('```')) {
+      if (inList) { out.push('</ul>'); inList = false; }
+      out.push(inCode ? '</code></pre>' : '<pre><code>');
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) {
+      out.push(escapeHtmlForPreview(rawLine));
+      continue;
+    }
+    const heading = rawLine.match(/^(#{1,6})\s*(.+)$/);
+    if (heading) {
+      if (inList) { out.push('</ul>'); inList = false; }
+      const lvl = heading[1].length;
+      out.push(`<h${lvl}>${formatInline(heading[2])}</h${lvl}>`);
+      continue;
+    }
+    if (/^\s*[-*]\s+/.test(rawLine)) {
+      if (!inList) { out.push('<ul>'); inList = true; }
+      out.push(`<li>${formatInline(rawLine.replace(/^\s*[-*]\s+/, ''))}</li>`);
+      continue;
+    }
+    if (inList) { out.push('</ul>'); inList = false; }
+    if (!rawLine.trim()) {
+      out.push('');
+      continue;
+    }
+    if (/^\s*---+\s*$/.test(rawLine)) {
+      out.push('<hr/>');
+      continue;
+    }
+    if (rawLine.startsWith('> ')) {
+      out.push(`<blockquote>${formatInline(rawLine.slice(2))}</blockquote>`);
+      continue;
+    }
+    out.push(`<p>${formatInline(rawLine)}</p>`);
+  }
+  if (inList) out.push('</ul>');
+  if (inCode) out.push('</code></pre>');
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:20px;font-family:system-ui,-apple-system,sans-serif;background:#03060c;color:#e2e8f0;line-height:1.65;font-size:14px;}h1,h2,h3,h4{color:#f8fafc;margin:1em 0 .45em;border-bottom:1px solid rgba(0,240,255,.18);padding-bottom:.25em;}code{background:#091520;color:#67e8f9;padding:2px 5px;border-radius:4px;font-family:monospace;font-size:.9em;}pre{background:#020408;border:1px solid #1e293b;padding:12px;border-radius:8px;overflow:auto;}blockquote{border-left:2px solid #00f0ff;padding-left:12px;color:#94a3b8;margin:8px 0;}a{color:#67e8f9;}hr{border:0;height:1px;background:rgba(148,163,184,.25);margin:14px 0;}ul{padding-left:20px;}</style></head><body>${out.join('\n')}</body></html>`;
+}
+
+/**
+ * Clean common Markdown edge cases outside fenced/inline code blocks so raw
+ * `###`, `**`, or jammed pipe tables do not leak into rendered prose.
+ */
+function normalizeMarkdownForDisplay(raw: string, isStreaming?: boolean): string {
+  if (!raw) return '';
+  const segments = raw.split(/(```[\s\S]*?(?:```|$))/g);
+  const normalized = segments.map((seg, idx) => {
+    if (idx % 2 === 1) return seg; // Untouched fenced code block
+    const lines = seg.split('\n');
+    const out: string[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      let line = lines[i];
+      // Add missing space after ATX heading hashes (e.g. "###Heading" -> "### Heading")
+      if (/^(#{1,6})([^\s#])/.test(line)) {
+        line = line.replace(/^(#{1,6})([^\s#])/, '$1 $2');
+      }
+      // Ensure blank line before a GFM pipe table header when preceded by prose
+      const nextLine = lines[i + 1] || '';
+      const isTableHeader = /^\|?.+\|.+\|?$/.test(line.trim()) && /^\s*\|?\s*:?-{2,}:?\s*\|/.test(nextLine);
+      if (isTableHeader && out.length > 0 && out[out.length - 1].trim() !== '') {
+        out.push('');
+      }
+      out.push(line);
+    }
+    return out.join('\n');
+  });
+
+  let text = normalized.join('');
+  if (isStreaming) {
+    // Prevent flashing lone incomplete heading hashes or dangling "**" at stream tail
+    text = text.replace(/\n#{1,6}\s*$/, '');
+    const fenceCount = (text.match(/```/g) || []).length;
+    if (fenceCount % 2 === 0 && /\*\*$/.test(text)) {
+      const boldPairs = (text.match(/\*\*/g) || []).length;
+      if (boldPairs % 2 === 1) text = text.slice(0, -2);
+    }
+  }
+  return text;
+}
+
+// ============================================================================
+// INTERACTIVE CODE BLOCK — Preview, Edit, Copy, Download, Share + Expand Modal
 // ============================================================================
 const CollapsibleCode: React.FC<{
   language: string;
@@ -112,27 +277,42 @@ const CollapsibleCode: React.FC<{
 }> = ({ language, codeString, onCopy, msgId }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-  const lineCount = codeString.split('\n').length;
+  const [expandedModal, setExpandedModal] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedCode, setEditedCode] = useState(codeString);
+  const [draftCode, setDraftCode] = useState(codeString);
+  const [hasCustomEdit, setHasCustomEdit] = useState(false);
+  const [copiedLocal, setCopiedLocal] = useState(false);
+  const [sharedLocal, setSharedLocal] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
-  // Determine if this code block is previewable (HTML, CSS, JS, JSX, TSX)
-  const lang = language.toLowerCase();
-  const isPreviewable = ['html', 'htm', 'css', 'javascript', 'js', 'jsx', 'tsx', 'typescript', 'ts', 'svg'].includes(lang);
+  useEffect(() => {
+    if (!hasCustomEdit) {
+      setEditedCode(codeString);
+      setDraftCode(codeString);
+    }
+  }, [codeString, hasCustomEdit]);
 
-  // Build the sandboxed HTML content for preview
+  const activeCode = hasCustomEdit ? editedCode : codeString;
+  const lineCount = activeCode.split('\n').length;
+  const lang = (language || 'text').toLowerCase();
+  const isPreviewable = [
+    'html', 'htm', 'css', 'javascript', 'js', 'jsx', 'tsx', 'typescript', 'ts', 'svg', 'markdown', 'md',
+  ].includes(lang);
+
   const buildPreviewHTML = () => {
     if (lang === 'html' || lang === 'htm') {
-      // If it looks like a full HTML doc, use as-is; otherwise wrap in body
-      if (codeString.includes('<html') || codeString.includes('<!DOCTYPE') || codeString.includes('<!doctype')) {
-        return codeString;
+      if (activeCode.includes('<html') || activeCode.includes('<!DOCTYPE') || activeCode.includes('<!doctype')) {
+        return activeCode;
       }
-      return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:16px;font-family:system-ui,-apple-system,sans-serif;background:#fff;color:#111;}</style></head><body>${codeString}</body></html>`;
+      return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:16px;font-family:system-ui,-apple-system,sans-serif;background:#fff;color:#111;}</style></head><body>${activeCode}</body></html>`;
     }
     if (lang === 'css') {
-      return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${codeString}</style></head><body><div class="preview"><h1>CSS Preview</h1><p>This is a paragraph with the applied styles.</p><button>Button</button><a href="#">Link</a><ul><li>Item 1</li><li>Item 2</li></ul></div></body></html>`;
+      return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${activeCode}</style></head><body><div class="preview"><h1>CSS Preview</h1><p>This is a paragraph with the applied styles.</p><button>Button</button><a href="#">Link</a><ul><li>Item 1</li><li>Item 2</li></ul></div></body></html>`;
     }
     if (['javascript', 'js', 'jsx', 'tsx', 'typescript', 'ts'].includes(lang)) {
-      return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:16px;font-family:'JetBrains Mono',monospace;background:#0d0d0d;color:#e0e0e0;font-size:13px;} .log-line{padding:2px 0;border-bottom:1px solid #1a1a1a;} .log-error{color:#f38ba8;} .log-warn{color:#febc2e;}</style></head><body><div id="output"></div><script>
+      const safeScript = activeCode.replace(/<\/script/gi, '<\\/script');
+      return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:16px;font-family:'JetBrains Mono',monospace;background:#0d0d0d;color:#e0e0e0;font-size:13px;} .log-line{padding:2px 0;border-bottom:1px solid #1a1a1a;white-space:pre-wrap;} .log-error{color:#f38ba8;} .log-warn{color:#febc2e;}</style></head><body><div id="output"></div><script>
 const _out=document.getElementById('output');
 const _log=(t,c)=>{const d=document.createElement('div');d.className='log-line'+(c?' log-'+c:'');d.textContent=typeof t==='object'?JSON.stringify(t,null,2):String(t);_out.appendChild(d);};
 const origLog=console.log,origErr=console.error,origWarn=console.warn;
@@ -140,13 +320,93 @@ console.log=(...a)=>{a.forEach(x=>_log(x));origLog(...a);};
 console.error=(...a)=>{a.forEach(x=>_log(x,'error'));origErr(...a);};
 console.warn=(...a)=>{a.forEach(x=>_log(x,'warn'));origWarn(...a);};
 window.onerror=(m)=>{_log('Error: '+m,'error');};
-try{${codeString}}catch(e){_log('Error: '+e.message,'error');}
+try{${safeScript}}catch(e){_log('Error: '+e.message,'error');}
 </script></body></html>`;
     }
     if (lang === 'svg') {
-      return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:16px;background:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;}</style></head><body>${codeString}</body></html>`;
+      return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:16px;background:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;}</style></head><body>${activeCode}</body></html>`;
+    }
+    if (lang === 'markdown' || lang === 'md') {
+      return renderSafeMarkdownPreviewHtml(activeCode);
     }
     return '';
+  };
+
+  const handleCopyCode = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onCopy(`${msgId}-code-${lang}`, activeCode);
+    try {
+      await navigator.clipboard.writeText(activeCode);
+    } catch {
+      // Handled via parent copy helper
+    }
+    setCopiedLocal(true);
+    window.setTimeout(() => setCopiedLocal(false), 1600);
+  };
+
+  const handleDownloadCode = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const ext = getExtensionForLanguage(lang);
+    const filename = `snippet-${Date.now()}.${ext}`;
+    const blob = new Blob([activeCode], { type: 'text/plain;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  };
+
+  const handleShareCode = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const formatted = `\`\`\`${lang}\n${activeCode}\n\`\`\``;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${lang.toUpperCase()} snippet`, text: formatted });
+        setSharedLocal(true);
+        window.setTimeout(() => setSharedLocal(false), 1600);
+        return;
+      } catch {
+        // User cancelled or share unsupported — fall through to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(formatted);
+      setSharedLocal(true);
+      window.setTimeout(() => setSharedLocal(false), 1600);
+      const { toast } = await import('./Toast');
+      toast.success('Copied Snippet', 'Formatted code block copied for sharing.');
+    } catch {
+      const { toast } = await import('./Toast');
+      toast.error('Share Failed', 'Clipboard access was blocked by the browser.');
+    }
+  };
+
+  const handleToggleEdit = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!isEditing) {
+      setDraftCode(activeCode);
+      setIsEditing(true);
+      setShowPreview(false);
+      setCollapsed(false);
+    } else {
+      setIsEditing(false);
+    }
+  };
+
+  const handleSaveEdit = () => {
+    setEditedCode(draftCode);
+    setHasCustomEdit(draftCode !== codeString);
+    setIsEditing(false);
+  };
+
+  const handleResetEdit = () => {
+    setEditedCode(codeString);
+    setDraftCode(codeString);
+    setHasCustomEdit(false);
+    setIsEditing(false);
   };
 
   return (
@@ -160,56 +420,153 @@ try{${codeString}}catch(e){_log('Error: '+e.message,'error');}
       <span className="pointer-events-none absolute top-[1px] right-0 h-2.5 w-2.5 border-t border-r border-violet-400/55 z-10" aria-hidden="true" />
       <span className="pointer-events-none absolute bottom-0 left-0 h-2.5 w-2.5 border-b border-l border-[#00f0ff]/40 z-10" aria-hidden="true" />
       <span className="pointer-events-none absolute bottom-0 right-0 h-2.5 w-2.5 border-b border-r border-[#00ff88]/40 z-10" aria-hidden="true" />
-      {/* Header Bar — clickable to toggle */}
+      {/* Header Bar */}
       <div
-        className="flex items-center justify-between px-3.5 py-2.5 bg-[#020408] border-b border-slate-800/85 cursor-pointer select-none hover:bg-[#050b12] transition-colors"
+        className="flex items-center justify-between gap-2 flex-wrap px-3 py-2 bg-[#020408] border-b border-slate-800/85 cursor-pointer select-none hover:bg-[#050b12] transition-colors"
         onClick={() => setCollapsed(!collapsed)}
       >
-        <div className="flex items-center gap-2.5">
-          {/* Collapse arrow */}
+        <div className="flex items-center gap-2 min-w-0">
           <ChevronRight
-            size={15}
-            className={`text-[#64748b] transition-transform duration-200 ${collapsed ? '' : 'rotate-90'}`}
+            size={14}
+            className={`text-[#64748b] transition-transform duration-200 shrink-0 ${collapsed ? '' : 'rotate-90'}`}
           />
-          {/* Cyber terminal telemetry bars */}
-          <div className="flex items-center gap-1" aria-hidden="true">
+          <div className="hidden sm:flex items-center gap-1" aria-hidden="true">
             <span className="w-1.5 h-3 rounded-[1px] bg-[#00f0ff]/80" />
             <span className="w-1.5 h-2.5 rounded-[1px] bg-violet-400/70" />
             <span className="w-1.5 h-2 rounded-[1px] bg-[#00ff88]/75" />
           </div>
-          {/* Language badge */}
-          <span className="text-[10px] font-mono font-bold tracking-[0.16em] text-[#00f0ff] bg-[#031018] border border-[#00f0ff]/30 px-2 py-0.5 rounded">
-            {language.toUpperCase() || 'CODE'}
+          <span className="text-[10px] font-mono font-bold tracking-[0.15em] text-[#00f0ff] bg-[#031018] border border-[#00f0ff]/30 px-2 py-0.5 rounded uppercase">
+            {lang || 'CODE'}
           </span>
           <span className="text-[10px] font-mono text-[#64748b] tabular-nums">{lineCount} LN</span>
+          {hasCustomEdit && (
+            <span className="text-[9px] font-mono uppercase tracking-wider text-[#ffaa00] bg-[#120c02] border border-[#ffaa00]/40 px-1.5 py-0.5 rounded">
+              EDITED
+            </span>
+          )}
         </div>
-        <div className="flex items-center gap-1.5">
-          {/* Run / Preview button for supported languages */}
+
+        <div className="flex items-center gap-1 flex-wrap" onClick={(e) => e.stopPropagation()}>
           {isPreviewable && (
             <button
-              onClick={(e) => { e.stopPropagation(); setShowPreview(!showPreview); setCollapsed(false); }}
-              className={`flex items-center gap-1.5 text-[11px] font-mono tracking-wide border transition-all duration-200 px-2.5 py-1 rounded-md ${showPreview ? 'text-[#00ff88] bg-[#03120c] border-[#00ff88]/50 shadow-[0_0_8px_rgba(0,255,136,0.16)]' : 'text-[#00ff88]/85 border-slate-800 bg-[#03060b] hover:text-[#00ff88] hover:border-[#00ff88]/45 hover:bg-[#03120c]'}`}
-              title={showPreview ? 'Hide preview' : 'Run & preview'}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowPreview((p) => !p);
+                setIsEditing(false);
+                setCollapsed(false);
+              }}
+              className={`flex items-center gap-1 text-[10.5px] font-mono tracking-wide border transition-all duration-200 px-2 py-1 rounded-md ${
+                showPreview
+                  ? 'text-[#00ff88] bg-[#03120c] border-[#00ff88]/50 shadow-[0_0_8px_rgba(0,255,136,0.16)]'
+                  : 'text-[#00ff88]/85 border-slate-800 bg-[#03060b] hover:text-[#00ff88] hover:border-[#00ff88]/45 hover:bg-[#03120c]'
+              }`}
+              title={showPreview ? 'Show code' : 'Live sandboxed preview'}
             >
-              {showPreview ? <Square size={12} /> : <span className="w-1.5 h-1.5 rounded-full bg-[#00ff88] animate-pulse" />}
-              <span>{showPreview ? 'Stop' : 'Run'}</span>
+              {showPreview ? <FileCode size={11} /> : <Eye size={11} />}
+              <span>{showPreview ? 'Code' : 'Preview'}</span>
             </button>
           )}
-          {/* Copy button — stop propagation so clicking copy doesn't toggle collapse */}
           <button
-            onClick={(e) => { e.stopPropagation(); onCopy(msgId + '-code-' + Math.random(), codeString); }}
-            className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 hover:text-[#00f0ff] border border-transparent hover:border-[#00f0ff]/35 bg-transparent hover:bg-[#031018] transition-all duration-200 px-2.5 py-1 rounded-md"
+            type="button"
+            onClick={handleToggleEdit}
+            className={`flex items-center gap-1 text-[10.5px] font-mono border transition-all duration-200 px-2 py-1 rounded-md ${
+              isEditing
+                ? 'text-[#ffaa00] bg-[#120c02] border-[#ffaa00]/50'
+                : 'text-slate-400 hover:text-[#ffaa00] border-transparent hover:border-[#ffaa00]/35 hover:bg-[#120c02]'
+            }`}
+            title={isEditing ? 'Close editor' : 'Edit code inline'}
           >
-            <Copy size={12} />
-            <span>Copy</span>
+            <Pencil size={11} />
+            <span>Edit</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyCode}
+            className={`flex items-center gap-1 text-[10.5px] font-mono border transition-all duration-200 px-2 py-1 rounded-md ${
+              copiedLocal
+                ? 'text-[#00ff88] bg-[#03120c] border-[#00ff88]/45'
+                : 'text-slate-400 hover:text-[#00f0ff] border-transparent hover:border-[#00f0ff]/35 hover:bg-[#031018]'
+            }`}
+            title="Copy code"
+          >
+            {copiedLocal ? <Check size={11} /> : <Copy size={11} />}
+            <span>{copiedLocal ? 'Copied!' : 'Copy'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadCode}
+            className="flex items-center gap-1 text-[10.5px] font-mono text-slate-400 hover:text-[#00ff88] border border-transparent hover:border-[#00ff88]/35 hover:bg-[#03120c] transition-all duration-200 px-2 py-1 rounded-md"
+            title={`Download .${getExtensionForLanguage(lang)} file`}
+          >
+            <Download size={11} />
+            <span className="hidden sm:inline">Download</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleShareCode}
+            className={`flex items-center gap-1 text-[10.5px] font-mono border transition-all duration-200 px-2 py-1 rounded-md ${
+              sharedLocal
+                ? 'text-violet-300 bg-[#10071a] border-violet-400/45'
+                : 'text-slate-400 hover:text-violet-300 border-transparent hover:border-violet-400/35 hover:bg-[#10071a]'
+            }`}
+            title="Share code snippet"
+          >
+            {sharedLocal ? <Check size={11} /> : <Share2 size={11} />}
+            <span className="hidden sm:inline">{sharedLocal ? 'Shared!' : 'Share'}</span>
           </button>
         </div>
       </div>
-      {/* Code content — collapsible */}
-      {!collapsed && !showPreview && (
+
+      {/* Inline Editor */}
+      {!collapsed && isEditing && (
+        <div className="bg-[#020408] p-3 space-y-2.5">
+          <textarea
+            value={draftCode}
+            onChange={(e) => setDraftCode(e.target.value)}
+            spellCheck={false}
+            rows={Math.min(22, Math.max(6, draftCode.split('\n').length + 1))}
+            className="w-full rounded-lg bg-[#03060c] border border-slate-700/85 focus:border-[#00f0ff]/60 focus:outline-none p-3 font-mono text-[12.5px] leading-relaxed text-[#e2e8f0] resize-y"
+            aria-label={`Edit ${lang} code`}
+          />
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="font-mono text-[10px] text-[#64748b]">
+              Edits stay local in this card and feed Preview, Copy, Download, and Share.
+            </span>
+            <div className="flex items-center gap-1.5">
+              {hasCustomEdit && (
+                <button
+                  type="button"
+                  onClick={handleResetEdit}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 text-[#94a3b8] hover:text-white font-mono text-[10px] transition-colors"
+                >
+                  <RotateCcw size={10} /> Reset
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsEditing(false)}
+                className="px-2.5 py-1 rounded border border-slate-700 text-[#94a3b8] hover:text-white font-mono text-[10px] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEdit}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#00f0ff]/55 bg-[#031018] text-[#00f0ff] hover:bg-[#062030] font-mono text-[10px] font-bold transition-colors"
+              >
+                <Save size={10} /> Apply
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Code view */}
+      {!collapsed && !showPreview && !isEditing && (
         <SyntaxHighlighter
           style={oneDark}
-          language={language || 'text'}
+          language={lang || 'text'}
           PreTag="div"
           showLineNumbers={true}
           lineNumberStyle={{
@@ -232,14 +589,15 @@ try{${codeString}}catch(e){_log('Error: '+e.message,'error');}
             fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace',
           }}
           codeTagProps={{
-            style: { fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace' }
+            style: { fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace' },
           }}
         >
-          {codeString}
+          {activeCode}
         </SyntaxHighlighter>
       )}
-      {/* Live Preview — sandboxed iframe */}
-      {showPreview && (
+
+      {/* Live Preview — strictly isolated sandbox="allow-scripts" (no allow-same-origin) */}
+      {showPreview && !collapsed && (
         <div className="relative">
           <div className="flex items-center justify-between px-3 py-1.5 bg-[#020408] border-b border-slate-800/85">
             <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#00ff88] flex items-center gap-1.5">
@@ -247,23 +605,66 @@ try{${codeString}}catch(e){_log('Error: '+e.message,'error');}
                 <span className="absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-65 animate-ping" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#00ff88]" />
               </span>
-              Live Preview
+              Sandboxed Preview
             </span>
-            <button
-              onClick={() => { setShowPreview(false); }}
-              className="text-[10px] font-mono text-slate-400 hover:text-[#00f0ff] flex items-center gap-1 px-2 py-0.5 rounded border border-slate-800 hover:border-[#00f0ff]/40 hover:bg-[#031018] transition-colors"
-            >
-              <FileCode size={10} /> Show Code
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setExpandedModal(true)}
+                className="text-[10px] font-mono text-slate-400 hover:text-[#00f0ff] flex items-center gap-1 px-2 py-0.5 rounded border border-slate-800 hover:border-[#00f0ff]/40 hover:bg-[#031018] transition-colors"
+                title="Expand preview"
+              >
+                <Maximize2 size={10} /> Expand
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPreview(false)}
+                className="text-[10px] font-mono text-slate-400 hover:text-[#00f0ff] flex items-center gap-1 px-2 py-0.5 rounded border border-slate-800 hover:border-[#00f0ff]/40 hover:bg-[#031018] transition-colors"
+              >
+                <FileCode size={10} /> Show Code
+              </button>
+            </div>
           </div>
           <iframe
             ref={iframeRef}
             srcDoc={buildPreviewHTML()}
             sandbox="allow-scripts"
-            className="w-full border-0 bg-white"
-            style={{ minHeight: '200px', maxHeight: '500px', height: '300px' }}
-            title="Code Preview"
+            className={`w-full border-0 ${lang === 'markdown' || lang === 'md' ? 'bg-[#03060c]' : 'bg-white'}`}
+            style={{ minHeight: '220px', maxHeight: '520px', height: '320px' }}
+            title="Sandboxed Code Preview"
           />
+        </div>
+      )}
+
+      {/* Expanded Preview Modal */}
+      {expandedModal && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setExpandedModal(false)}
+        >
+          <div
+            className="w-full max-w-5xl h-[82vh] rounded-xl overflow-hidden bg-[#020408] border border-[#00f0ff]/45 shadow-[0_24px_64px_rgba(0,0,0,0.95)] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-[#03060c]">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#00f0ff]">
+                {lang.toUpperCase()} // Isolated Sandbox Preview
+              </span>
+              <button
+                type="button"
+                onClick={() => setExpandedModal(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 hover:border-[#00f0ff]/50 text-slate-300 hover:text-white font-mono text-[10px]"
+              >
+                <Minimize2 size={11} /> Close
+              </button>
+            </div>
+            <iframe
+              srcDoc={buildPreviewHTML()}
+              sandbox="allow-scripts"
+              className={`w-full flex-1 border-0 ${lang === 'markdown' || lang === 'md' ? 'bg-[#03060c]' : 'bg-white'}`}
+              title="Expanded Sandboxed Code Preview"
+            />
+          </div>
         </div>
       )}
     </div>
@@ -480,7 +881,7 @@ const LinkPreviewCard: React.FC<{
         src={href}
         className="w-full bg-white"
         style={{ height: '400px', display: iframeLoading ? 'none' : 'block' }}
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
         onLoad={() => setIframeLoading(false)}
         title={preview?.title || href}
       />
@@ -1696,7 +2097,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       }
 
       return (
-        <a href={href} className="markdown-link">
+        <a
+          href={/^https?:\/\//i.test(href) ? href : '#'}
+          target={/^https?:\/\//i.test(href) ? '_blank' : undefined}
+          rel={/^https?:\/\//i.test(href) ? 'noopener noreferrer' : undefined}
+          className="markdown-link"
+        >
           {children}
         </a>
       );
@@ -2268,7 +2674,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     </div>
                   ) : (
                     <>
-                      {/* Mode-specific progress / reasoning widgets */}
+                      {/* Mode-specific progress / reasoning / tool widgets */}
+                      {msg.sender === 'AGENT' && msg.toolEvents && msg.toolEvents.length > 0 && (
+                        <ToolEventPills events={msg.toolEvents} />
+                      )}
                       {msg.sender === 'AGENT' && (msg.mode === 'web-search' || msg.mode === 'deep-search') && (
                         <ResearchProgressCard
                           mode={msg.mode}
@@ -2381,7 +2790,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                             skipHtml
                             urlTransform={defaultUrlTransform}
                           >
-                            {msg.text}
+                            {normalizeMarkdownForDisplay(msg.text, msg.isStreaming)}
                           </ReactMarkdown>
                           {/* Glowing electric cyan block streaming cursor */}
                           {msg.isStreaming && (
