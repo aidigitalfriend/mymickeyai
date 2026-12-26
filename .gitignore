@@ -1,4 +1,4 @@
-﻿# Dependencies
+# Dependencies
 node_modules/
 **/node_modules/
 .wrangler/
@@ -52,3 +52,14 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Android signing keys and local build artifacts
+*.jks
+*.keystore
+android/key.properties
+android/local.properties
+android/.gradle/
+android/app/build/
+android/build/
+android/app/release/
+

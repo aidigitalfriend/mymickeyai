@@ -9,7 +9,10 @@
     "preview": "opennextjs-cloudflare build && wrangler dev",
     "deploy": "opennextjs-cloudflare build && wrangler deploy",
     "lint": "tsc --noEmit",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "cap:sync": "npx cap sync android",
+    "cap:open:android": "npx cap open android",
+    "android:build": "echo \"Run locally in Android Studio or: cd android && ./gradlew bundleRelease (see PLAY_CONSOLE_SETUP.md)\""
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -24,6 +27,9 @@
     "wrangler": "^4.177.0"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/cli": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
     "@fontsource/orbitron": "^5.3.1",
     "@opennextjs/cloudflare": "^1.21.2",
     "framer-motion": "^15.0.3",
