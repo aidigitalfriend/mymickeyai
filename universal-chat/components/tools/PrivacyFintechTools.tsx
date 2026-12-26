@@ -175,7 +175,7 @@ export const BinCheckerTool: React.FC = () => {
         label={
           result.mode === 'live'
             ? 'Live BIN/IIN lookup active'
-            : 'DEV_MOCK telemetry — configure BINLIST_API_KEY in Cloudflare env vars for live issuer lookups'
+            : 'MISSING_ENV — configure BINLIST_API_KEY in Cloudflare env vars for live issuer lookups'
         }
       />
 
@@ -582,7 +582,7 @@ export const DeviceFingerprintTool: React.FC = () => {
       <DataSourceStrip
         mode="live"
         label="Live in-browser WebRTC, Canvas/WebGL SHA-256 & hardware audit"
-        detail={report?.leak.mode === 'live' ? 'Server exit-node feed live' : 'Exit-node flags in DEV_MOCK until IPINFO_TOKEN is set'}
+        detail={report?.leak.mode === 'live' ? 'Server exit-node feed live' : 'Exit-node flags MISSING_ENV until IPINFO_TOKEN is set'}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -680,7 +680,7 @@ export const DeviceFingerprintTool: React.FC = () => {
                       Proxy: <strong className={report.leak.proxy ? 'text-[#ffaa00]' : 'text-[#00ff88]'}>{report.leak.proxy ? 'YES' : 'NO'}</strong>
                     </div>
                   </div>
-                  <span className="text-[9.5px] text-[#64748b]">{report.leak.mode === 'live' ? 'LIVE' : 'DEV_MOCK'}</span>
+                  <span className="text-[9.5px] text-[#64748b]">{report.leak.mode === 'live' ? 'LIVE' : 'MISSING_ENV'}</span>
                 </div>
               </div>
             </HudCard>

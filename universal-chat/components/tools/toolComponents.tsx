@@ -83,7 +83,7 @@ export const DownloadButton: React.FC<DownloadButtonProps> = ({
 );
 
 interface SourceNoticeProps {
-  mode: 'live' | 'preview';
+  mode: 'live' | 'preview' | 'missing_env' | 'unavailable';
   label: string;
   detail?: string;
 }
@@ -93,11 +93,13 @@ export const DataSourceStrip: React.FC<SourceNoticeProps> = ({ mode, label, deta
     className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg border text-[10px] ${
       mode === 'live'
         ? 'bg-[#03120c]/75 border-[#00ff88]/30 text-[#00ff88]'
-        : 'bg-[#120c02]/65 border-[#ffaa00]/30 text-[#ffaa00]'
+        : mode === 'unavailable'
+          ? 'bg-[#140507]/75 border-red-500/30 text-red-400'
+          : 'bg-[#120c02]/65 border-[#ffaa00]/30 text-[#ffaa00]'
     }`}
   >
     <div className="flex items-center gap-2 font-semibold">
-      <span>{mode === 'live' ? 'LIVE' : 'DEV_MOCK'}</span>
+      <span>{mode === 'live' ? 'LIVE' : mode === 'unavailable' ? 'UNAVAILABLE' : 'MISSING_ENV'}</span>
       <span className="text-slate-600">·</span>
       <span className="text-[#cbd5e1] font-normal">{label}</span>
     </div>

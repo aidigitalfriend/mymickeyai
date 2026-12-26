@@ -54,7 +54,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     routePath: '/tools/threat-intelligence',
     apiEndpoint: '/api/tools/threat-intelligence',
     liveMode: 'API_PREVIEW',
-    liveLabel: 'DEV_MOCK / API',
+    liveLabel: 'API / LIVE',
     description:
       'Real-time domain & IP risk radar — detects phishing, malware, spam, and botnet footprints with a 0–100 threat index.',
     icon: ShieldAlert,
@@ -81,7 +81,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     routePath: '/tools/speed-test',
     apiEndpoint: '/api/tools/speed-test',
     liveMode: 'API_PREVIEW',
-    liveLabel: 'DEV_MOCK / API',
+    liveLabel: 'API / LIVE',
     description:
       'Multi-stage bandwidth telemetry — measures download, upload, ping, and jitter with live stability grading.',
     icon: Gauge,
@@ -95,7 +95,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     routePath: '/tools/ping-test',
     apiEndpoint: '/api/tools/ping-test',
     liveMode: 'API_PREVIEW',
-    liveLabel: 'DEV_MOCK / API',
+    liveLabel: 'API / LIVE',
     description:
       'Instant host reachability & round-trip analyzer — tracks min/avg/max latency and packet loss to diagnose routing lags.',
     icon: Activity,
@@ -109,7 +109,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     routePath: '/tools/port-scanner',
     apiEndpoint: '/api/tools/port-scanner',
     liveMode: 'API_PREVIEW',
-    liveLabel: 'DEV_MOCK / API',
+    liveLabel: 'API / LIVE',
     description:
       'Service exposure & firewall auditor — maps open, closed, and filtered TCP ports with mapped protocol names.',
     icon: Radar,
@@ -136,7 +136,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     routePath: '/tools/ip-blacklist',
     apiEndpoint: '/api/tools/ip-blacklist',
     liveMode: 'API_PREVIEW',
-    liveLabel: 'DEV_MOCK / API',
+    liveLabel: 'API / LIVE',
     description:
       'DNSBL reputation scanner — checks IPs against major spam & abuse lists to protect email deliverability and trust.',
     icon: ShieldBan,
@@ -150,7 +150,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     routePath: '/tools/ip-info',
     apiEndpoint: '/api/tools/ip-info',
     liveMode: 'API_PREVIEW',
-    liveLabel: 'DEV_MOCK / API',
+    liveLabel: 'API / LIVE',
     description:
       'Deep IP intelligence dossier — maps geolocation, ISP/ASN routing, VPN/Proxy/Tor flags, abuse contacts, and raw JSON.',
     icon: Globe,
@@ -164,7 +164,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     routePath: '/tools/ip-netblocks',
     apiEndpoint: '/api/tools/ip-netblocks',
     liveMode: 'API_PREVIEW',
-    liveLabel: 'DEV_MOCK / API',
+    liveLabel: 'API / LIVE',
     description:
       'CIDR & ownership mapper — uncovers IP ranges, netblock sizes, ASN routes, org IDs, abuse contacts, and allocation dates.',
     icon: Network,
@@ -179,7 +179,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     routePath: '/tools/bin-checker',
     apiEndpoint: '/api/tools/bin-lookup',
     liveMode: 'API_PREVIEW',
-    liveLabel: 'DEV_MOCK / API',
+    liveLabel: 'API / LIVE',
     description:
       'Instant payment card BIN/IIN decoder — identifies issuing bank, card network, type, tier, and country with Luhn validation.',
     icon: CreditCard,

@@ -1624,7 +1624,7 @@ export const AiLabView: React.FC<{ onCloseAll?: () => void }> = ({ onCloseAll })
 // 5. Stats View (/stats) — Digital Analytics & System Status HUD
 // ─────────────────────────────────────────────────────────────────────────────
 type TimeRange = '1H' | '24H' | '7D';
-type ProviderBadgeState = 'ACTIVE' | 'STANDBY' | 'DEV_MOCK';
+type ProviderBadgeState = 'ACTIVE' | 'STANDBY' | 'MISSING_ENV';
 type LogLevel = 'OK' | 'WARN' | 'ERR';
 
 interface TrafficBucket {
@@ -1702,7 +1702,7 @@ const SYSTEM_LOGS: Array<{ id: string; time: string; level: LogLevel; source: st
 const PROVIDER_BADGE_STYLES: Record<ProviderBadgeState, string> = {
   ACTIVE: 'bg-[#03120c] border-[#00ff88]/50 text-[#00ff88]',
   STANDBY: 'bg-[#031018] border-[#00f0ff]/45 text-[#00f0ff]',
-  DEV_MOCK: 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00]',
+  MISSING_ENV: 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00]',
 };
 
 export const StatsView: React.FC = () => {
@@ -1763,9 +1763,9 @@ export const StatsView: React.FC = () => {
   const activeBucket = hoveredIdx !== null ? buckets[hoveredIdx] : buckets[buckets.length - 1];
 
   const openaiStatus: ProviderBadgeState =
-    liveProvider === 'openai' ? 'ACTIVE' : liveProvider === 'gemini' ? 'STANDBY' : 'DEV_MOCK';
+    liveProvider === 'openai' ? 'ACTIVE' : liveProvider === 'gemini' ? 'STANDBY' : 'MISSING_ENV';
   const geminiStatus: ProviderBadgeState =
-    liveProvider === 'gemini' ? 'ACTIVE' : liveProvider === 'openai' ? 'STANDBY' : 'DEV_MOCK';
+    liveProvider === 'gemini' ? 'ACTIVE' : liveProvider === 'openai' ? 'STANDBY' : 'MISSING_ENV';
 
   const providers = [
     {
@@ -1813,7 +1813,7 @@ export const StatsView: React.FC = () => {
         <div className="flex items-center gap-2.5 flex-wrap">
           <span className="inline-flex items-center gap-1.5 text-[9px] px-2.5 py-1 rounded-full bg-[#031018] border border-[#00f0ff]/45 text-[#00f0ff] font-bold uppercase tracking-[0.18em]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#00f0ff] hc-motion animate-pulse" />
-            {liveProvider === 'preview' ? 'DEV_MOCK // TELEMETRY' : `LIVE // ${liveProvider.toUpperCase()}`}
+            {liveProvider === 'preview' ? 'MISSING_ENV // UNCONFIGURED' : `LIVE // ${liveProvider.toUpperCase()}`}
           </span>
           <span className="text-[9.5px] text-[#64748b] uppercase tracking-wider tabular-nums">
             SYNC: <span className="text-[#cbd5e1]">{lastUpdated}</span>

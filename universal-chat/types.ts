@@ -56,7 +56,7 @@ export interface Message {
   fileAttachment?: FileAttachment; // Uploaded file metadata for display
   // Mode-specific metadata (optional, backwards-compatible)
   mode?: ComposerMode;
-  dataMode?: 'live' | 'preview';
+  dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable';
   provider?: string;
   thinkingSteps?: string[];
   researchStage?: ResearchStage;

@@ -14,157 +14,38 @@ import {
   Loader2,
 } from 'lucide-react';
 import type { ResearchStage, SearchSource, GeneratedMedia } from '../../types';
-import { generateCyberPreviewArt, labHash } from '../lab/labTypes';
 
-// Generates a genuine playable neon WebM preview clip via Canvas captureStream + MediaRecorder.
-// Falls back cleanly to null if the browser lacks MediaRecorder support.
-export function synthesizePreviewVideoBlobUrl(prompt: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    try {
-      if (
-        typeof document === 'undefined' ||
-        typeof MediaRecorder === 'undefined'
-      ) {
-        resolve(null);
-        return;
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = 640;
-      canvas.height = 360;
-      const ctx = canvas.getContext('2d');
-      if (!ctx || typeof canvas.captureStream !== 'function') {
-        resolve(null);
-        return;
-      }
-
-      const stream = canvas.captureStream(20);
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : MediaRecorder.isTypeSupported('video/webm')
-          ? 'video/webm'
-          : '';
-      if (!mimeType) {
-        resolve(null);
-        return;
-      }
-
-      const recorder = new MediaRecorder(stream, { mimeType });
-      const chunks: BlobPart[] = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-      };
-      recorder.onerror = () => resolve(null);
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: mimeType });
-        resolve(URL.createObjectURL(blob));
-      };
-
-      const h = labHash(prompt || 'video');
-      const hueA = 180 + (h % 90);
-      const hueB = 270 + ((h >> 3) % 70);
-      const label = (prompt || 'AI Video Preview').slice(0, 52);
-
-      let frame = 0;
-      const totalFrames = 32; // ~1.6s real playable looping clip
-      recorder.start();
-
-      const draw = () => {
-        const t = frame / totalFrames;
-        const grad = ctx.createLinearGradient(0, 0, 640, 360);
-        grad.addColorStop(0, '#020408');
-        grad.addColorStop(0.5, `hsl(${hueA}, 60%, 10%)`);
-        grad.addColorStop(1, `hsl(${hueB}, 60%, 8%)`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 640, 360);
-
-        // Animated cyber horizon grid
-        ctx.strokeStyle = `hsla(${hueA}, 100%, 60%, 0.22)`;
-        ctx.lineWidth = 1;
-        const shift = (t * 24) % 24;
-        for (let y = 210 + shift; y < 360; y += 24) {
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(640, y);
-          ctx.stroke();
-        }
-        for (let x = -6; x <= 6; x++) {
-          ctx.beginPath();
-          ctx.moveTo(320 + x * 24, 210);
-          ctx.lineTo(320 + x * 110, 360);
-          ctx.stroke();
-        }
-
-        // Orbiting glowing core ring
-        const cx = 320 + Math.sin(t * Math.PI * 2) * 32;
-        const cy = 148 + Math.cos(t * Math.PI * 2) * 10;
-        const orb = ctx.createRadialGradient(cx, cy, 4, cx, cy, 110);
-        orb.addColorStop(0, `hsla(${hueA}, 100%, 65%, 0.48)`);
-        orb.addColorStop(1, 'transparent');
-        ctx.fillStyle = orb;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 110, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(t * Math.PI * 2);
-        ctx.strokeStyle = `hsla(${hueA}, 100%, 65%, 0.9)`;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([16, 10]);
-        ctx.beginPath();
-        ctx.arc(0, 0, 56, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.strokeStyle = `hsla(${hueB}, 95%, 70%, 0.85)`;
-        ctx.beginPath();
-        ctx.arc(0, 0, 40, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-
-        // Bottom smoked caption strip
-        ctx.fillStyle = 'rgba(2, 4, 8, 0.72)';
-        ctx.fillRect(0, 304, 640, 56);
-        ctx.fillStyle = '#00f0ff';
-        ctx.font = 'bold 11px monospace';
-        ctx.fillText('DEV_MOCK VIDEO PREVIEW  //  SET VIDEO_API_KEY FOR LIVE RENDER', 20, 326);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = '13px monospace';
-        ctx.fillText(label, 20, 346);
-
-        frame++;
-        if (frame < totalFrames) {
-          window.setTimeout(draw, 50);
-        } else {
-          recorder.stop();
-        }
-      };
-      draw();
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-export const DataModeBadge: React.FC<{ dataMode?: 'live' | 'preview'; provider?: string }> = ({
+export const DataModeBadge: React.FC<{ dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable'; provider?: string }> = ({
   dataMode,
   provider,
 }) => {
   if (!dataMode) return null;
-  if (dataMode === 'preview') {
+  if (dataMode === 'missing_env' || dataMode === 'preview') {
     return (
       <span
         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#120c02] border border-[#ffaa00]/45 text-[#ffaa00] font-mono text-[8.5px] font-bold uppercase tracking-[0.14em]"
-        title="Preview fallback — add API keys in Cloudflare Dashboard for live output"
+        title="Required API key is missing in Cloudflare environment variables"
       >
         <span className="w-1 h-1 rounded-full bg-[#ffaa00]" aria-hidden="true" />
-        DEV_MOCK
+        MISSING_ENV
+      </span>
+    );
+  }
+  if (dataMode === 'unavailable') {
+    return (
+      <span
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#140507] border border-red-500/45 text-red-400 font-mono text-[8.5px] font-bold uppercase tracking-[0.14em]"
+        title="Upstream provider is currently unavailable"
+      >
+        <span className="w-1 h-1 rounded-full bg-red-400" aria-hidden="true" />
+        UNAVAILABLE
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#03120c] border border-[#00ff88]/40 text-[#00ff88] font-mono text-[8.5px] font-bold uppercase tracking-[0.14em]">
       <span className="w-1 h-1 rounded-full bg-[#00ff88]" aria-hidden="true" />
-      LIVE{provider ? ` · ${provider.toUpperCase()}` : ''}
+      LIVE{provider && provider !== 'unconfigured' ? ` · ${provider.toUpperCase()}` : ''}
     </span>
   );
 };
@@ -371,14 +252,10 @@ export const MediaScannerCard: React.FC<{
 
 export const GeneratedVideoCard: React.FC<{
   media: GeneratedMedia;
-  dataMode?: 'live' | 'preview';
+  dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable';
   onDownload: (url: string, filename: string) => void;
 }> = ({ media, dataMode, onDownload }) => {
   const [copied, setCopied] = useState(false);
-  const posterUrl = React.useMemo(
-    () => (media.prompt ? generateCyberPreviewArt(media.prompt, 'Digital Art') : ''),
-    [media.prompt]
-  );
 
   const isPlayableUrl =
     media.url.startsWith('blob:') ||
@@ -413,22 +290,23 @@ export const GeneratedVideoCard: React.FC<{
               {copied ? <Check size={12} className="text-[#00ff88]" /> : <Copy size={12} />}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => onDownload(isPlayableUrl ? media.url : posterUrl, isPlayableUrl ? 'mickey-video.webm' : 'mickey-video-poster.png')}
-            className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-mono text-[#00ff88] bg-[#03120c] border border-[#00ff88]/40 hover:border-[#00ff88] rounded-md transition-all"
-            title="Download video"
-          >
-            <Download size={11} />
-            <span>Download</span>
-          </button>
+          {isPlayableUrl && (
+            <button
+              type="button"
+              onClick={() => onDownload(media.url, 'mickey-video.mp4')}
+              className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-mono text-[#00ff88] bg-[#03120c] border border-[#00ff88]/40 hover:border-[#00ff88] rounded-md transition-all"
+              title="Download video"
+            >
+              <Download size={11} />
+              <span>Download</span>
+            </button>
+          )}
         </div>
       </div>
 
       {isPlayableUrl ? (
         <video
           src={media.url}
-          poster={posterUrl || undefined}
           controls
           autoPlay
           loop
@@ -437,11 +315,13 @@ export const GeneratedVideoCard: React.FC<{
           className="w-full max-w-[460px] h-auto block bg-black"
         />
       ) : (
-        <div className="relative max-w-[460px]">
-          {posterUrl && <img src={posterUrl} alt={media.alt || 'Video Preview'} className="w-full h-auto block" />}
-          <div className="px-3 py-2 bg-[#020408]/90 text-[10px] font-mono text-[#ffaa00]">
-            Animated preview frame ready — add VIDEO_API_KEY in Cloudflare env for live video streaming.
-          </div>
+        <div className="px-4 py-5 bg-[#020408]/95 font-mono text-[11px] text-[#ffaa00] flex items-center gap-2.5">
+          <Video size={14} className="shrink-0 opacity-80" />
+          <span>
+            {dataMode === 'missing_env'
+              ? 'MISSING_ENV // Configure VIDEO_API_KEY in Cloudflare environment variables to generate video.'
+              : 'UNAVAILABLE // Video stream URL was not returned by the provider.'}
+          </span>
         </div>
       )}
     </div>

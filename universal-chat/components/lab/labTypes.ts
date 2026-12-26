@@ -220,7 +220,7 @@ export function downloadBlobOrUrl(filename: string, url: string): void {
   document.body.removeChild(a);
 }
 
-// Pure browser procedural canvas cyber-artwork generator for DEV_MOCK preview mode
+// Pure browser procedural canvas cyber-artwork generator (used when live image API is unavailable)
 export function generateCyberPreviewArt(prompt: string, style: string): string {
   const h = labHash(`${prompt}:${style}`);
   const palettes: Record<string, [string, string, string]> = {
@@ -330,7 +330,7 @@ export function generateCyberPreviewArt(prompt: string, style: string): string {
   ctx.fillRect(0, 444, 768, 68);
   ctx.fillStyle = c1;
   ctx.font = 'bold 12px monospace';
-  ctx.fillText(`STYLE: ${style.toUpperCase()}  //  DEV_MOCK PREVIEW`, 24, 470);
+  ctx.fillText(`STYLE: ${style.toUpperCase()}  //  MISSING_ENV`, 24, 470);
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '14px monospace';
   const cleanLabel = prompt.length > 68 ? prompt.slice(0, 65) + '...' : prompt;

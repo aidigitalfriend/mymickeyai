@@ -1,15 +1,73 @@
-import crypto from 'node:crypto';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 
 export const dynamic = 'force-dynamic';
 
 const SESSION_COOKIE = 'mymickey_session';
 const DEFAULT_SESSION_TTL_SECONDS = 3600;
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
-const DEFAULT_MAX_UPLOAD_MB = Math.max(1, Number(process.env.NEXT_PUBLIC_MAX_FILE_SIZE) || 10);
-const MAX_UPLOAD_BYTES = DEFAULT_MAX_UPLOAD_MB * 1024 * 1024;
+const TEXT_ENCODER = new TextEncoder();
 
-function envBaseUrl(name: string, fallback: string): string {
-  return (process.env[name] || fallback).replace(/\/+$/, '');
+type EnvMap = Record<string, unknown>;
+
+interface CfProperties {
+  country?: string;
+  region?: string;
+  regionCode?: string;
+  city?: string;
+  timezone?: string;
+  asn?: number | string;
+  asOrganization?: string;
+  httpProtocol?: string;
+}
+
+interface RuntimeContext {
+  env: EnvMap;
+  cf?: CfProperties;
+}
+
+async function getRuntimeContext(): Promise<RuntimeContext> {
+  try {
+    const context = await getCloudflareContext({ async: true });
+    return {
+      env: (context.env ?? {}) as EnvMap,
+      cf: context.cf as CfProperties | undefined,
+    };
+  } catch {
+    return {
+      env: {},
+      cf: undefined,
+    };
+  }
+}
+
+function getEnv(env: EnvMap, name: string): string | undefined {
+  const fromCf = env[name];
+  if (typeof fromCf === 'string' && fromCf.trim().length > 0) return fromCf.trim();
+  const fromProcess = typeof process !== 'undefined' ? process.env?.[name] : undefined;
+  if (typeof fromProcess === 'string' && fromProcess.trim().length > 0) return fromProcess.trim();
+  return undefined;
+}
+
+function envBaseUrl(env: EnvMap, name: string, fallback: string): string {
+  return (getEnv(env, name) || fallback).replace(/\/+$/, '');
+}
+
+function getMaxUploadBytes(env: EnvMap): number {
+  const mb = Math.max(1, Number(getEnv(env, 'NEXT_PUBLIC_MAX_FILE_SIZE')) || 10);
+  return mb * 1024 * 1024;
+}
+
+function getSessionTtlSeconds(env: EnvMap): number {
+  return Math.max(60, Number(getEnv(env, 'SESSION_TTL_SECONDS')) || DEFAULT_SESSION_TTL_SECONDS);
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const copied = new Uint8Array(bytes.byteLength);
+  copied.set(bytes);
+  const digest = await crypto.subtle.digest('SHA-256', copied.buffer);
+  return Array.from(new Uint8Array(digest))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 interface SessionIdentity {
@@ -88,7 +146,6 @@ const memoryStore: MemoryStore = globalForStore.__mymickeyMemoryStore ?? {
   metrics: [],
 };
 globalForStore.__mymickeyMemoryStore = memoryStore;
-// Ensure newly added maps exist across hot reloads
 memoryStore.feedback ??= new Map();
 memoryStore.agentMemory ??= new Map();
 memoryStore.studioStats ??= new Map();
@@ -104,17 +161,18 @@ function getBrainState(identityId: string): SessionBrainState {
   return brain;
 }
 
-function getFeedbackRecord(userId: string): StoredFeedbackRecord {
-  let record = memoryStore.feedback.get(userId);
+function getFeedbackRecord(identityId: string, userId: string): StoredFeedbackRecord {
+  const key = `${identityId}:${userId}`;
+  let record = memoryStore.feedback.get(key);
   if (!record) {
     record = { liked: [], disliked: [] };
-    memoryStore.feedback.set(userId, record);
+    memoryStore.feedback.set(key, record);
   }
   return record;
 }
 
-function getMemoryRecord(userId: string, agentId: string): StoredMemoryRecord {
-  const key = `${userId}:${agentId}`;
+function getMemoryRecord(identityId: string, userId: string, agentId: string): StoredMemoryRecord {
+  const key = `${identityId}:${userId}:${agentId}`;
   let record = memoryStore.agentMemory.get(key);
   if (!record) {
     record = { userProfile: {}, memories: [], memoryEnabled: true };
@@ -129,6 +187,31 @@ function json(data: unknown, status = 200, headers?: HeadersInit): Response {
   return new Response(JSON.stringify(data), { status, headers: resultHeaders });
 }
 
+function missingEnvResponse(keys: string[], message?: string): Response {
+  return json(
+    {
+      success: false,
+      status: 'MISSING_ENV',
+      dataMode: 'missing_env',
+      missingEnv: keys,
+      error: message || `Missing required environment variable(s): ${keys.join(', ')}. Configure them in Cloudflare Dashboard.`,
+    },
+    503,
+  );
+}
+
+function unavailableResponse(message: string, httpStatus = 502): Response {
+  return json(
+    {
+      success: false,
+      status: 'UNAVAILABLE',
+      dataMode: 'unavailable',
+      error: message,
+    },
+    httpStatus,
+  );
+}
+
 function copySafeProperties(target: Record<string, unknown>, source: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(source)) {
     if (key !== '__proto__' && key !== 'constructor' && key !== 'prototype') {
@@ -137,7 +220,20 @@ function copySafeProperties(target: Record<string, unknown>, source: Record<stri
   }
 }
 
-function readIdentity(request: Request): { identity: SessionIdentity; isNew: boolean } {
+function isSameOriginMutationAllowed(request: Request): boolean {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return true;
+  const origin = request.headers.get('origin');
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host;
+    const expectedHost = request.headers.get('x-forwarded-host') || request.headers.get('host') || new URL(request.url).host;
+    return originHost === expectedHost;
+  } catch {
+    return false;
+  }
+}
+
+function readIdentity(request: Request, env: EnvMap): { identity: SessionIdentity; isNew: boolean } {
   const cookieHeader = request.headers.get('cookie') || '';
   const match = cookieHeader
     .split(';')
@@ -147,23 +243,25 @@ function readIdentity(request: Request): { identity: SessionIdentity; isNew: boo
     const raw = decodeURIComponent(match.slice(SESSION_COOKIE.length + 1));
     const [id, expStr] = raw.split('.');
     const expiresAt = Number(expStr);
-    if (id && Number.isSafeInteger(expiresAt) && expiresAt > Date.now()) {
+    if (id && /^[a-zA-Z0-9-]{8,128}$/.test(id) && Number.isSafeInteger(expiresAt) && expiresAt > Date.now()) {
       return { identity: { id, expiresAt }, isNew: false };
     }
   }
-  const ttl = Math.max(60, Number(process.env.SESSION_TTL_SECONDS) || DEFAULT_SESSION_TTL_SECONDS);
+  const ttl = getSessionTtlSeconds(env);
   return {
     identity: { id: crypto.randomUUID(), expiresAt: Date.now() + ttl * 1000 },
     isNew: true,
   };
 }
 
-function withCookie(response: Response, identity: SessionIdentity, isNew: boolean): Response {
+function withCookie(request: Request, response: Response, identity: SessionIdentity, isNew: boolean, env: EnvMap): Response {
   if (!isNew) return response;
-  const ttl = Math.max(60, Number(process.env.SESSION_TTL_SECONDS) || DEFAULT_SESSION_TTL_SECONDS);
+  const ttl = getSessionTtlSeconds(env);
   const headers = new Headers(response.headers);
   const value = encodeURIComponent(`${identity.id}.${identity.expiresAt}`);
-  headers.append('Set-Cookie', `${SESSION_COOKIE}=${value}; Max-Age=${ttl}; Path=/; HttpOnly; SameSite=Lax`);
+  const isHttps = new URL(request.url).protocol === 'https:';
+  const attrs = isHttps ? 'HttpOnly; Secure; SameSite=Lax' : 'HttpOnly; SameSite=Lax';
+  headers.append('Set-Cookie', `${SESSION_COOKIE}=${value}; Max-Age=${ttl}; Path=/; ${attrs}`);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -171,15 +269,20 @@ function withCookie(response: Response, identity: SessionIdentity, isNew: boolea
   });
 }
 
-async function readJson(request: Request): Promise<Record<string, any>> {
+async function readJson(request: Request): Promise<Record<string, unknown>> {
   const text = await request.text();
-  if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BYTES) {
+  if (TEXT_ENCODER.encode(text).byteLength > MAX_JSON_BYTES) {
     throw json({ error: 'Request body is too large.' }, 413);
   }
   if (!text.trim()) return {};
   try {
-    return JSON.parse(text);
-  } catch {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    throw json({ error: 'A JSON object request body is required.' }, 400);
+  } catch (err) {
+    if (err instanceof Response) throw err;
     throw json({ error: 'A valid JSON request body is required.' }, 400);
   }
 }
@@ -189,53 +292,47 @@ interface AiMessage {
   content: string;
 }
 
-function parseMessages(input: Record<string, any>): AiMessage[] {
+function parseMessages(input: Record<string, unknown>): AiMessage[] {
   const history = Array.isArray(input.conversationHistory) ? input.conversationHistory : [];
   const prompt = typeof input.message === 'string' ? input.message : '';
   if (!prompt.trim() || prompt.length > 100_000) {
     throw json({ error: 'A message between 1 and 100000 characters is required.' }, 400);
   }
-  const system = input.settings?.systemPrompt || input.systemPrompt;
+  const settings = input.settings && typeof input.settings === 'object' ? (input.settings as Record<string, unknown>) : undefined;
+  const system = settings?.systemPrompt || input.systemPrompt;
   const messages: AiMessage[] = [];
   if (typeof system === 'string' && system.trim()) {
     messages.push({ role: 'system', content: system.slice(0, 20_000) });
   }
   for (const message of history.slice(-40)) {
-    if (message && ['user', 'assistant'].includes(message.role) && typeof message.content === 'string') {
-      messages.push({ role: message.role, content: message.content.slice(0, 100_000) });
+    if (
+      message &&
+      typeof message === 'object' &&
+      ['user', 'assistant'].includes(String((message as Record<string, unknown>).role)) &&
+      typeof (message as Record<string, unknown>).content === 'string'
+    ) {
+      const m = message as { role: 'user' | 'assistant'; content: string };
+      messages.push({ role: m.role, content: m.content.slice(0, 100_000) });
     }
   }
   messages.push({ role: 'user', content: prompt });
   return messages;
 }
 
-function textStreamResponse(text: string, streamField: 'token' | 'delta', provider: string): Response {
-  const encoder = new TextEncoder();
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ [streamField]: text })}\n\n`));
-      controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-      controller.close();
-    },
-  });
-  return new Response(body, {
-    headers: {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache',
-      'X-Provider': provider,
-    },
-  });
-}
-
 async function callGeminiChat(
+  env: EnvMap,
   apiKey: string,
   messages: AiMessage[],
   options: { model?: string; temperature?: number; maxTokens?: number },
 ): Promise<{ provider: 'gemini'; text: string } | null> {
-  const model = options.model && options.model.startsWith('gemini')
-    ? options.model
-    : (process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash');
-  const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n');
+  const model =
+    options.model && options.model.startsWith('gemini')
+      ? options.model
+      : getEnv(env, 'GEMINI_CHAT_MODEL') || 'gemini-2.5-flash';
+  const system = messages
+    .filter(m => m.role === 'system')
+    .map(m => m.content)
+    .join('\n');
   const contents = messages
     .filter(m => m.role !== 'system')
     .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
@@ -247,21 +344,22 @@ async function callGeminiChat(
     },
   };
   if (system) body.system_instruction = { parts: [{ text: system }] };
-  const response = await fetch(
-    `${envBaseUrl('GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta')}/models/${encodeURIComponent(model)}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-    },
-  );
+  const baseUrl = envBaseUrl(env, 'GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta');
+  const response = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify(body),
+  });
   if (!response.ok) return null;
-  const data = (await response.json()) as any;
-  const text = data.candidates?.[0]?.content?.parts?.map((part: any) => part.text || '').join('') || '';
+  const data = (await response.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || '';
   return text ? { provider: 'gemini', text } : null;
 }
 
 async function callOpenAiChat(
+  env: EnvMap,
   apiKey: string,
   messages: AiMessage[],
   options: { model?: string; temperature?: number; maxTokens?: number },
@@ -269,8 +367,8 @@ async function callOpenAiChat(
   const model =
     options.model && (options.model.startsWith('gpt-') || options.model.startsWith('o'))
       ? options.model
-      : (process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini');
-  const openAiBaseUrl = envBaseUrl('OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
+      : getEnv(env, 'OPENAI_CHAT_MODEL') || 'gpt-4o-mini';
+  const openAiBaseUrl = envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
   const response = await fetch(`${openAiBaseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
@@ -282,38 +380,62 @@ async function callOpenAiChat(
     }),
   });
   if (!response.ok) return null;
-  const data = (await response.json()) as any;
+  const data = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
   const text = data.choices?.[0]?.message?.content || '';
   return text ? { provider: 'openai', text } : null;
 }
 
+type UpstreamResult =
+  | { ok: true; provider: 'gemini' | 'openai'; text: string }
+  | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
+
 async function callUpstreamChat(
+  env: EnvMap,
   messages: AiMessage[],
   options: { provider?: string; model?: string; temperature?: number; maxTokens?: number },
-): Promise<{ provider: 'gemini' | 'openai'; text: string } | null> {
-  const requested = String(options.provider || '').toLowerCase().trim();
-  const geminiKey = process.env.GEMINI_API_KEY;
-  const openaiKey = process.env.OPENAI_API_KEY;
+): Promise<UpstreamResult> {
+  const geminiKey = getEnv(env, 'GEMINI_API_KEY');
+  const openaiKey = getEnv(env, 'OPENAI_API_KEY');
+  if (!geminiKey && !openaiKey) {
+    return {
+      ok: false,
+      status: 'MISSING_ENV',
+      missingEnv: ['OPENAI_API_KEY', 'GEMINI_API_KEY'],
+      error: 'MISSING_ENV: Configure OPENAI_API_KEY or GEMINI_API_KEY in Cloudflare Dashboard.',
+    };
+  }
 
+  const requested = String(options.provider || '').toLowerCase().trim();
   const order: Array<'gemini' | 'openai'> =
     requested === 'gemini' || requested === 'google' ? ['gemini', 'openai'] : ['openai', 'gemini'];
 
   for (const provider of order) {
-    if (provider === 'gemini' && geminiKey) {
-      const result = await callGeminiChat(geminiKey, messages, options);
-      if (result) return result;
-    }
-    if (provider === 'openai' && openaiKey) {
-      const result = await callOpenAiChat(openaiKey, messages, options);
-      if (result) return result;
+    try {
+      if (provider === 'gemini' && geminiKey) {
+        const result = await callGeminiChat(env, geminiKey, messages, options);
+        if (result) return { ok: true, ...result };
+      }
+      if (provider === 'openai' && openaiKey) {
+        const result = await callOpenAiChat(env, openaiKey, messages, options);
+        if (result) return { ok: true, ...result };
+      }
+    } catch {
+      // Try next configured provider
     }
   }
-  return null;
+
+  return {
+    ok: false,
+    status: 'UNAVAILABLE',
+    error: 'UNAVAILABLE: Configured AI provider(s) did not return a valid response.',
+  };
 }
 
 type ComposerMode = 'chat' | 'web-search' | 'deep-search' | 'thinking' | 'create-image' | 'create-video';
 
-function normalizeComposerMode(body: Record<string, any>): ComposerMode {
+function normalizeComposerMode(body: Record<string, unknown>): ComposerMode {
   const raw = String(body.mode || body.activeTool || 'chat').toLowerCase().trim();
   if (raw === 'web-search' || raw === 'web_search') return 'web-search';
   if (raw === 'deep-search' || raw === 'deep_research') return 'deep-search';
@@ -330,15 +452,30 @@ interface SearchSourceItem {
   domain: string;
 }
 
-async function runLiveWebSearch(query: string, maxResults = 4): Promise<SearchSourceItem[] | null> {
-  const safeQuery = query.slice(0, 300).trim();
-  if (!safeQuery) return null;
+type SearchResult =
+  | { ok: true; sources: SearchSourceItem[]; provider: 'tavily' | 'brave' | 'serper' }
+  | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
 
-  // 1) Tavily (Cloudflare-compatible fetch)
-  const tavilyKey = process.env.TAVILY_API_KEY;
+async function runLiveWebSearch(env: EnvMap, query: string, maxResults = 4): Promise<SearchResult> {
+  const safeQuery = query.slice(0, 300).trim();
+  if (!safeQuery) return { ok: false, status: 'UNAVAILABLE', error: 'A search query is required.' };
+
+  const tavilyKey = getEnv(env, 'TAVILY_API_KEY');
+  const braveKey = getEnv(env, 'BRAVE_SEARCH_API_KEY');
+  const serperKey = getEnv(env, 'SERPER_API_KEY');
+
+  if (!tavilyKey && !braveKey && !serperKey) {
+    return {
+      ok: false,
+      status: 'MISSING_ENV',
+      missingEnv: ['TAVILY_API_KEY', 'BRAVE_SEARCH_API_KEY', 'SERPER_API_KEY'],
+      error: 'MISSING_ENV: Configure TAVILY_API_KEY, BRAVE_SEARCH_API_KEY, or SERPER_API_KEY in Cloudflare Dashboard.',
+    };
+  }
+
   if (tavilyKey) {
     try {
-      const res = await fetch(`${envBaseUrl('TAVILY_API_BASE_URL', 'https://api.tavily.com')}/search`, {
+      const res = await fetch(`${envBaseUrl(env, 'TAVILY_API_BASE_URL', 'https://api.tavily.com')}/search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ api_key: tavilyKey, query: safeQuery, max_results: maxResults }),
@@ -349,7 +486,7 @@ async function runLiveWebSearch(query: string, maxResults = 4): Promise<SearchSo
           .filter(r => typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
           .slice(0, maxResults)
           .map(r => {
-            let domain = '';
+            let domain = 'web';
             try { domain = new URL(r.url!).hostname.replace(/^www\./, ''); } catch { domain = 'web'; }
             return {
               title: String(r.title || domain).slice(0, 120),
@@ -358,29 +495,28 @@ async function runLiveWebSearch(query: string, maxResults = 4): Promise<SearchSo
               domain,
             };
           });
-        if (items.length > 0) return items;
+        if (items.length > 0) return { ok: true, sources: items, provider: 'tavily' };
       }
     } catch {
-      // Fall through to next provider
+      // Try next provider
     }
   }
 
-  // 2) Brave Search (Cloudflare-compatible fetch)
-  const braveKey = process.env.BRAVE_SEARCH_API_KEY;
   if (braveKey) {
     try {
-      const braveBaseUrl = envBaseUrl('BRAVE_SEARCH_API_BASE_URL', 'https://api.search.brave.com/res/v1');
-      const res = await fetch(
-        `${braveBaseUrl}/web/search?q=${encodeURIComponent(safeQuery)}&count=${maxResults}`,
-        { headers: { 'X-Subscription-Token': braveKey, Accept: 'application/json' } },
-      );
+      const braveBaseUrl = envBaseUrl(env, 'BRAVE_SEARCH_API_BASE_URL', 'https://api.search.brave.com/res/v1');
+      const res = await fetch(`${braveBaseUrl}/web/search?q=${encodeURIComponent(safeQuery)}&count=${maxResults}`, {
+        headers: { 'X-Subscription-Token': braveKey, Accept: 'application/json' },
+      });
       if (res.ok) {
-        const data = (await res.json()) as { web?: { results?: Array<{ title?: string; url?: string; description?: string }> } };
+        const data = (await res.json()) as {
+          web?: { results?: Array<{ title?: string; url?: string; description?: string }> };
+        };
         const items = (data.web?.results || [])
           .filter(r => typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
           .slice(0, maxResults)
           .map(r => {
-            let domain = '';
+            let domain = 'web';
             try { domain = new URL(r.url!).hostname.replace(/^www\./, ''); } catch { domain = 'web'; }
             return {
               title: String(r.title || domain).slice(0, 120),
@@ -389,18 +525,16 @@ async function runLiveWebSearch(query: string, maxResults = 4): Promise<SearchSo
               domain,
             };
           });
-        if (items.length > 0) return items;
+        if (items.length > 0) return { ok: true, sources: items, provider: 'brave' };
       }
     } catch {
-      // Fall through to preview sources
+      // Try next provider
     }
   }
 
-  // 3) Serper (Cloudflare-compatible fetch)
-  const serperKey = process.env.SERPER_API_KEY;
   if (serperKey) {
     try {
-      const res = await fetch(`${envBaseUrl('SERPER_API_BASE_URL', 'https://google.serper.dev')}/search`, {
+      const res = await fetch(`${envBaseUrl(env, 'SERPER_API_BASE_URL', 'https://google.serper.dev')}/search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-API-KEY': serperKey },
         body: JSON.stringify({ q: safeQuery, num: maxResults }),
@@ -411,7 +545,7 @@ async function runLiveWebSearch(query: string, maxResults = 4): Promise<SearchSo
           .filter(r => typeof r.link === 'string' && /^https?:\/\//i.test(r.link))
           .slice(0, maxResults)
           .map(r => {
-            let domain = '';
+            let domain = 'web';
             try { domain = new URL(r.link!).hostname.replace(/^www\./, ''); } catch { domain = 'web'; }
             return {
               title: String(r.title || domain).slice(0, 120),
@@ -420,82 +554,66 @@ async function runLiveWebSearch(query: string, maxResults = 4): Promise<SearchSo
               domain,
             };
           });
-        if (items.length > 0) return items;
+        if (items.length > 0) return { ok: true, sources: items, provider: 'serper' };
       }
     } catch {
-      // Fall through to preview sources
+      // Fall through to unavailable
     }
   }
 
-  return null;
+  return {
+    ok: false,
+    status: 'UNAVAILABLE',
+    error: 'UNAVAILABLE: Search provider returned no results.',
+  };
 }
 
-function buildMockSources(query: string, count = 4): SearchSourceItem[] {
-  const clean = query.slice(0, 80).trim() || 'your query';
-  const encoded = encodeURIComponent(clean);
-  const catalog: SearchSourceItem[] = [
-    {
-      title: `Overview & Reference: ${clean}`,
-      url: `https://developers.cloudflare.com/search/?q=${encoded}`,
-      snippet: 'Preview citation slot — add TAVILY_API_KEY, BRAVE_SEARCH_API_KEY, or SERPER_API_KEY in Cloudflare env for live web results.',
-      domain: 'developers.cloudflare.com',
-    },
-    {
-      title: `Gemini API Documentation — ${clean}`,
-      url: `https://ai.google.dev/gemini-api/docs`,
-      snippet: 'Official technical guidance on multimodal reasoning, grounding, and structured generation.',
-      domain: 'ai.google.dev',
-    },
-    {
-      title: `OpenAI Platform Reference — ${clean}`,
-      url: `https://platform.openai.com/docs`,
-      snippet: 'Production documentation covering streaming chat completions, images, and model controls.',
-      domain: 'platform.openai.com',
-    },
-    {
-      title: `MDN Web Docs — ${clean}`,
-      url: `https://developer.mozilla.org/en-US/search?q=${encoded}`,
-      snippet: 'Standards-compliant web platform APIs compatible with edge and Cloudflare Workers runtimes.',
-      domain: 'developer.mozilla.org',
-    },
-  ];
-  return catalog.slice(0, count);
-}
+type ImageResult =
+  | { ok: true; url: string; provider: 'openai' }
+  | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
 
-async function generateLiveImage(prompt: string): Promise<{ url: string; provider: 'openai' } | null> {
-  const openaiKey = process.env.OPENAI_API_KEY;
-  if (!openaiKey) return null;
+async function generateLiveImage(env: EnvMap, prompt: string): Promise<ImageResult> {
+  const openaiKey = getEnv(env, 'OPENAI_API_KEY');
+  if (!openaiKey) {
+    return {
+      ok: false,
+      status: 'MISSING_ENV',
+      missingEnv: ['OPENAI_API_KEY'],
+      error: 'MISSING_ENV: Configure OPENAI_API_KEY in Cloudflare Dashboard for live image generation.',
+    };
+  }
   try {
-    const model = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1';
-    const res = await fetch(`${envBaseUrl('OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/images/generations`, {
+    const model = getEnv(env, 'OPENAI_IMAGE_MODEL') || 'gpt-image-1';
+    const res = await fetch(`${envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/images/generations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
       body: JSON.stringify({ model, prompt: prompt.slice(0, 1000), n: 1, size: '1024x1024' }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      return { ok: false, status: 'UNAVAILABLE', error: `UNAVAILABLE: Image API responded with status ${res.status}.` };
+    }
     const data = (await res.json()) as { data?: Array<{ url?: string; b64_json?: string }> };
     const first = data.data?.[0];
-    if (first?.url) return { url: first.url, provider: 'openai' };
-    if (first?.b64_json) return { url: `data:image/png;base64,${first.b64_json}`, provider: 'openai' };
+    if (first?.url) return { ok: true, url: first.url, provider: 'openai' };
+    if (first?.b64_json) return { ok: true, url: `data:image/png;base64,${first.b64_json}`, provider: 'openai' };
+    return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: Image API returned an empty payload.' };
   } catch {
-    return null;
+    return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: Image generation request failed.' };
   }
-  return null;
 }
 
 function buildSseStream(
   emitter: (send: (payload: Record<string, unknown>) => void) => Promise<void>,
   headers: Record<string, string>,
 ): Response {
-  const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (payload: Record<string, unknown>) => {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+        controller.enqueue(TEXT_ENCODER.encode(`data: ${JSON.stringify(payload)}\n\n`));
       };
       try {
         await emitter(send);
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.enqueue(TEXT_ENCODER.encode('data: [DONE]\n\n'));
       } finally {
         controller.close();
       }
@@ -510,254 +628,175 @@ function buildSseStream(
   });
 }
 
-async function handleChat(request: Request, body: Record<string, any>): Promise<Response> {
+async function handleChat(request: Request, env: EnvMap, body: Record<string, unknown>): Promise<Response> {
   const startedAt = Date.now();
   const messages = parseMessages(body);
   const url = new URL(request.url);
   const mode = normalizeComposerMode(body);
   const wantsStream = body.stream === true || url.pathname.endsWith('-stream');
-  const streamField: 'token' | 'delta' = url.pathname === '/api/studio/chat' || url.pathname === '/api/chat' ? 'delta' : 'token';
-  const maxTokens = Math.max(1, Math.min(8192, Math.floor(Number(body.settings?.maxTokens || body.maxTokens) || 2048)));
-  const temperature = Number.isFinite(Number(body.temperature ?? body.settings?.temperature))
-    ? Number(body.temperature ?? body.settings?.temperature)
-    : 0.7;
+  const streamField: 'token' | 'delta' =
+    url.pathname === '/api/studio/chat' || url.pathname === '/api/chat' ? 'delta' : 'token';
+  const settings = body.settings && typeof body.settings === 'object' ? (body.settings as Record<string, unknown>) : undefined;
+  const maxTokens = Math.max(1, Math.min(8192, Math.floor(Number(settings?.maxTokens || body.maxTokens) || 2048)));
+  const rawTemp = Number(body.temperature ?? settings?.temperature);
+  const temperature = Number.isFinite(rawTemp) ? rawTemp : 0.7;
+  const requestedProvider = String(body.provider || settings?.provider || '');
+  const requestedModel = String(body.model || settings?.model || '');
   const userPrompt = messages[messages.length - 1]?.content?.trim() || '';
-  const snippet = userPrompt.length > 140 ? `${userPrompt.slice(0, 140)}…` : userPrompt;
 
-  // Dedicated mode-aware SSE flow
   if (wantsStream && mode !== 'chat') {
-    const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
     return buildSseStream(
       async send => {
-        if (mode === 'web-search') {
+        if (mode === 'web-search' || mode === 'deep-search') {
           send({ type: 'research_stage', stage: 'querying' });
-          const liveSources = await runLiveWebSearch(userPrompt, 4);
-          const sources = liveSources ?? buildMockSources(userPrompt, 4);
-          const isLiveSearch = Boolean(liveSources);
-          send({ type: 'sources', sources });
-
-          let text = '';
-          let provider: 'gemini' | 'openai' | 'local-preview' = 'local-preview';
-          try {
-            const context = sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join('\n');
-            const upstream = await callUpstreamChat(
-              [
-                ...messages.slice(0, -1),
-                {
-                  role: 'user',
-                  content: `Answer using the web sources below and cite source numbers like [1]:\n\n${context}\n\nQuestion: ${userPrompt}`,
-                },
-              ],
-              { provider: body.provider || body.settings?.provider, model: body.model || body.settings?.model, temperature, maxTokens },
-            );
-            if (upstream) {
-              provider = upstream.provider;
-              text = upstream.text;
-            }
-          } catch {
-            // Preview fallback below
+          const searchResult = await runLiveWebSearch(env, userPrompt, mode === 'deep-search' ? 6 : 4);
+          if (!searchResult.ok) {
+            const dataMode = searchResult.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
+            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: searchResult.status });
+            send({ type: 'sources', sources: [] });
+            send({ type: 'research_stage', stage: 'done' });
+            send({ [streamField]: searchResult.error });
+            return;
           }
 
-          const dataMode: 'live' | 'preview' = isLiveSearch && text ? 'live' : 'preview';
-          send({ type: 'meta', dataMode, provider, mode });
-          if (!text) {
-            text = `### Web Search Summary — ${snippet || 'Query'}\n\nHere are the top signals found across indexed sources:\n\n- **Primary Takeaway [1]:** Key documentation and platform patterns align around edge-compatible fetch requests and explicit environment bindings.\n- **Implementation Note [2]:** Both Gemini and OpenAI endpoints support structured citations when server-side keys are enabled.\n- **Next Step [3]:** Add your Cloudflare Dashboard search and AI keys to transition this response from \`DEV_MOCK\` to live web grounding.`;
+          if (mode === 'deep-search') send({ type: 'research_stage', stage: 'analyzing' });
+          send({ type: 'sources', sources: searchResult.sources });
+          if (mode === 'deep-search') send({ type: 'research_stage', stage: 'synthesizing' });
+
+          const context = searchResult.sources
+            .map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`)
+            .join('\n');
+          const promptPrefix =
+            mode === 'deep-search'
+              ? 'Write a structured Deep Research brief with Executive Summary, Key Findings, and Recommendations citing [1..N]:'
+              : 'Answer using the web sources below and cite source numbers like [1]:';
+
+          const upstream = await callUpstreamChat(
+            env,
+            [
+              ...messages.slice(0, -1),
+              { role: 'user', content: `${promptPrefix}\n\n${context}\n\nQuery: ${userPrompt}` },
+            ],
+            { provider: requestedProvider, model: requestedModel, temperature, maxTokens },
+          );
+
+          if (!upstream.ok) {
+            const dataMode = upstream.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
+            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: upstream.status });
+            send({ type: 'research_stage', stage: 'done' });
+            send({ [streamField]: upstream.error });
+            return;
           }
+
+          send({ type: 'meta', dataMode: 'live', provider: upstream.provider, mode });
           send({ type: 'research_stage', stage: 'done' });
-          send({ [streamField]: text });
-          return;
-        }
-
-        if (mode === 'deep-search') {
-          send({ type: 'research_stage', stage: 'querying' });
-          const liveSources = await runLiveWebSearch(userPrompt, 4);
-          const sources = liveSources ?? buildMockSources(userPrompt, 4);
-          await sleep(160);
-          send({ type: 'research_stage', stage: 'analyzing' });
-          send({ type: 'sources', sources });
-          await sleep(160);
-          send({ type: 'research_stage', stage: 'synthesizing' });
-
-          let text = '';
-          let provider: 'gemini' | 'openai' | 'local-preview' = 'local-preview';
-          try {
-            const context = sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join('\n');
-            const upstream = await callUpstreamChat(
-              [
-                ...messages.slice(0, -1),
-                {
-                  role: 'user',
-                  content: `Write a structured Deep Research brief with Executive Summary, Key Findings, and Recommendations citing [1..N]:\n\n${context}\n\nTopic: ${userPrompt}`,
-                },
-              ],
-              { provider: body.provider || body.settings?.provider, model: body.model || body.settings?.model, temperature, maxTokens },
-            );
-            if (upstream) {
-              provider = upstream.provider;
-              text = upstream.text;
-            }
-          } catch {
-            // Preview fallback below
-          }
-
-          const dataMode: 'live' | 'preview' = liveSources && text ? 'live' : 'preview';
-          send({ type: 'meta', dataMode, provider, mode });
-          if (!text) {
-            text = `### Executive Summary\nStructured multi-step analysis of **${snippet || 'your topic'}** synthesized across ${sources.length} source cards.\n\n### Key Findings\n1. **Core Architecture [1]:** Decoupling API keys into Cloudflare environment bindings keeps edge deployments secure with zero code changes.\n2. **Cross-Provider Resilience [2]:** Routing through Gemini and OpenAI only simplifies fallback handling and latency tuning.\n3. **User Trust Signals [3]:** Surfacing transparent source cards and stage progress improves readability on deep research queries.\n\n### Recommended Action\nConfigure \`TAVILY_API_KEY\` (or \`BRAVE_SEARCH_API_KEY\` / \`SERPER_API_KEY\`) plus \`OPENAI_API_KEY\` / \`GEMINI_API_KEY\` in Cloudflare Dashboard to activate live deep synthesis.`;
-          }
-          send({ type: 'research_stage', stage: 'done' });
-          send({ [streamField]: text });
+          send({ [streamField]: upstream.text });
           return;
         }
 
         if (mode === 'thinking') {
-          const steps = [
-            `Parsing intent and key constraints for "${snippet || 'prompt'}".`,
-            'Checking active persona tone, context history, and factual accuracy boundaries.',
-            'Comparing alternative solution paths and checking for edge-case trade-offs.',
-            'Synthesizing a crisp, structured final response.',
-          ];
-          for (const step of steps) {
-            send({ type: 'thinking_step', step });
-            await sleep(90);
+          send({ type: 'thinking_step', step: 'Routing reasoning prompt to configured AI provider...' });
+          const upstream = await callUpstreamChat(
+            env,
+            [
+              {
+                role: 'system',
+                content: 'Analyze the request carefully step-by-step and return a clear, structured final response.',
+              },
+              ...messages,
+            ],
+            { provider: requestedProvider, model: requestedModel, temperature, maxTokens },
+          );
+          if (!upstream.ok) {
+            const dataMode = upstream.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
+            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: upstream.status });
+            send({ [streamField]: upstream.error });
+            return;
           }
-
-          let text = '';
-          let provider: 'gemini' | 'openai' | 'local-preview' = 'local-preview';
-          try {
-            const upstream = await callUpstreamChat(messages, {
-              provider: body.provider || body.settings?.provider,
-              model: body.model || body.settings?.model,
-              temperature,
-              maxTokens,
-            });
-            if (upstream) {
-              provider = upstream.provider;
-              text = upstream.text;
-            }
-          } catch {
-            // Preview fallback
-          }
-
-          send({ type: 'meta', dataMode: text ? 'live' : 'preview', provider, mode });
-          if (!text) {
-            text = `After stepping through the problem in **Thinking mode**, here is the structured answer for **"${snippet || 'your question'}"**:\n\n1. **Break down the goal:** Isolate the essential requirement first so every next step stays focused.\n2. **Weigh trade-offs:** Favor clean, Cloudflare-compatible web standards and explicit error/fallback states.\n3. **Execute cleanly:** Ship the working flow now with preview telemetry, then flip live keys on at deployment.`;
-          }
-          send({ [streamField]: text });
+          send({ type: 'meta', dataMode: 'live', provider: upstream.provider, mode });
+          send({ [streamField]: upstream.text });
           return;
         }
 
         if (mode === 'create-image') {
-          send({ type: 'media_progress', progress: 22, label: 'Initializing visual synth pipeline...' });
-          await sleep(160);
-          send({ type: 'media_progress', progress: 58, label: 'Rendering composition & lighting...' });
-
-          const liveImage = await generateLiveImage(userPrompt);
-          send({ type: 'media_progress', progress: 92, label: 'Finalizing output frame...' });
-          await sleep(120);
-
-          const dataMode: 'live' | 'preview' = liveImage ? 'live' : 'preview';
-          send({ type: 'meta', dataMode, provider: liveImage ? 'openai' : 'local-preview', mode });
+          send({ type: 'media_progress', progress: 25, label: 'Submitting image request...' });
+          const imageResult = await generateLiveImage(env, userPrompt);
+          if (!imageResult.ok) {
+            const dataMode = imageResult.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
+            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: imageResult.status });
+            send({ [streamField]: imageResult.error });
+            return;
+          }
+          send({ type: 'media_progress', progress: 100, label: 'Complete' });
+          send({ type: 'meta', dataMode: 'live', provider: imageResult.provider, mode });
           send({
             type: 'media',
             media: {
               kind: 'image',
-              url: liveImage?.url || `preview://image?prompt=${encodeURIComponent(userPrompt)}`,
+              url: imageResult.url,
               prompt: userPrompt,
               alt: 'Generated Image',
-              aspectRatio: '16:9',
+              aspectRatio: '1:1',
             },
           });
-          send({
-            [streamField]: liveImage
-              ? `Generated image for: **"${snippet}"**`
-              : `Rendered preview artwork for: **"${snippet}"** — set \`OPENAI_API_KEY\` in Cloudflare Dashboard for live AI image generation.`,
-          });
+          send({ [streamField]: `Generated image for: **"${userPrompt.slice(0, 140)}"**` });
           return;
         }
 
         if (mode === 'create-video') {
-          const videoKey = process.env.VIDEO_API_KEY;
-          send({ type: 'media_progress', progress: 18, label: 'Storyboarding motion sequence...' });
-          await sleep(180);
-          send({ type: 'media_progress', progress: 54, label: videoKey ? 'Calling video render endpoint...' : 'Synthesizing local preview frames...' });
-          await sleep(180);
-          send({ type: 'media_progress', progress: 88, label: 'Encoding playable preview...' });
-          await sleep(140);
-
-          send({ type: 'meta', dataMode: 'preview', provider: 'local-preview', mode });
-          send({
-            type: 'media',
-            media: {
-              kind: 'video',
-              url: `preview://video?prompt=${encodeURIComponent(userPrompt)}`,
-              prompt: userPrompt,
-              alt: 'Generated Video',
-              durationSec: 4,
-              aspectRatio: '16:9',
-            },
-          });
-          send({
-            [streamField]: `Preview video rendered for: **"${snippet}"** — set \`VIDEO_API_KEY\` in Cloudflare Dashboard to enable live cloud video generation.`,
-          });
+          const videoKey = getEnv(env, 'VIDEO_API_KEY');
+          if (!videoKey) {
+            send({ type: 'meta', dataMode: 'missing_env', provider: 'unconfigured', mode, status: 'MISSING_ENV' });
+            send({ [streamField]: 'MISSING_ENV: Configure VIDEO_API_KEY in Cloudflare Dashboard to enable video generation.' });
+            return;
+          }
+          send({ type: 'meta', dataMode: 'unavailable', provider: 'unconfigured', mode, status: 'UNAVAILABLE' });
+          send({ [streamField]: 'UNAVAILABLE: Video provider endpoint is not yet connected for this deployment.' });
         }
       },
-      { 'X-Provider': mode === 'create-image' && process.env.OPENAI_API_KEY ? 'openai' : 'local-preview', 'X-Mode': mode },
+      { 'X-Mode': mode },
     );
   }
 
-  let provider: 'gemini' | 'openai' | 'local-preview' = 'local-preview';
-  let text = '';
+  const upstream = await callUpstreamChat(env, messages, {
+    provider: requestedProvider,
+    model: requestedModel,
+    temperature,
+    maxTokens,
+  });
 
-  try {
-    const upstream = await callUpstreamChat(messages, {
-      provider: body.provider || body.settings?.provider,
-      model: body.model || body.settings?.model,
-      temperature,
-      maxTokens,
-    });
-    if (upstream) {
-      provider = upstream.provider;
-      text = upstream.text;
+  if (!upstream.ok) {
+    if (wantsStream) {
+      const dataMode = upstream.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
+      return buildSseStream(
+        async send => {
+          send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: upstream.status });
+          send({ [streamField]: upstream.error });
+        },
+        { 'X-Provider': 'unconfigured', 'X-Data-Mode': dataMode, 'X-Mode': mode },
+      );
     }
-  } catch (error) {
-    console.warn('[API] Upstream chat request failed:', error);
-  }
-
-  const dataMode: 'live' | 'preview' = text ? 'live' : 'preview';
-  if (!text) {
-    text = snippet
-      ? `Hey! I'm **Mickey** running smoothly in **preview mode**. I received your message:\n\n> "${snippet}"\n\nAll workspace panels, chat modes, persona presets, memory, and file tools are active and ready to explore.`
-      : `Hey! I'm **Mickey** running in **preview mode**. How can I help you explore the workspace today?`;
+    return upstream.status === 'MISSING_ENV'
+      ? missingEnvResponse(upstream.missingEnv || ['OPENAI_API_KEY', 'GEMINI_API_KEY'], upstream.error)
+      : unavailableResponse(upstream.error, 502);
   }
 
   if (wantsStream) {
-    const encoder = new TextEncoder();
-    const bodyStream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'meta', dataMode, provider, mode })}\n\n`));
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ [streamField]: text })}\n\n`));
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-        controller.close();
+    return buildSseStream(
+      async send => {
+        send({ type: 'meta', dataMode: 'live', provider: upstream.provider, mode });
+        send({ [streamField]: upstream.text });
       },
-    });
-    return new Response(bodyStream, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache',
-        'X-Provider': provider,
-        'X-Data-Mode': dataMode,
-        'X-Mode': mode,
-      },
-    });
+      { 'X-Provider': upstream.provider, 'X-Data-Mode': 'live', 'X-Mode': mode },
+    );
   }
 
   return json({
-    response: text,
-    ...(url.pathname === '/api/agent/chat' ? { message: text } : {}),
-    provider,
-    dataMode,
+    response: upstream.text,
+    ...(url.pathname === '/api/agent/chat' ? { message: upstream.text } : {}),
+    provider: upstream.provider,
+    dataMode: 'live',
+    status: 'LIVE',
     mode,
     durationMs: Date.now() - startedAt,
     success: true,
@@ -832,25 +871,39 @@ function safeHttpsPreview(rawUrl: string | null): Response {
   }
 }
 
-async function handleApi(request: Request, identity: SessionIdentity): Promise<Response> {
+async function handleApi(request: Request, identity: SessionIdentity, runtime: RuntimeContext): Promise<Response> {
+  const { env, cf } = runtime;
   const url = new URL(request.url);
   const path = url.pathname;
   const brain = getBrainState(identity.id);
+  const maxUploadBytes = getMaxUploadBytes(env);
 
   if (path === '/api/visitor-intelligence' && request.method === 'GET') {
-    const forwardedIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-    const ip = forwardedIp || '127.0.0.1 / Preview';
+    const forwardedIp =
+      request.headers.get('cf-connecting-ip') ||
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      null;
+    const countryCode = cf?.country || request.headers.get('cf-ipcountry') || null;
+    const region = cf?.region || request.headers.get('cf-region') || null;
+    const regionCode = cf?.regionCode || request.headers.get('cf-region-code') || null;
+    const city = cf?.city || request.headers.get('cf-ipcity') || null;
+    const timezone = cf?.timezone || request.headers.get('cf-timezone') || null;
+    const asn = cf?.asn ?? null;
+    const isp = cf?.asOrganization || null;
+    const httpProtocol = cf?.httpProtocol || null;
+    const hasEdgeData = Boolean(forwardedIp || countryCode || city);
     return json({
-      ip,
-      ipVersion: forwardedIp ? (forwardedIp.includes(':') ? 'IPv6' : 'IPv4') : 'IPv4 · Local Preview',
-      countryCode: null,
-      region: 'Preview Environment',
-      regionCode: 'DEV',
-      city: 'Local Node',
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-      asn: null,
-      isp: 'Local Preview Network',
-      httpProtocol: 'HTTP/1.1 · Preview',
+      status: hasEdgeData ? 'LIVE' : 'UNAVAILABLE',
+      ip: forwardedIp,
+      ipVersion: forwardedIp ? (forwardedIp.includes(':') ? 'IPv6' : 'IPv4') : null,
+      countryCode,
+      region,
+      regionCode,
+      city,
+      timezone,
+      asn,
+      isp,
+      httpProtocol,
       secure: url.protocol === 'https:',
     });
   }
@@ -872,19 +925,29 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     const avgResponseMs = totalRequests
       ? Math.round((recent.reduce((sum, m) => sum + m.durationMs, 0) / totalRequests) * 100) / 100
       : 0;
-    const provider = process.env.GEMINI_API_KEY
-      ? 'gemini'
-      : process.env.OPENAI_API_KEY
-        ? 'openai'
-        : 'preview';
+    const geminiKey = Boolean(getEnv(env, 'GEMINI_API_KEY'));
+    const openaiKey = Boolean(getEnv(env, 'OPENAI_API_KEY'));
+    const provider = geminiKey ? 'gemini' : openaiKey ? 'openai' : 'unconfigured';
     return json({
       success: true,
-      status: 'ok',
+      status: geminiKey || openaiKey ? 'ok' : 'MISSING_ENV',
+      envStatus: {
+        OPENAI_API_KEY: openaiKey,
+        GEMINI_API_KEY: geminiKey,
+        TAVILY_API_KEY: Boolean(getEnv(env, 'TAVILY_API_KEY')),
+        BRAVE_SEARCH_API_KEY: Boolean(getEnv(env, 'BRAVE_SEARCH_API_KEY')),
+        SERPER_API_KEY: Boolean(getEnv(env, 'SERPER_API_KEY')),
+        VIRUSTOTAL_API_KEY: Boolean(getEnv(env, 'VIRUSTOTAL_API_KEY')),
+        ABUSEIPDB_API_KEY: Boolean(getEnv(env, 'ABUSEIPDB_API_KEY')),
+        IPINFO_TOKEN: Boolean(getEnv(env, 'IPINFO_TOKEN')),
+        BINLIST_API_KEY: Boolean(getEnv(env, 'BINLIST_API_KEY')),
+        VIDEO_API_KEY: Boolean(getEnv(env, 'VIDEO_API_KEY')),
+      },
       provider,
       uptime: Math.floor((Date.now() - SERVER_STARTED_AT) / 1000),
       metrics: {
         avgResponseMs,
-        errorRate: totalRequests ? Math.round((100 * errorCount) / totalRequests * 100) / 100 : 0,
+        errorRate: totalRequests ? Math.round(((100 * errorCount) / totalRequests) * 100) / 100 : 0,
         totalRequests,
       },
     });
@@ -898,11 +961,11 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     const avgResponseTime = totalRequests
       ? Math.round((recent.reduce((sum, m) => sum + m.durationMs, 0) / totalRequests) * 100) / 100
       : 0;
-    const activeUsers = new Set(recent.map(m => m.sessionId)).size || 1;
+    const activeUsers = new Set(recent.map(m => m.sessionId)).size;
     return json({
       overview: {
         totalRequests,
-        successRate: totalRequests ? Math.round((100 * successCount) / totalRequests * 100) / 100 : 100,
+        successRate: totalRequests ? Math.round(((100 * successCount) / totalRequests) * 100) / 100 : 0,
         avgResponseTime,
         activeUsers,
       },
@@ -913,7 +976,7 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
   if (path === '/api/studio/feedback') {
     if (request.method === 'GET') {
       const userId = url.searchParams.get('userId') || identity.id;
-      const record = getFeedbackRecord(userId);
+      const record = getFeedbackRecord(identity.id, userId);
       return json({ success: true, liked: record.liked, disliked: record.disliked });
     }
     if (request.method === 'POST') {
@@ -922,7 +985,7 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
       const messageId = typeof body.messageId === 'string' ? body.messageId : '';
       const type = body.type;
       if (messageId) {
-        const record = getFeedbackRecord(userId);
+        const record = getFeedbackRecord(identity.id, userId);
         record.liked = record.liked.filter(id => id !== messageId);
         record.disliked = record.disliked.filter(id => id !== messageId);
         if (type === 'like') record.liked.push(messageId);
@@ -954,7 +1017,7 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     const userId = decodeURIComponent(memoryMatch[1]);
     const agentId = decodeURIComponent(memoryMatch[2]);
     const action = memoryMatch[3];
-    const record = getMemoryRecord(userId, agentId);
+    const record = getMemoryRecord(identity.id, userId, agentId);
 
     if (!action && request.method === 'GET') {
       return json({
@@ -1007,11 +1070,16 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
 
   // Support bug report
   if (path === '/api/support/bug-report' && request.method === 'POST') {
+    const body = await readJson(request);
     const ticketId = crypto.randomUUID();
-    return json({ success: true, ticketId });
+    return handleArtifact(brain, `bug-${ticketId}`, null, null, 'PUT', {
+      ...body,
+      ticketId,
+      createdAt: new Date().toISOString(),
+    });
   }
 
-  // AI chat endpoints (Gemini & OpenAI only)
+  // AI chat endpoints (Gemini & OpenAI via Cloudflare env bindings)
   if (
     path === '/api/chat' ||
     path === '/api/agent/chat-stream' ||
@@ -1020,18 +1088,21 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     /^\/api\/agent\/[^/]+\/(chat|code|images|search)-stream$/.test(path)
   ) {
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-    return handleChat(request, await readJson(request));
+    return handleChat(request, env, await readJson(request));
   }
 
-  // OpenAI Realtime voice session token (graceful preview fallback when unconfigured)
+  // OpenAI Realtime voice session token
   if (/^\/api\/agent\/[^/]+\/realtime\/token$/.test(path) && request.method === 'POST') {
-    const openaiKey = process.env.OPENAI_API_KEY;
+    const openaiKey = getEnv(env, 'OPENAI_API_KEY');
     if (!openaiKey) {
-      return json({ mode: 'preview', token: null, wsUrl: null });
+      return missingEnvResponse(['OPENAI_API_KEY'], 'OPENAI_API_KEY is required for live realtime voice sessions.');
     }
     const body = await readJson(request);
-    const instructions = typeof body.systemPrompt === 'string' ? body.systemPrompt.slice(0, 20_000) : 'You are a helpful conversational assistant.';
-    const openAiBaseUrl = envBaseUrl('OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
+    const instructions =
+      typeof body.systemPrompt === 'string'
+        ? body.systemPrompt.slice(0, 20_000)
+        : 'You are a helpful conversational assistant.';
+    const openAiBaseUrl = envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
     const upstream = await fetch(`${openAiBaseUrl}/realtime/client_secrets`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
@@ -1045,7 +1116,7 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
       }),
     });
     if (!upstream.ok) {
-      return json({ mode: 'preview', token: null, wsUrl: null });
+      return unavailableResponse(`Realtime token request failed with status ${upstream.status}.`, 502);
     }
     const result = (await upstream.json()) as {
       value?: string;
@@ -1054,28 +1125,30 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
       session?: { model?: string };
     };
     const token = result.value || result.client_secret?.value;
-    if (!token) return json({ mode: 'preview', token: null, wsUrl: null });
+    if (!token) {
+      return unavailableResponse('Realtime token endpoint returned an empty token.', 502);
+    }
     const model = result.session?.model || result.model || 'gpt-realtime';
     const wsBaseUrl = openAiBaseUrl.startsWith('https://') ? openAiBaseUrl.replace(/^https:/, 'wss:') : openAiBaseUrl;
-    return json({ mode: 'live', token, wsUrl: `${wsBaseUrl}/realtime?model=${encodeURIComponent(model)}` });
+    return json({ mode: 'live', status: 'LIVE', token, wsUrl: `${wsBaseUrl}/realtime?model=${encodeURIComponent(model)}` });
   }
 
-  // OpenAI TTS endpoint (signals client to use browser speech synthesis in preview mode)
+  // OpenAI TTS endpoint
   if (path === '/api/tts' && request.method === 'POST') {
-    const openaiKey = process.env.OPENAI_API_KEY;
+    const openaiKey = getEnv(env, 'OPENAI_API_KEY');
     if (!openaiKey) {
-      return new Response(null, { status: 204 });
+      return missingEnvResponse(['OPENAI_API_KEY'], 'OPENAI_API_KEY is required for server TTS.');
     }
     const body = await readJson(request);
     const text = typeof body.text === 'string' ? body.text.trim().slice(0, 5000) : '';
     if (!text) return json({ error: 'Text is required.' }, 400);
-    const upstream = await fetch(`${envBaseUrl('OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/audio/speech`, {
+    const upstream = await fetch(`${envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/audio/speech`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
       body: JSON.stringify({ model: 'gpt-4o-mini-tts', input: text, voice: 'alloy', response_format: 'mp3' }),
     });
     if (!upstream.ok || !upstream.body) {
-      return new Response(null, { status: 204 });
+      return unavailableResponse(`TTS provider returned status ${upstream.status}.`, 502);
     }
     return new Response(upstream.body, {
       headers: {
@@ -1085,25 +1158,81 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     });
   }
 
+  // Per-agent web search endpoint
   if (/^\/api\/agent\/[^/]+\/search$/.test(path) && request.method === 'POST') {
-    return json({ success: true, summary: 'Preview mode active — web search results will appear here once live API access is enabled.' });
+    const body = await readJson(request);
+    const query = typeof body.query === 'string' ? body.query : typeof body.message === 'string' ? body.message : '';
+    const searchResult = await runLiveWebSearch(env, query, 5);
+    if (!searchResult.ok) {
+      return searchResult.status === 'MISSING_ENV'
+        ? missingEnvResponse(searchResult.missingEnv || [], searchResult.error)
+        : unavailableResponse(searchResult.error, 502);
+    }
+    const context = searchResult.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join('\n');
+    const summaryRes = await callUpstreamChat(
+      env,
+      [{ role: 'user', content: `Summarize these web results for "${query}" with [1..N] citations:\n\n${context}` }],
+      { maxTokens: 600, temperature: 0.4 },
+    );
+    return json({
+      success: true,
+      status: 'LIVE',
+      provider: searchResult.provider,
+      sources: searchResult.sources,
+      summary: summaryRes.ok ? summaryRes.text : null,
+      aiStatus: summaryRes.ok ? 'LIVE' : summaryRes.status,
+    });
   }
 
   if (path === '/api/media/generate-image' && request.method === 'POST') {
-    return json({ success: true, mode: 'preview', message: 'Image generation is in preview mode.' });
+    const body = await readJson(request);
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 1000) : '';
+    if (!prompt) return json({ error: 'A prompt is required.' }, 400);
+    const imageResult = await generateLiveImage(env, prompt);
+    if (!imageResult.ok) {
+      return imageResult.status === 'MISSING_ENV'
+        ? missingEnvResponse(imageResult.missingEnv || ['OPENAI_API_KEY'], imageResult.error)
+        : unavailableResponse(imageResult.error, 502);
+    }
+    return json({ success: true, mode: 'live', status: 'LIVE', provider: imageResult.provider, imageUrl: imageResult.url });
   }
 
   if (path === '/api/audio/transcribe' && request.method === 'POST') {
-    return json({ success: true, mode: 'preview', result: { text: '' } });
+    const openaiKey = getEnv(env, 'OPENAI_API_KEY');
+    if (!openaiKey) {
+      return missingEnvResponse(['OPENAI_API_KEY'], 'OPENAI_API_KEY is required for audio transcription.');
+    }
+    const contentType = request.headers.get('content-type') || '';
+    if (!contentType.includes('multipart/form-data')) {
+      return json({ error: 'multipart/form-data with an audio file is required.' }, 400);
+    }
+    const incomingForm = await request.formData();
+    const audioFile = incomingForm.get('file') || incomingForm.get('audio');
+    if (!(audioFile instanceof File)) {
+      return json({ error: 'An audio file field is required.' }, 400);
+    }
+    const form = new FormData();
+    form.append('file', audioFile, audioFile.name || 'audio.webm');
+    form.append('model', 'whisper-1');
+    const upstream = await fetch(`${envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/audio/transcriptions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${openaiKey}` },
+      body: form,
+    });
+    if (!upstream.ok) {
+      return unavailableResponse(`Transcription provider returned status ${upstream.status}.`, 502);
+    }
+    const data = (await upstream.json()) as { text?: string };
+    return json({ success: true, mode: 'live', status: 'LIVE', result: { text: data.text || '' } });
   }
 
-  // Uploads (in-memory session-scoped)
+  // Uploads (in-memory session-scoped until R2 binding is attached)
   if (path === '/api/uploads/presign' && request.method === 'POST') {
     const body = await readJson(request);
     const filename = typeof body.filename === 'string' ? body.filename.slice(0, 200) : 'upload';
     const size = Number(body.size);
-    if (!Number.isSafeInteger(size) || size < 0 || size > MAX_UPLOAD_BYTES) {
-      return json({ message: 'Invalid file size. Maximum upload is 25 MB.' }, 400);
+    if (!Number.isSafeInteger(size) || size < 0 || size > maxUploadBytes) {
+      return json({ message: `Invalid file size. Maximum upload is ${Math.floor(maxUploadBytes / (1024 * 1024))} MB.` }, 400);
     }
     const id = crypto.randomUUID();
     const base = url.origin;
@@ -1118,15 +1247,16 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
   const uploadPut = path.match(/^\/api\/uploads\/upload\/([a-zA-Z0-9_-]{1,120})$/);
   if (uploadPut && request.method === 'PUT') {
     const buffer = new Uint8Array(await request.arrayBuffer());
-    if (buffer.byteLength > MAX_UPLOAD_BYTES) {
-      return json({ error: 'File exceeds the 25 MB upload limit.' }, 413);
+    if (buffer.byteLength > maxUploadBytes) {
+      return json({ error: `File exceeds the ${Math.floor(maxUploadBytes / (1024 * 1024))} MB upload limit.` }, 413);
     }
     const fileId = decodeURIComponent(uploadPut[1]);
+    const digest = await sha256Hex(buffer);
     memoryStore.files.set(`sessions/${identity.id}/${fileId}`, {
       data: buffer,
       contentType: request.headers.get('content-type') || 'application/octet-stream',
       filename: fileId,
-      etag: `"${crypto.createHash('sha1').update(buffer).digest('hex')}"`,
+      etag: `"${digest.slice(0, 32)}"`,
     });
     return json({ success: true });
   }
@@ -1150,7 +1280,8 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     if (/^(text\/html|text\/css|text\/javascript|application\/javascript|image\/svg\+xml)$/i.test(stored.contentType)) {
       headers.set('Content-Disposition', 'attachment; filename="download"');
     }
-    return new Response(Buffer.from(stored.data), { headers });
+    const blob = new Blob([new Uint8Array(stored.data)], { type: stored.contentType });
+    return new Response(blob, { headers });
   }
 
   if (path === '/api/uploads/proxy-download') {
@@ -1230,18 +1361,22 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
       }
       const saved: Array<{ id: string }> = [];
       for (const message of incomingMessages) {
-        if (!message || !['user', 'assistant', 'system'].includes(message.role) || typeof message.content !== 'string') {
+        if (!message || typeof message !== 'object') {
+          return json({ error: 'Invalid message payload' }, 400);
+        }
+        const m = message as Record<string, unknown>;
+        if (!['user', 'assistant', 'system'].includes(String(m.role)) || typeof m.content !== 'string') {
           return json({ error: 'Invalid message payload' }, 400);
         }
         const messageId = crypto.randomUUID();
         session.messages.push({
           id: messageId,
-          role: message.role,
-          content: message.content.slice(0, 100_000),
+          role: m.role as 'user' | 'assistant' | 'system',
+          content: m.content.slice(0, 100_000),
           timestamp: now,
           isPinned: 0,
           isSaved: 0,
-          metadata: message.metadata,
+          metadata: m.metadata && typeof m.metadata === 'object' ? (m.metadata as Record<string, unknown>) : undefined,
         });
         saved.push({ id: messageId });
       }
@@ -1290,7 +1425,7 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
       updatedAt: now,
       messages: [],
       files: {},
-      settings: body.settings,
+      settings: body.settings && typeof body.settings === 'object' ? (body.settings as Record<string, unknown>) : undefined,
     });
     return json({ success: true, id });
   }
@@ -1318,7 +1453,9 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
       if (request.method === 'POST') {
         const body = await readJson(request);
         if (session && body.files && typeof body.files === 'object') {
-          session.files = { ...session.files, ...body.files };
+          const nextFiles = { ...session.files };
+          copySafeProperties(nextFiles as Record<string, unknown>, body.files as Record<string, unknown>);
+          session.files = nextFiles;
         }
         return json({ success: true });
       }
@@ -1344,7 +1481,9 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     } else if (sub === 'settings' && request.method === 'PUT') {
       const body = await readJson(request);
       if (session && body.settings && typeof body.settings === 'object') {
-        session.settings = { ...(session.settings ?? {}), ...body.settings };
+        const nextSettings = { ...(session.settings ?? {}) };
+        copySafeProperties(nextSettings, body.settings as Record<string, unknown>);
+        session.settings = nextSettings;
       }
       return json({ success: true });
     }
@@ -1395,7 +1534,7 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
     });
   }
 
-  // AI Tools endpoints (/api/tools/*) — strict validation, server-only env keys, preview fallback
+  // Tools endpoints (/api/tools/*) — real upstream calls or honest MISSING_ENV / UNAVAILABLE
   if (path.startsWith('/api/tools/')) {
     const validDomainRe = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/;
     const validIpv4Re = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
@@ -1423,13 +1562,7 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
         : '';
 
     if (path === '/api/tools/speed-test' && request.method === 'GET') {
-      return json({
-        mode: 'preview',
-        pingMs: 14,
-        jitterMs: 2.1,
-        serverName: 'Edge POP · Preview',
-        serverLocation: 'Auto-Selected',
-      });
+      return unavailableResponse('Server-side bandwidth measurement endpoint is not configured on Cloudflare Workers.', 503);
     }
 
     if (path === '/api/tools/threat-intelligence' && request.method === 'POST') {
@@ -1438,117 +1571,152 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
       if (!isHostOrIp(target)) {
         return json({ error: 'A valid domain or IP address is required.' }, 400);
       }
-      const vtKey = process.env.VIRUSTOTAL_API_KEY;
-      if (vtKey && (!isIp(target) || isPublicIp(target))) {
-        try {
-          const endpoint = isIp(target)
-            ? `https://www.virustotal.com/api/v3/ip_addresses/${encodeURIComponent(target)}`
-            : `https://www.virustotal.com/api/v3/domains/${encodeURIComponent(target)}`;
-          const upstream = await fetch(endpoint, { headers: { 'x-apikey': vtKey } });
-          if (upstream.ok) {
-            const payload = (await upstream.json()) as {
-              data?: { attributes?: { last_analysis_stats?: Record<string, number> } };
-            };
-            const stats = payload.data?.attributes?.last_analysis_stats || {};
-            const malicious = Number(stats.malicious || 0);
-            const suspicious = Number(stats.suspicious || 0);
-            const total = Math.max(1, malicious + suspicious + Number(stats.harmless || 0) + Number(stats.undetected || 0));
-            const riskScore = Math.min(100, Math.round(((malicious * 2 + suspicious) / total) * 100));
-            const severity = riskScore >= 80 ? 'Critical' : riskScore >= 60 ? 'High' : riskScore >= 35 ? 'Moderate' : riskScore >= 15 ? 'Low' : 'Clean';
-            return json({
-              target,
-              targetType: isIp(target) ? 'IP' : 'Domain',
-              riskScore,
-              severity,
-              reputation: malicious > 0 ? 'Flagged by VirusTotal security engines.' : 'Verified clean across VirusTotal engines.',
-              indicators: {
-                phishing: { detected: malicious > 0, confidence: Math.min(99, malicious * 14 + 5), detail: 'Derived from live VT engine analysis.' },
-                malware: { detected: malicious >= 2, confidence: Math.min(99, malicious * 12 + 4), detail: 'Derived from live VT engine analysis.' },
-                spam: { detected: suspicious >= 2, confidence: Math.min(95, suspicious * 15 + 6), detail: 'Derived from live VT suspicious ratio.' },
-                suspicious: { detected: suspicious > 0, confidence: Math.min(95, suspicious * 18 + 6), detail: 'Derived from live VT heuristics.' },
-              },
-              threatTypes: malicious > 0 ? ['VT Flagged'] : ['Clean'],
-              enginesFlagged: malicious + suspicious,
-              enginesTotal: total,
-              lastSeen: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
-              mode: 'live',
-            });
-          }
-        } catch {
-          // Fall through to preview signal
-        }
+      if (isIp(target) && !isPublicIp(target)) {
+        return json({ error: 'Only public IP addresses can be scanned.' }, 400);
       }
-      return json({ mode: 'preview', target });
+      const vtKey = getEnv(env, 'VIRUSTOTAL_API_KEY');
+      if (!vtKey) {
+        return missingEnvResponse(['VIRUSTOTAL_API_KEY'], 'VIRUSTOTAL_API_KEY is required for threat intelligence lookups.');
+      }
+      try {
+        const endpoint = isIp(target)
+          ? `https://www.virustotal.com/api/v3/ip_addresses/${encodeURIComponent(target)}`
+          : `https://www.virustotal.com/api/v3/domains/${encodeURIComponent(target)}`;
+        const upstream = await fetch(endpoint, { headers: { 'x-apikey': vtKey } });
+        if (!upstream.ok) {
+          return unavailableResponse(`VirusTotal API responded with status ${upstream.status}.`, 502);
+        }
+        const payload = (await upstream.json()) as {
+          data?: { attributes?: { last_analysis_stats?: Record<string, number> } };
+        };
+        const stats = payload.data?.attributes?.last_analysis_stats || {};
+        const malicious = Number(stats.malicious || 0);
+        const suspicious = Number(stats.suspicious || 0);
+        const total = Math.max(1, malicious + suspicious + Number(stats.harmless || 0) + Number(stats.undetected || 0));
+        const riskScore = Math.min(100, Math.round(((malicious * 2 + suspicious) / total) * 100));
+        const severity = riskScore >= 80 ? 'Critical' : riskScore >= 60 ? 'High' : riskScore >= 35 ? 'Moderate' : riskScore >= 15 ? 'Low' : 'Clean';
+        return json({
+          target,
+          targetType: isIp(target) ? 'IP' : 'Domain',
+          riskScore,
+          severity,
+          reputation: malicious > 0 ? 'Flagged by VirusTotal security engines.' : 'Verified clean across VirusTotal engines.',
+          indicators: {
+            phishing: { detected: malicious > 0, confidence: Math.min(99, malicious * 14 + 5), detail: 'Derived from live VT engine analysis.' },
+            malware: { detected: malicious >= 2, confidence: Math.min(99, malicious * 12 + 4), detail: 'Derived from live VT engine analysis.' },
+            spam: { detected: suspicious >= 2, confidence: Math.min(95, suspicious * 15 + 6), detail: 'Derived from live VT suspicious ratio.' },
+            suspicious: { detected: suspicious > 0, confidence: Math.min(95, suspicious * 18 + 6), detail: 'Derived from live VT heuristics.' },
+          },
+          threatTypes: malicious > 0 ? ['VT Flagged'] : ['Clean'],
+          enginesFlagged: malicious + suspicious,
+          enginesTotal: total,
+          lastSeen: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
+          mode: 'live',
+          status: 'LIVE',
+        });
+      } catch {
+        return unavailableResponse('VirusTotal request failed.', 502);
+      }
     }
 
     if (path === '/api/tools/ip-info' && request.method === 'POST') {
       const body = await readJson(request);
       const ip = typeof body.ip === 'string' ? body.ip.trim().slice(0, 45) : '';
       if (!isIp(ip)) return json({ error: 'A valid IP address is required.' }, 400);
-      const ipinfoToken = process.env.IPINFO_TOKEN;
-      if (ipinfoToken && isPublicIp(ip)) {
-        try {
-          const upstream = await fetch(`https://ipinfo.io/${encodeURIComponent(ip)}/json?token=${encodeURIComponent(ipinfoToken)}`);
-          if (upstream.ok) {
-            const d = (await upstream.json()) as Record<string, any>;
-            const [latStr, lonStr] = String(d.loc || '0,0').split(',');
-            return json({
-              ip: d.ip || ip,
-              version: ip.includes(':') ? 'IPv6' : 'IPv4',
-              city: d.city || 'Unknown',
-              region: d.region || 'Unknown',
-              country: d.country || 'Unknown',
-              countryCode: d.country || 'XX',
-              postal: d.postal || '—',
-              timezone: d.timezone || 'UTC',
-              latitude: Number(latStr) || 0,
-              longitude: Number(lonStr) || 0,
-              isp: String(d.org || 'Unknown').replace(/^AS\d+\s+/, ''),
-              org: d.org || 'Unknown',
-              asn: String(d.org || '').match(/^AS\d+/)?.[0] || '—',
-              domain: d.hostname || '—',
-              security: {
-                vpn: Boolean(d.privacy?.vpn),
-                proxy: Boolean(d.privacy?.proxy),
-                tor: Boolean(d.privacy?.tor),
-                hosting: Boolean(d.privacy?.hosting),
-                threatLevel: d.privacy?.tor ? 'High' : d.privacy?.proxy || d.privacy?.vpn ? 'Medium' : 'Low',
-              },
-              abuse: {
-                name: d.abuse?.name || 'Network Abuse',
-                email: d.abuse?.email || 'abuse@unknown',
-                phone: d.abuse?.phone || '—',
-                network: d.abuse?.network || '—',
-              },
-              mode: 'live',
-            });
-          }
-        } catch {
-          // Fall through to preview signal
-        }
+      if (!isPublicIp(ip)) return json({ error: 'Only public IP addresses can be looked up.' }, 400);
+      const ipinfoToken = getEnv(env, 'IPINFO_TOKEN');
+      if (!ipinfoToken) {
+        return missingEnvResponse(['IPINFO_TOKEN'], 'IPINFO_TOKEN is required for IP intelligence lookups.');
       }
-      return json({ mode: 'preview' });
+      try {
+        const upstream = await fetch(`https://ipinfo.io/${encodeURIComponent(ip)}/json?token=${encodeURIComponent(ipinfoToken)}`);
+        if (!upstream.ok) {
+          return unavailableResponse(`IPinfo API responded with status ${upstream.status}.`, 502);
+        }
+        const d = (await upstream.json()) as Record<string, any>;
+        const [latStr, lonStr] = String(d.loc || '0,0').split(',');
+        return json({
+          ip: d.ip || ip,
+          version: ip.includes(':') ? 'IPv6' : 'IPv4',
+          city: d.city || 'Unknown',
+          region: d.region || 'Unknown',
+          country: d.country || 'Unknown',
+          countryCode: d.country || 'XX',
+          postal: d.postal || '—',
+          timezone: d.timezone || 'UTC',
+          latitude: Number(latStr) || 0,
+          longitude: Number(lonStr) || 0,
+          isp: String(d.org || 'Unknown').replace(/^AS\d+\s+/, ''),
+          org: d.org || 'Unknown',
+          asn: String(d.org || '').match(/^AS\d+/)?.[0] || '—',
+          domain: d.hostname || '—',
+          security: {
+            vpn: Boolean(d.privacy?.vpn),
+            proxy: Boolean(d.privacy?.proxy),
+            tor: Boolean(d.privacy?.tor),
+            hosting: Boolean(d.privacy?.hosting),
+            threatLevel: d.privacy?.tor ? 'High' : d.privacy?.proxy || d.privacy?.vpn ? 'Medium' : 'Low',
+          },
+          abuse: {
+            name: d.abuse?.name || 'Network Abuse',
+            email: d.abuse?.email || 'abuse@unknown',
+            phone: d.abuse?.phone || '—',
+            network: d.abuse?.network || '—',
+          },
+          mode: 'live',
+          status: 'LIVE',
+        });
+      } catch {
+        return unavailableResponse('IPinfo request failed.', 502);
+      }
     }
 
     if (path === '/api/tools/ip-blacklist' && request.method === 'POST') {
       const body = await readJson(request);
       const ip = typeof body.ip === 'string' ? body.ip.trim().slice(0, 45) : '';
       if (!isIp(ip)) return json({ error: 'A valid IP address is required.' }, 400);
-      return json({ mode: 'preview' });
+      if (!isPublicIp(ip)) return json({ error: 'Only public IP addresses can be checked.' }, 400);
+      const abuseKey = getEnv(env, 'ABUSEIPDB_API_KEY');
+      if (!abuseKey) {
+        return missingEnvResponse(['ABUSEIPDB_API_KEY'], 'ABUSEIPDB_API_KEY is required for live IP blacklist checks.');
+      }
+      try {
+        const upstream = await fetch(`https://api.abuseipdb.com/api/v2/check?ipAddress=${encodeURIComponent(ip)}&maxAgeInDays=90`, {
+          headers: { Key: abuseKey, Accept: 'application/json' },
+        });
+        if (!upstream.ok) {
+          return unavailableResponse(`AbuseIPDB API responded with status ${upstream.status}.`, 502);
+        }
+        const payload = (await upstream.json()) as { data?: Record<string, any> };
+        const d = payload.data || {};
+        return json({
+          ip,
+          abuseConfidenceScore: Number(d.abuseConfidenceScore || 0),
+          totalReports: Number(d.totalReports || 0),
+          isWhitelisted: Boolean(d.isWhitelisted),
+          countryCode: d.countryCode || null,
+          isp: d.isp || null,
+          lastReportedAt: d.lastReportedAt || null,
+          mode: 'live',
+          status: 'LIVE',
+        });
+      } catch {
+        return unavailableResponse('AbuseIPDB request failed.', 502);
+      }
     }
 
     if (path === '/api/tools/port-scanner' && request.method === 'POST') {
       const body = await readJson(request);
       const host = cleanTarget(body.host);
       if (!isHostOrIp(host)) return json({ error: 'A valid hostname or IP is required.' }, 400);
-      return json({ mode: 'preview' });
+      return unavailableResponse('Raw TCP port scanning is not supported on Cloudflare Workers runtime.', 503);
     }
 
     if (path === '/api/tools/ping-test' && request.method === 'POST') {
       const body = await readJson(request);
       const host = cleanTarget(body.host);
       if (!isHostOrIp(host)) return json({ error: 'A valid hostname or IP is required.' }, 400);
-      return json({ mode: 'preview' });
+      return unavailableResponse('ICMP ping is not supported on Cloudflare Workers runtime.', 503);
     }
 
     if (path === '/api/tools/ip-netblocks' && request.method === 'POST') {
@@ -1557,52 +1725,67 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
       if (!isHostOrIp(query) && !/^as\d+$/i.test(query)) {
         return json({ error: 'A valid IP, domain, or ASN is required.' }, 400);
       }
-      return json({ mode: 'preview' });
+      const whoisKey = getEnv(env, 'WHOISXML_API_KEY');
+      if (!whoisKey) {
+        return missingEnvResponse(['WHOISXML_API_KEY'], 'WHOISXML_API_KEY is required for live netblock lookups.');
+      }
+      try {
+        const param = isIp(query) ? `ip=${encodeURIComponent(query)}` : `asn=${encodeURIComponent(query.replace(/^as/i, ''))}`;
+        const upstream = await fetch(`https://ip-netblocks.whoisxmlapi.com/api/v2?apiKey=${encodeURIComponent(whoisKey)}&${param}`);
+        if (!upstream.ok) {
+          return unavailableResponse(`WhoisXML API responded with status ${upstream.status}.`, 502);
+        }
+        const data = (await upstream.json()) as Record<string, unknown>;
+        return json({ ...data, mode: 'live', status: 'LIVE' });
+      } catch {
+        return unavailableResponse('WhoisXML netblock lookup failed.', 502);
+      }
     }
 
     if (path === '/api/tools/bin-lookup' && request.method === 'POST') {
       const body = await readJson(request);
-      // Strictly accept 6–8 digits only (reject full card numbers immediately)
       const bin = typeof body.bin === 'string' ? body.bin.trim() : '';
       if (!/^\d{6,8}$/.test(bin)) {
         return json({ error: 'Provide strictly a 6 to 8 digit BIN/IIN prefix.' }, 400);
       }
-      const binlistKey = process.env.BINLIST_API_KEY;
-      if (binlistKey) {
-        try {
-          const upstream = await fetch(`https://lookup.binlist.net/${encodeURIComponent(bin)}`, {
-            headers: { 'Accept-Version': '3', Authorization: `Bearer ${binlistKey}` },
-          });
-          if (upstream.ok) {
-            const d = (await upstream.json()) as Record<string, any>;
-            const rawScheme = String(d.scheme || '').toLowerCase();
-            const networkMap: Record<string, string> = {
-              visa: 'Visa',
-              mastercard: 'Mastercard',
-              amex: 'Amex',
-              discover: 'Discover',
-              jcb: 'JCB',
-              unionpay: 'UnionPay',
-            };
-            return json({
-              bin,
-              maskedDisplay: `${bin}${'•'.repeat(Math.max(0, 16 - bin.length))}`.replace(/(.{4})/g, '$1 ').trim(),
-              network: networkMap[rawScheme] || 'Unknown',
-              type: d.prepaid ? 'Prepaid' : String(d.type || '').toLowerCase() === 'debit' ? 'Debit' : 'Credit',
-              tier: d.brand || 'Standard',
-              issuer: d.bank?.name || 'Unknown Issuer',
-              issuerUrl: typeof d.bank?.url === 'string' ? d.bank.url : undefined,
-              country: d.country?.name || 'Unknown',
-              countryCode: d.country?.alpha2 || 'XX',
-              currency: d.country?.currency || 'USD',
-              mode: 'live',
-            });
-          }
-        } catch {
-          // Graceful DEV_MOCK fallback
-        }
+      const binlistKey = getEnv(env, 'BINLIST_API_KEY');
+      if (!binlistKey) {
+        return missingEnvResponse(['BINLIST_API_KEY'], 'BINLIST_API_KEY is required for live BIN/IIN lookups.');
       }
-      return json({ mode: 'preview', bin });
+      try {
+        const upstream = await fetch(`https://lookup.binlist.net/${encodeURIComponent(bin)}`, {
+          headers: { 'Accept-Version': '3', Authorization: `Bearer ${binlistKey}` },
+        });
+        if (!upstream.ok) {
+          return unavailableResponse(`Binlist API responded with status ${upstream.status}.`, 502);
+        }
+        const d = (await upstream.json()) as Record<string, any>;
+        const rawScheme = String(d.scheme || '').toLowerCase();
+        const networkMap: Record<string, string> = {
+          visa: 'Visa',
+          mastercard: 'Mastercard',
+          amex: 'Amex',
+          discover: 'Discover',
+          jcb: 'JCB',
+          unionpay: 'UnionPay',
+        };
+        return json({
+          bin,
+          maskedDisplay: `${bin}${'•'.repeat(Math.max(0, 16 - bin.length))}`.replace(/(.{4})/g, '$1 ').trim(),
+          network: networkMap[rawScheme] || 'Unknown',
+          type: d.prepaid ? 'Prepaid' : String(d.type || '').toLowerCase() === 'debit' ? 'Debit' : 'Credit',
+          tier: d.brand || 'Standard',
+          issuer: d.bank?.name || 'Unknown Issuer',
+          issuerUrl: typeof d.bank?.url === 'string' ? d.bank.url : undefined,
+          country: d.country?.name || 'Unknown',
+          countryCode: d.country?.alpha2 || 'XX',
+          currency: d.country?.currency || 'USD',
+          mode: 'live',
+          status: 'LIVE',
+        });
+      } catch {
+        return unavailableResponse('Binlist lookup failed.', 502);
+      }
     }
 
     if (path === '/api/tools/leak-check' && request.method === 'GET') {
@@ -1610,120 +1793,143 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
         request.headers.get('cf-connecting-ip') ||
         request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
         '';
-      const ipinfoToken = process.env.IPINFO_TOKEN;
-      if (ipinfoToken && forwardedIp && isPublicIp(forwardedIp)) {
-        try {
-          const upstream = await fetch(`https://ipinfo.io/${encodeURIComponent(forwardedIp)}/json?token=${encodeURIComponent(ipinfoToken)}`);
-          if (upstream.ok) {
-            const d = (await upstream.json()) as Record<string, any>;
-            const isMasked = Boolean(d.privacy?.vpn || d.privacy?.tor || d.privacy?.proxy);
-            return json({
-              publicIp: d.ip || forwardedIp,
-              vpn: Boolean(d.privacy?.vpn),
-              proxy: Boolean(d.privacy?.proxy),
-              tor: Boolean(d.privacy?.tor),
-              hosting: Boolean(d.privacy?.hosting),
-              dnsStatus: isMasked ? 'Masked / Secure' : 'Standard Resolver',
-              isp: String(d.org || 'Unknown ISP').replace(/^AS\d+\s+/, ''),
-              country: d.country || '—',
-              mode: 'live',
-            });
-          }
-        } catch {
-          // Fall through to DEV_MOCK signal
-        }
+      const ipinfoToken = getEnv(env, 'IPINFO_TOKEN');
+      if (!ipinfoToken) {
+        return missingEnvResponse(['IPINFO_TOKEN'], 'IPINFO_TOKEN is required for live exit-node leak checks.');
       }
-      return json({
-        publicIp: forwardedIp || 'Local Preview Node',
-        vpn: false,
-        proxy: false,
-        tor: false,
-        hosting: false,
-        dnsStatus: 'Unverified',
-        isp: 'Set IPINFO_TOKEN in Cloudflare env vars for live exit-node checks',
-        country: '—',
-        mode: 'preview',
-      });
+      if (!forwardedIp || !isPublicIp(forwardedIp)) {
+        return unavailableResponse('No public client IP available from edge headers.', 503);
+      }
+      try {
+        const upstream = await fetch(`https://ipinfo.io/${encodeURIComponent(forwardedIp)}/json?token=${encodeURIComponent(ipinfoToken)}`);
+        if (!upstream.ok) {
+          return unavailableResponse(`IPinfo API responded with status ${upstream.status}.`, 502);
+        }
+        const d = (await upstream.json()) as Record<string, any>;
+        const isMasked = Boolean(d.privacy?.vpn || d.privacy?.tor || d.privacy?.proxy);
+        return json({
+          publicIp: d.ip || forwardedIp,
+          vpn: Boolean(d.privacy?.vpn),
+          proxy: Boolean(d.privacy?.proxy),
+          tor: Boolean(d.privacy?.tor),
+          hosting: Boolean(d.privacy?.hosting),
+          dnsStatus: isMasked ? 'Masked / Secure' : 'Standard Resolver',
+          isp: String(d.org || 'Unknown ISP').replace(/^AS\d+\s+/, ''),
+          country: d.country || '—',
+          mode: 'live',
+          status: 'LIVE',
+        });
+      } catch {
+        return unavailableResponse('IPinfo leak check failed.', 502);
+      }
     }
   }
 
-  // AI Lab endpoints (/api/lab/*) — validated, Gemini/OpenAI only, Cloudflare-safe fetch, graceful preview fallback
+  // AI Lab endpoints (/api/lab/*) — real upstream providers or honest MISSING_ENV / UNAVAILABLE
   if (path.startsWith('/api/lab/') && request.method === 'POST') {
     const body = await readJson(request);
-    const hasProviderKey = Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY);
+    const geminiKey = getEnv(env, 'GEMINI_API_KEY');
+    const openaiKey = getEnv(env, 'OPENAI_API_KEY');
 
     if (path === '/api/lab/image-generation') {
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 800) : '';
       if (!prompt) return json({ error: 'A prompt is required.' }, 400);
-      return json({ mode: 'preview', prompt });
+      const result = await generateLiveImage(env, prompt);
+      if (!result.ok) {
+        return result.status === 'MISSING_ENV'
+          ? missingEnvResponse(result.missingEnv || ['OPENAI_API_KEY'], result.error)
+          : unavailableResponse(result.error, 502);
+      }
+      return json({ mode: 'live', status: 'LIVE', provider: result.provider, imageUrl: result.url, prompt });
     }
 
     if (path === '/api/lab/music-generation') {
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 500) : '';
-      const duration = Math.max(15, Math.min(60, Number(body.duration) || 30));
       if (!prompt) return json({ error: 'A music description is required.' }, 400);
-      return json({ mode: 'preview', duration });
+      return missingEnvResponse(['MUSIC_API_KEY'], 'No music generation provider key is configured in Cloudflare Dashboard.');
     }
 
     if (path === '/api/lab/future-prediction') {
       const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 200) : '';
       const timeframe = typeof body.timeframe === 'string' ? body.timeframe.trim().slice(0, 32) : '3 Years';
       if (!topic) return json({ error: 'A forecast topic is required.' }, 400);
-      if (hasProviderKey) {
-        const res = await callUpstreamChat(
-          [
-            { role: 'system', content: 'Return a concise 1-sentence headline forecast only.' },
-            { role: 'user', content: `Forecast "${topic}" over ${timeframe}.` },
-          ],
-          { maxTokens: 120, temperature: 0.6 },
-        );
-        if (res?.text) {
-          return json({
-            mode: 'live',
-            headline: res.text.trim(),
-            provider: res.provider,
-          });
-        }
+      const res = await callUpstreamChat(
+        env,
+        [
+          { role: 'system', content: 'Return a concise 1-sentence headline forecast only.' },
+          { role: 'user', content: `Forecast "${topic}" over ${timeframe}.` },
+        ],
+        { maxTokens: 120, temperature: 0.6 },
+      );
+      if (!res.ok) {
+        return res.status === 'MISSING_ENV'
+          ? missingEnvResponse(res.missingEnv || ['OPENAI_API_KEY', 'GEMINI_API_KEY'], res.error)
+          : unavailableResponse(res.error, 502);
       }
-      return json({ mode: 'preview' });
+      return json({ mode: 'live', status: 'LIVE', headline: res.text.trim(), provider: res.provider });
     }
 
     if (path === '/api/lab/dream-analysis') {
       const dream = typeof body.dream === 'string' ? body.dream.trim().slice(0, 2500) : '';
       if (dream.length < 5) return json({ error: 'Please describe your dream.' }, 400);
-      if (hasProviderKey) {
-        const res = await callUpstreamChat(
-          [
-            { role: 'system', content: 'Give a warm, reflective 2-3 sentence dream interpretation.' },
-            { role: 'user', content: dream },
-          ],
-          { maxTokens: 200, temperature: 0.7 },
-        );
-        if (res?.text) {
-          return json({
-            mode: 'live',
-            theme: 'Subconscious Reflection',
-            interpretation: res.text.trim(),
-            provider: res.provider,
-          });
-        }
+      const res = await callUpstreamChat(
+        env,
+        [
+          { role: 'system', content: 'Give a warm, reflective 2-3 sentence dream interpretation.' },
+          { role: 'user', content: dream },
+        ],
+        { maxTokens: 200, temperature: 0.7 },
+      );
+      if (!res.ok) {
+        return res.status === 'MISSING_ENV'
+          ? missingEnvResponse(res.missingEnv || ['OPENAI_API_KEY', 'GEMINI_API_KEY'], res.error)
+          : unavailableResponse(res.error, 502);
       }
-      return json({ mode: 'preview' });
+      return json({
+        mode: 'live',
+        status: 'LIVE',
+        theme: 'Subconscious Reflection',
+        interpretation: res.text.trim(),
+        provider: res.provider,
+      });
     }
 
     if (path === '/api/lab/emotion-visualizer' || path.startsWith('/api/lab/emotion-visualizer/')) {
       const text = typeof body.text === 'string' ? body.text.trim().slice(0, 2000) : '';
       if (!text) return json({ error: 'Text is required for emotion analysis.' }, 400);
-      return json({ mode: 'preview' });
+      const res = await callUpstreamChat(
+        env,
+        [
+          {
+            role: 'system',
+            content: 'Analyze the emotional tone of the text. Respond ONLY with a concise JSON object: {"primaryEmotion":"...","intensity":0-100,"summary":"..."}.',
+          },
+          { role: 'user', content: text },
+        ],
+        { maxTokens: 180, temperature: 0.3 },
+      );
+      if (!res.ok) {
+        return res.status === 'MISSING_ENV'
+          ? missingEnvResponse(res.missingEnv || ['OPENAI_API_KEY', 'GEMINI_API_KEY'], res.error)
+          : unavailableResponse(res.error, 502);
+      }
+      return json({ mode: 'live', status: 'LIVE', provider: res.provider, rawAnalysis: res.text.trim() });
     }
 
     if (path === '/api/lab/debate-arena') {
       const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 200) : '';
       if (!topic) return json({ error: 'A debate topic is required.' }, 400);
-      if (process.env.GEMINI_API_KEY && process.env.OPENAI_API_KEY) {
+      const missing: string[] = [];
+      if (!geminiKey) missing.push('GEMINI_API_KEY');
+      if (!openaiKey) missing.push('OPENAI_API_KEY');
+      if (missing.length > 0) {
+        return missingEnvResponse(missing, 'Both GEMINI_API_KEY and OPENAI_API_KEY are required for live debate mode.');
+      }
+      try {
         const [proRes, conRes] = await Promise.all([
           callGeminiChat(
-            process.env.GEMINI_API_KEY,
+            env,
+            geminiKey!,
             [
               { role: 'system', content: 'You are Nova arguing PRO in 2 concise sentences.' },
               { role: 'user', content: topic },
@@ -1731,7 +1937,8 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
             { maxTokens: 140, temperature: 0.7 },
           ),
           callOpenAiChat(
-            process.env.OPENAI_API_KEY,
+            env,
+            openaiKey!,
             [
               { role: 'system', content: 'You are Blaze arguing CON in 2 concise sentences.' },
               { role: 'user', content: topic },
@@ -1740,38 +1947,47 @@ async function handleApi(request: Request, identity: SessionIdentity): Promise<R
           ),
         ]);
         if (proRes?.text && conRes?.text) {
-          return json({ mode: 'live', novaArg: proRes.text.trim(), blazeArg: conRes.text.trim() });
+          return json({ mode: 'live', status: 'LIVE', novaArg: proRes.text.trim(), blazeArg: conRes.text.trim() });
         }
+        return unavailableResponse('One or both debate providers failed to respond.', 502);
+      } catch {
+        return unavailableResponse('Debate arena upstream request failed.', 502);
       }
-      return json({ mode: 'preview' });
     }
 
     if (path === '/api/lab/battle-arena') {
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 300) : '';
       if (!prompt) return json({ error: 'A battle prompt is required.' }, 400);
-      if (process.env.GEMINI_API_KEY && process.env.OPENAI_API_KEY) {
+      const missing: string[] = [];
+      if (!geminiKey) missing.push('GEMINI_API_KEY');
+      if (!openaiKey) missing.push('OPENAI_API_KEY');
+      if (missing.length > 0) {
+        return missingEnvResponse(missing, 'Both GEMINI_API_KEY and OPENAI_API_KEY are required for live model battles.');
+      }
+      try {
         const [openaiRes, geminiRes] = await Promise.all([
-          callOpenAiChat(
-            process.env.OPENAI_API_KEY,
-            [{ role: 'user', content: `Respond concisely in 2 sentences: ${prompt}` }],
-            { maxTokens: 140, temperature: 0.7 },
-          ),
-          callGeminiChat(
-            process.env.GEMINI_API_KEY,
-            [{ role: 'user', content: `Respond concisely in 2 sentences: ${prompt}` }],
-            { maxTokens: 140, temperature: 0.7 },
-          ),
+          callOpenAiChat(env, openaiKey!, [{ role: 'user', content: `Respond concisely in 2 sentences: ${prompt}` }], {
+            maxTokens: 140,
+            temperature: 0.7,
+          }),
+          callGeminiChat(env, geminiKey!, [{ role: 'user', content: `Respond concisely in 2 sentences: ${prompt}` }], {
+            maxTokens: 140,
+            temperature: 0.7,
+          }),
         ]);
         if (openaiRes?.text && geminiRes?.text) {
           const leftIsGemini = body.leftId === 'quantum' || body.leftId === 'nova';
           return json({
             mode: 'live',
+            status: 'LIVE',
             leftOutput: (leftIsGemini ? geminiRes.text : openaiRes.text).trim(),
             rightOutput: (leftIsGemini ? openaiRes.text : geminiRes.text).trim(),
           });
         }
+        return unavailableResponse('One or both battle providers failed to respond.', 502);
+      } catch {
+        return unavailableResponse('Battle arena upstream request failed.', 502);
       }
-      return json({ mode: 'preview' });
     }
 
     return json({ error: 'Unknown AI Lab endpoint.' }, 404);
@@ -1784,10 +2000,14 @@ async function dispatch(request: Request): Promise<Response> {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204 });
   }
-  const { identity, isNew } = readIdentity(request);
+  if (!isSameOriginMutationAllowed(request)) {
+    return json({ error: 'Cross-origin request denied.' }, 403);
+  }
+  const runtime = await getRuntimeContext();
+  const { identity, isNew } = readIdentity(request, runtime.env);
   const startedAt = Date.now();
   try {
-    const response = await handleApi(request, identity);
+    const response = await handleApi(request, identity, runtime);
     memoryStore.metrics.push({
       sessionId: identity.id,
       status: response.status,
@@ -1795,11 +2015,17 @@ async function dispatch(request: Request): Promise<Response> {
       createdAt: Date.now(),
     });
     if (memoryStore.metrics.length > 5000) memoryStore.metrics.splice(0, 1000);
-    return withCookie(response, identity, isNew);
+    return withCookie(request, response, identity, isNew, runtime.env);
   } catch (error) {
-    if (error instanceof Response) return withCookie(error, identity, isNew);
+    if (error instanceof Response) return withCookie(request, error, identity, isNew, runtime.env);
     console.error('API request failed:', error);
-    return withCookie(json({ error: 'The request could not be completed. Please try again.' }, 500), identity, isNew);
+    return withCookie(
+      request,
+      json({ error: 'The request could not be completed. Please try again.' }, 500),
+      identity,
+      isNew,
+      runtime.env,
+    );
   }
 }
 

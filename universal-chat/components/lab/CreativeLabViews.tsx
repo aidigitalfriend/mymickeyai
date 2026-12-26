@@ -103,7 +103,7 @@ export const ImagePlaygroundLab: React.FC = () => {
         label={
           current?.mode === 'live'
             ? 'Live AI image generation active'
-            : 'DEV_MOCK procedural cyber-art renderer — connect OPENAI_API_KEY or GEMINI_API_KEY in Cloudflare env vars for live image gen'
+            : 'MISSING_ENV — configure OPENAI_API_KEY in Cloudflare env vars for live image generation'
         }
       />
 
@@ -325,7 +325,7 @@ export const MusicGeneratorLab: React.FC = () => {
         label={
           track?.mode === 'live'
             ? 'Live AI music composition active'
-            : 'Real playable browser Web-Audio WAV synth in DEV_MOCK mode (add music API env key later for studio stems)'
+            : 'MISSING_ENV — configure MUSIC_API_KEY in Cloudflare env vars for live studio audio generation'
         }
       />
 

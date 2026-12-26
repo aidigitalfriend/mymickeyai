@@ -17,8 +17,6 @@ import Footer from './components/Footer';
 import { ChatSession, Message, SettingsState, NavItem, CanvasState, WorkspaceMode } from './types';
 import { DEFAULT_SETTINGS, NEURAL_PRESETS } from './constants';
 import { getAgentConfig } from '../src/agents';
-import { generateCyberPreviewArt } from './components/lab/labTypes';
-import { synthesizePreviewVideoBlobUrl } from './components/chat/ModeWidgets';
 import { sendMessage, sendMessageStream, formatConversationHistory, ImageData, extractDocumentText, FileOperation, AgentUIEvent } from './services/chatService';
 import { sessionService } from './services/sessionService';
 import { sessionApiService } from './services/sessionApiService';
@@ -590,52 +588,33 @@ const App: React.FC<AppProps> = ({
               ));
             },
             onMedia: (media) => {
-              const promptLabel = media.prompt || text;
-              if (media.url.startsWith('preview://image')) {
-                const artUrl = generateCyberPreviewArt(promptLabel, 'Digital Art');
+              const isRealMediaUrl =
+                media.url.startsWith('https://') ||
+                media.url.startsWith('http://') ||
+                media.url.startsWith('data:image/') ||
+                media.url.startsWith('data:video/') ||
+                media.url.startsWith('blob:');
+              if (!isRealMediaUrl) {
                 setSessions(prev => prev.map(s =>
                   s.active ? {
                     ...s,
                     messages: s.messages.map(m =>
                       m.id === agentMsgId
-                        ? { ...m, media: { ...media, url: artUrl }, mediaProgress: 100 }
+                        ? { ...m, dataMode: 'unavailable', mediaProgress: 100, mediaStatusLabel: 'UNAVAILABLE' }
                         : m
                     )
                   } : s
                 ));
-              } else if (media.url.startsWith('preview://video')) {
-                setSessions(prev => prev.map(s =>
-                  s.active ? {
-                    ...s,
-                    messages: s.messages.map(m =>
-                      m.id === agentMsgId
-                        ? { ...m, mediaProgress: 94, mediaStatusLabel: 'Encoding playable preview clip...' }
-                        : m
-                    )
-                  } : s
-                ));
-                synthesizePreviewVideoBlobUrl(promptLabel).then((blobUrl) => {
-                  setSessions(prev => prev.map(s =>
-                    s.active ? {
-                      ...s,
-                      messages: s.messages.map(m =>
-                        m.id === agentMsgId
-                          ? { ...m, media: { ...media, url: blobUrl || media.url }, mediaProgress: 100 }
-                          : m
-                      )
-                    } : s
-                  ));
-                });
-              } else {
-                setSessions(prev => prev.map(s =>
-                  s.active ? {
-                    ...s,
-                    messages: s.messages.map(m =>
-                      m.id === agentMsgId ? { ...m, media, mediaProgress: 100 } : m
-                    )
-                  } : s
-                ));
+                return;
               }
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId ? { ...m, media, mediaProgress: 100 } : m
+                  )
+                } : s
+              ));
             },
             onComplete: (fullText: string, provider: string, meta) => {
               console.log(`[My Mickey AI] Streaming complete from: ${provider}`);
@@ -661,13 +640,20 @@ const App: React.FC<AppProps> = ({
             },
             onError: (error: Error) => {
               console.error('[Chat] Streaming error:', error);
-              // Update message with user-friendly error
+              const message = sanitizeErrorMessage(error);
+              const isMissingEnv = message.includes('MISSING_ENV');
               setSessions(prev => prev.map(s =>
                 s.active ? {
                   ...s,
                   messages: s.messages.map(m =>
                     m.id === agentMsgId
-                      ? { ...m, text: `❌ Error: ${sanitizeErrorMessage(error)}`, isStreaming: false }
+                      ? {
+                          ...m,
+                          text: message,
+                          dataMode: isMissingEnv ? 'missing_env' : 'unavailable',
+                          isStreaming: false,
+                          researchStage: m.researchStage ? 'done' : m.researchStage,
+                        }
                       : m
                   )
                 } : s

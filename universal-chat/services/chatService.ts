@@ -63,7 +63,7 @@ export interface ChatResponse {
 // Streaming callbacks
 export interface StreamCallbacks {
   onToken: (token: string) => void;
-  onComplete: (fullText: string, provider: string, meta?: { dataMode?: 'live' | 'preview'; mode?: ComposerMode }) => void;
+  onComplete: (fullText: string, provider: string, meta?: { dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable'; mode?: ComposerMode }) => void;
   onError: (error: Error) => void;
   onFileOperation?: (op: FileOperation) => void;
   onAgentUI?: (event: AgentUIEvent) => void;
@@ -72,7 +72,7 @@ export interface StreamCallbacks {
   onSources?: (sources: SearchSource[]) => void;
   onMediaProgress?: (progress: number, label: string) => void;
   onMedia?: (media: GeneratedMedia) => void;
-  onMeta?: (meta: { dataMode?: 'live' | 'preview'; provider?: string; mode?: ComposerMode }) => void;
+  onMeta?: (meta: { dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable'; provider?: string; mode?: ComposerMode }) => void;
 }
 
 // File operation event from server
@@ -141,7 +141,7 @@ export const sendMessageStream = async (
 ): Promise<void> => {
   let fullText = '';
   let provider = settings.provider;
-  let dataMode: 'live' | 'preview' | undefined;
+  let dataMode: 'live' | 'preview' | 'missing_env' | 'unavailable' | undefined;
   const mode = toolToComposerMode(settings.activeTool);
   try {
     const response = await fetch(`${API_BASE}/studio/chat`, {
@@ -180,7 +180,7 @@ export const sendMessageStream = async (
     const decoder = new TextDecoder();
     provider = response.headers.get('X-Provider') || settings.provider;
     const headerDataMode = response.headers.get('X-Data-Mode');
-    if (headerDataMode === 'live' || headerDataMode === 'preview') {
+    if (headerDataMode === 'live' || headerDataMode === 'preview' || headerDataMode === 'missing_env' || headerDataMode === 'unavailable') {
       dataMode = headerDataMode;
       callbacks.onMeta?.({ dataMode, provider, mode });
     }
@@ -213,7 +213,7 @@ export const sendMessageStream = async (
             continue;
           }
           if (parsed.type === 'meta') {
-            if (parsed.dataMode === 'live' || parsed.dataMode === 'preview') {
+            if (parsed.dataMode === 'live' || parsed.dataMode === 'preview' || parsed.dataMode === 'missing_env' || parsed.dataMode === 'unavailable') {
               dataMode = parsed.dataMode;
             }
             if (typeof parsed.provider === 'string') provider = parsed.provider;

@@ -575,6 +575,39 @@ const LinkPreviewCard: React.FC<{
   );
 };
 
+type MessageErrorInfo = {
+  code: 'MISSING_ENV' | 'UNAVAILABLE' | 'LIVE_API_ERROR';
+  tone: 'amber' | 'red';
+  detail: string;
+};
+
+function getMessageErrorInfo(msg: Message): MessageErrorInfo | null {
+  if (msg.sender !== 'AGENT') return null;
+  const trimmed = msg.text.trim();
+  if (msg.dataMode === 'missing_env' || trimmed.startsWith('MISSING_ENV:')) {
+    return {
+      code: 'MISSING_ENV',
+      tone: 'amber',
+      detail: trimmed.replace(/^MISSING_ENV:\s*/i, '') || 'Required Cloudflare environment variable is not configured.',
+    };
+  }
+  if (msg.dataMode === 'unavailable' || trimmed.startsWith('UNAVAILABLE:')) {
+    return {
+      code: 'UNAVAILABLE',
+      tone: 'red',
+      detail: trimmed.replace(/^UNAVAILABLE:\s*/i, '') || 'Upstream provider is currently unavailable.',
+    };
+  }
+  if (trimmed.startsWith('❌ Error:') || trimmed.startsWith('LIVE_API_ERROR:')) {
+    return {
+      code: 'LIVE_API_ERROR',
+      tone: 'red',
+      detail: trimmed.replace(/^(?:❌\s*Error:|LIVE_API_ERROR:)\s*/i, '') || 'Request failed.',
+    };
+  }
+  return null;
+}
+
 interface ChatBoxProps {
   messages: Message[];
   isThinking: boolean;
@@ -599,7 +632,7 @@ const MODE_OPTIONS: { id: NeuralTool; Icon: LucideIcon; label: string; desc: str
   { id: 'deep_research', Icon: Globe, label: 'Deep Research', desc: 'In-depth analysis', tone: 'violet' },
   { id: 'thinking', Icon: Brain, label: 'Thinking', desc: 'Step-by-step reasoning', tone: 'amber' },
   { id: 'image_gen', Icon: ImageIcon, label: 'Create Image', desc: 'Generate images with AI', tone: 'pink' },
-  { id: 'video_generate', Icon: Video, label: 'Create Video', desc: 'Generate video previews with AI', tone: 'rose' },
+  { id: 'video_generate', Icon: Video, label: 'Create Video', desc: 'Generate videos with AI', tone: 'rose' },
 ];
 
 const ChatBox: React.FC<ChatBoxProps> = ({
@@ -768,6 +801,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   });
   const sessionIdRef = useRef<string>('');
   const prevMessageCountRef = useRef(0);
+  const countedErrorIdsRef = useRef<Set<string>>(new Set());
   const statsLoadedRef = useRef(false);
 
   // Request timer tracking
@@ -1113,7 +1147,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               timestamp: Date.now(),
               tokens: Math.ceil(m.text.length / 4),
               latencyMs: 0,
-              success: true,
+              success: !getMessageErrorInfo(m),
             })),
           ],
         };
@@ -1125,12 +1159,26 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     prevMessageCountRef.current = currentCount;
   }, [messages.length]);
 
-  // Track errors when generation fails
+  // Track errors when generation fails (counted once per message ID)
   useEffect(() => {
     if (!isThinking && messages.length > 0) {
       const lastMsg = messages[messages.length - 1];
-      if (lastMsg.sender === 'AGENT' && (lastMsg.text.includes('Error:') || lastMsg.text.includes('error occurred'))) {
-        setSessionStats(prev => ({ ...prev, totalErrors: prev.totalErrors + 1 }));
+      if (lastMsg.sender === 'AGENT' && getMessageErrorInfo(lastMsg) && !countedErrorIdsRef.current.has(lastMsg.id)) {
+        countedErrorIdsRef.current.add(lastMsg.id);
+        setSessionStats(prev => {
+          const updatedLog = prev.requestLog.length > 0
+            ? prev.requestLog.map((entry, idx) =>
+                idx === prev.requestLog.length - 1 ? { ...entry, success: false } : entry
+              )
+            : prev.requestLog;
+          const updated = {
+            ...prev,
+            totalErrors: prev.totalErrors + 1,
+            requestLog: updatedLog,
+          };
+          persistStats(updated);
+          return updated;
+        });
       }
     }
   }, [isThinking, messages]);
@@ -1448,41 +1496,54 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
   // Share image
   const handleShareImage = useCallback(async (imageUrl: string) => {
-    if (navigator.share) {
+    const isDataOrBlob = imageUrl.startsWith('data:') || imageUrl.startsWith('blob:');
+    if (navigator.share && !isDataOrBlob) {
       try {
         await navigator.share({
           title: 'AI Generated Image',
           text: 'Check out this AI generated image!',
-          url: imageUrl
+          url: imageUrl,
         });
-      } catch (err) {
-        // User cancelled or error - fallback to copy
-        await navigator.clipboard.writeText(imageUrl);
+        return;
+      } catch {
+        // User cancelled or share failed — fall through to clipboard copy
       }
-    } else {
-      // Fallback: copy URL to clipboard
+    }
+    try {
       await navigator.clipboard.writeText(imageUrl);
       const { toast } = await import('./Toast');
-      toast.success('Copied', 'Image URL copied to clipboard.');
+      toast.success('Copied', isDataOrBlob ? 'Image data copied to clipboard.' : 'Image URL copied to clipboard.');
+    } catch {
+      const { toast } = await import('./Toast');
+      toast.error('Copy Failed', 'Clipboard access was blocked by the browser.');
     }
   }, []);
 
   // Download image
   const handleDownloadImage = useCallback(async (imageUrl: string) => {
-    try {
-      const response = await fetch(imageUrl);
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
+    const triggerDownload = (href: string, filename: string) => {
       const a = document.createElement('a');
-      a.href = url;
-      a.download = `ai-generated-${Date.now()}.png`;
+      a.href = href;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+    };
+    const filename = `ai-generated-${Date.now()}.png`;
+    if (imageUrl.startsWith('data:image/') || imageUrl.startsWith('blob:')) {
+      triggerDownload(imageUrl, filename);
+      return;
+    }
+    try {
+      const response = await fetch(imageUrl);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      triggerDownload(url, filename);
       window.URL.revokeObjectURL(url);
-    } catch (err) {
-      // If CORS blocks, open in new tab
-      window.open(imageUrl, '_blank');
+    } catch {
+      const { toast } = await import('./Toast');
+      toast.error('Download Failed', 'Image host blocked direct download.');
     }
   }, []);
 
@@ -2048,7 +2109,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             </div>
           )}
           <div className="flex flex-col p-4 sm:p-6">
-            {filteredMessages.map((msg) => (
+            {filteredMessages.map((msg) => {
+              const errorInfo = !msg.isStreaming ? getMessageErrorInfo(msg) : null;
+              return (
               <div key={msg.id} className={`group mb-7 animate-in fade-in slide-in-from-bottom-2 duration-300 flex flex-col ${msg.sender === 'YOU' ? 'items-end' : 'items-start'}`}>
                 <div className={`flex items-center gap-2.5 mb-1.5 ${msg.sender === 'YOU' ? 'flex-row-reverse' : 'flex-row'}`}>
                   {msg.sender === 'AGENT' && (
@@ -2058,14 +2121,22 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     className={`inline-flex items-center gap-1.5 font-mono font-bold text-[10px] tracking-[0.18em] uppercase px-2 py-0.5 rounded border ${
                       msg.sender === 'YOU'
                         ? 'bg-[#03120c] text-[#00ff88] border-[#00ff88]/35'
-                        : 'bg-[#031018] text-[#00f0ff] border-[#00f0ff]/35'
+                        : errorInfo?.tone === 'amber'
+                          ? 'bg-[#120c02] text-[#ffaa00] border-[#ffaa00]/45'
+                          : errorInfo?.tone === 'red'
+                            ? 'bg-[#140507] text-red-400 border-red-500/45'
+                            : 'bg-[#031018] text-[#00f0ff] border-[#00f0ff]/35'
                     }`}
                   >
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${
                         msg.sender === 'YOU'
                           ? 'bg-[#00ff88] shadow-[0_0_5px_#00ff88]'
-                          : 'bg-[#00f0ff] shadow-[0_0_5px_#00f0ff]'
+                          : errorInfo?.tone === 'amber'
+                            ? 'bg-[#ffaa00] shadow-[0_0_5px_#ffaa00]'
+                            : errorInfo?.tone === 'red'
+                              ? 'bg-red-400 shadow-[0_0_5px_#f87171]'
+                              : 'bg-[#00f0ff] shadow-[0_0_5px_#00f0ff]'
                       }`}
                       aria-hidden="true"
                     />
@@ -2081,7 +2152,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   className={`relative max-w-[88%] sm:max-w-[78%] px-4 py-3 mb-2 rounded-lg backdrop-blur-sm bg-[#04080f]/92 border ${
                     msg.sender === 'YOU'
                       ? 'text-right border-slate-800/85 border-r-2 border-r-[#00ff88]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,255,136,0.06)]'
-                      : 'text-left border-slate-800/85 border-l-2 border-l-[#00f0ff]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,240,255,0.06)]'
+                      : errorInfo?.tone === 'amber'
+                        ? 'text-left border-amber-500/35 border-l-2 border-l-[#ffaa00]/90 shadow-[0_8px_24px_rgba(0,0,0,0.78),inset_0_1px_0_rgba(255,170,0,0.08)]'
+                        : errorInfo?.tone === 'red'
+                          ? 'text-left border-red-500/35 border-l-2 border-l-red-400/90 shadow-[0_8px_24px_rgba(0,0,0,0.78),inset_0_1px_0_rgba(248,113,113,0.08)]'
+                          : 'text-left border-slate-800/85 border-l-2 border-l-[#00f0ff]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,240,255,0.06)]'
                   }`}
                 >
                   {/* Subtle corner reticle ticks */}
@@ -2089,7 +2164,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     className={`pointer-events-none absolute top-0 h-2 w-2 border-t ${
                       msg.sender === 'YOU'
                         ? 'left-0 border-l border-[#00ff88]/40'
-                        : 'right-0 border-r border-[#00f0ff]/40'
+                        : errorInfo?.tone === 'amber'
+                          ? 'right-0 border-r border-[#ffaa00]/50'
+                          : errorInfo?.tone === 'red'
+                            ? 'right-0 border-r border-red-400/50'
+                            : 'right-0 border-r border-[#00f0ff]/40'
                     }`}
                     aria-hidden="true"
                   />
@@ -2097,7 +2176,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     className={`pointer-events-none absolute bottom-0 h-2 w-2 border-b ${
                       msg.sender === 'YOU'
                         ? 'left-0 border-l border-[#00ff88]/40'
-                        : 'right-0 border-r border-[#00f0ff]/40'
+                        : errorInfo?.tone === 'amber'
+                          ? 'right-0 border-r border-[#ffaa00]/50'
+                          : errorInfo?.tone === 'red'
+                            ? 'right-0 border-r border-red-400/50'
+                            : 'right-0 border-r border-[#00f0ff]/40'
                     }`}
                     aria-hidden="true"
                   />
@@ -2189,7 +2272,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                           isStreaming={msg.isStreaming && !msg.text}
                         />
                       )}
-                      {msg.sender === 'AGENT' && (msg.mode === 'create-image' || msg.mode === 'create-video') && !msg.media && (
+                      {msg.sender === 'AGENT' && (msg.mode === 'create-image' || msg.mode === 'create-video') && msg.isStreaming && !msg.media && (
                         <MediaScannerCard
                           kind={msg.mode === 'create-video' ? 'video' : 'image'}
                           progress={msg.mediaProgress}
@@ -2219,24 +2302,62 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                           }}
                         />
                       )}
-                      <div className="markdown-body text-[15px] leading-[1.7] text-[#e2e8f0] max-w-none">
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
-                          rehypePlugins={[rehypeKatex]}
-                          components={markdownComponents}
-                          skipHtml
-                          urlTransform={defaultUrlTransform}
+                      {errorInfo ? (
+                        <div
+                          className={`rounded-lg border p-3.5 space-y-2.5 bg-[#02050a]/95 ${
+                            errorInfo.tone === 'amber'
+                              ? 'border-[#ffaa00]/40'
+                              : 'border-red-500/40'
+                          }`}
                         >
-                          {msg.text}
-                        </ReactMarkdown>
-                        {/* Glowing electric cyan block streaming cursor */}
-                        {msg.isStreaming && (
-                          <span
-                            className="chat-hud-cursor inline-block w-2.5 h-[1.15em] ml-1.5 align-middle bg-[#00f0ff] rounded-[1px]"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span
+                              className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] ${
+                                errorInfo.tone === 'amber' ? 'text-[#ffaa00]' : 'text-red-400'
+                              }`}
+                            >
+                              <AlertCircle size={13} className="shrink-0" />
+                              {errorInfo.code}
+                            </span>
+                            {onRegenerateResponse && (
+                              <button
+                                type="button"
+                                onClick={() => onRegenerateResponse()}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-mono text-[10px] font-bold uppercase tracking-[0.14em] transition-all ${
+                                  errorInfo.tone === 'amber'
+                                    ? 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00] hover:bg-[#1a1103] hover:border-[#ffaa00]'
+                                    : 'bg-[#140507] border-red-500/45 text-red-300 hover:bg-[#1d080c] hover:border-red-400'
+                                }`}
+                              >
+                                <RefreshCw size={10} />
+                                Retry
+                              </button>
+                            )}
+                          </div>
+                          <p className="font-mono text-[12px] leading-relaxed text-[#cbd5e1]">
+                            {errorInfo.detail}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="markdown-body text-[15px] leading-[1.7] text-[#e2e8f0] max-w-none">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
+                            rehypePlugins={[rehypeKatex]}
+                            components={markdownComponents}
+                            skipHtml
+                            urlTransform={defaultUrlTransform}
+                          >
+                            {msg.text}
+                          </ReactMarkdown>
+                          {/* Glowing electric cyan block streaming cursor */}
+                          {msg.isStreaming && (
+                            <span
+                              className="chat-hud-cursor inline-block w-2.5 h-[1.15em] ml-1.5 align-middle bg-[#00f0ff] rounded-[1px]"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </div>
+                      )}
                       {msg.sender === 'AGENT' && msg.sources && msg.sources.length > 0 && (
                         <SourceCitationCards sources={msg.sources} onOpenPortal={mountPortal} />
                       )}
@@ -2349,7 +2470,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
             {/* Live Neural Transmission Thinking Indicator with Stop Button */}
             {isThinking && (
               <div className="flex flex-wrap items-center gap-3 mb-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -2808,7 +2930,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               </div>
               <span className={`text-2xl font-mono font-bold tabular-nums ${sessionStats.totalErrors > 0 ? 'text-red-400' : 'text-[#00ff88]'}`}>{sessionStats.totalErrors}</span>
               <div className="w-full mt-2 h-1 bg-[#020408] rounded-full overflow-hidden">
-                <div className={`h-full rounded-full transition-all duration-700 ${sessionStats.totalErrors > 0 ? 'bg-red-500' : 'bg-[#00ff88]'}`} style={{ width: sessionStats.totalErrors > 0 ? `${Math.min(sessionStats.totalErrors / 10 * 100, 100)}%` : '100%' }} />
+                <div className={`h-full rounded-full transition-all duration-700 ${sessionStats.totalErrors > 0 ? 'bg-red-500' : 'bg-[#00ff88]'}`} style={{ width: sessionStats.totalErrors > 0 ? `${Math.min(sessionStats.totalErrors / 10 * 100, 100)}%` : '0%' }} />
               </div>
             </div>
           </div>
@@ -2816,7 +2938,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           {/* Counters Row */}
           <div className="flex items-center justify-between px-4 pb-3">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-[#64748b] uppercase tracking-widest">Total Tokens</span>
+              <span className="text-[10px] text-[#64748b] uppercase tracking-widest">Est. Tokens</span>
               <span className="text-sm font-mono font-bold text-[#00f0ff] tabular-nums">{sessionStats.totalTokensUsed.toLocaleString()}</span>
             </div>
             <div className="flex items-center gap-4">
@@ -2828,9 +2950,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] text-[#64748b] uppercase tracking-wider">Session</span>
-                <span className="text-sm font-mono font-bold text-[#00ff88] tabular-nums flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#00ff88] animate-pulse inline-block" />
-                  Active
+                <span className={`text-sm font-mono font-bold tabular-nums flex items-center gap-1 ${messages.length > 0 ? 'text-[#00ff88]' : 'text-[#64748b]'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full inline-block ${messages.length > 0 ? 'bg-[#00ff88] animate-pulse' : 'bg-slate-600'}`} />
+                  {messages.length > 0 ? 'Active' : 'Idle'}
                 </span>
               </div>
             </div>

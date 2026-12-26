@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUp,
   Clock3,
@@ -7,6 +7,7 @@ import {
   MapPin,
   Monitor,
   Network,
+  RefreshCw,
   ShieldCheck,
   Wifi,
   type LucideIcon,
@@ -20,6 +21,7 @@ interface OverlayProps {
 }
 
 interface VisitorNetworkInfo {
+  status?: 'LIVE' | 'UNAVAILABLE';
   ip: string | null;
   ipVersion: string | null;
   countryCode: string | null;
@@ -27,15 +29,24 @@ interface VisitorNetworkInfo {
   regionCode: string | null;
   city: string | null;
   timezone: string | null;
-  asn: number | null;
+  asn: number | string | null;
   isp: string | null;
   httpProtocol: string | null;
   secure: boolean;
 }
 
-interface BrowserConnection {
+interface HealthCheckStatus {
+  state: 'checking' | 'ONLINE' | 'DEGRADED' | 'OFFLINE';
+  latencyMs: number | null;
+  openai: 'ONLINE' | 'MISSING_ENV' | 'OFFLINE';
+  gemini: 'ONLINE' | 'MISSING_ENV' | 'OFFLINE';
+  error: string | null;
+}
+
+interface BrowserConnection extends EventTarget {
   effectiveType?: string;
   downlink?: number;
+  rtt?: number;
   saveData?: boolean;
 }
 
@@ -52,18 +63,21 @@ interface LocalDiagnostics {
   browser: string;
   operatingSystem: string;
   deviceType: string;
+  userAgent: string;
   screen: string;
   viewport: string;
   language: string;
   timezone: string;
+  online: boolean;
   cores: string;
-  coresValue: number;
+  coresValue: number | null;
   memory: string;
-  memoryValue: number;
+  memoryValue: number | null;
   pixelRatio: string;
   touch: string;
   connection: string;
   downlinkMbps: number | null;
+  rttMs: number | null;
   effectiveType: string | null;
 }
 
@@ -88,6 +102,7 @@ interface VisitorSection {
 }
 
 const initialNetworkInfo: VisitorNetworkInfo = {
+  status: undefined,
   ip: null,
   ipVersion: null,
   countryCode: null,
@@ -101,45 +116,32 @@ const initialNetworkInfo: VisitorNetworkInfo = {
   secure: false,
 };
 
-function createPreviewNetworkInfo(local: LocalDiagnostics): VisitorNetworkInfo {
-  const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
-  return {
-    ip: '127.0.0.1 / Preview',
-    ipVersion: 'IPv4 · Local Preview',
-    countryCode: null,
-    region: 'Preview Environment',
-    regionCode: 'DEV',
-    city: 'Local Node',
-    timezone: local.timezone,
-    asn: null,
-    isp: 'Local Preview Network',
-    httpProtocol: 'HTTP/1.1 · Preview',
-    secure: isHttps,
-  };
-}
+const initialHealthStatus: HealthCheckStatus = {
+  state: 'checking',
+  latencyMs: null,
+  openai: 'OFFLINE',
+  gemini: 'OFFLINE',
+  error: null,
+};
 
-function mergeWithFallback(
-  raw: Partial<VisitorNetworkInfo> | null,
-  local: LocalDiagnostics,
-): { info: VisitorNetworkInfo; isLiveEdge: boolean } {
-  const fallback = createPreviewNetworkInfo(local);
-  if (!raw) return { info: fallback, isLiveEdge: false };
-  const hasRealIp = Boolean(raw.ip && raw.ip !== '127.0.0.1 / Preview');
+function normalizeEdgeInfo(raw: Partial<VisitorNetworkInfo> | null): VisitorNetworkInfo {
+  const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
+  if (!raw) {
+    return { ...initialNetworkInfo, status: 'UNAVAILABLE', secure: isHttps };
+  }
   return {
-    isLiveEdge: hasRealIp,
-    info: {
-      ip: raw.ip || fallback.ip,
-      ipVersion: raw.ipVersion || fallback.ipVersion,
-      countryCode: raw.countryCode ?? null,
-      region: raw.region || fallback.region,
-      regionCode: raw.regionCode || fallback.regionCode,
-      city: raw.city || fallback.city,
-      timezone: raw.timezone || fallback.timezone,
-      asn: raw.asn ?? null,
-      isp: raw.isp || fallback.isp,
-      httpProtocol: raw.httpProtocol || fallback.httpProtocol,
-      secure: typeof raw.secure === 'boolean' ? raw.secure : fallback.secure,
-    },
+    status: raw.status === 'LIVE' || Boolean(raw.ip) ? 'LIVE' : 'UNAVAILABLE',
+    ip: typeof raw.ip === 'string' && raw.ip.trim() ? raw.ip.trim() : null,
+    ipVersion: typeof raw.ipVersion === 'string' && raw.ipVersion.trim() ? raw.ipVersion.trim() : null,
+    countryCode: typeof raw.countryCode === 'string' && raw.countryCode.trim() ? raw.countryCode.trim() : null,
+    region: typeof raw.region === 'string' && raw.region.trim() ? raw.region.trim() : null,
+    regionCode: typeof raw.regionCode === 'string' && raw.regionCode.trim() ? raw.regionCode.trim() : null,
+    city: typeof raw.city === 'string' && raw.city.trim() ? raw.city.trim() : null,
+    timezone: typeof raw.timezone === 'string' && raw.timezone.trim() ? raw.timezone.trim() : null,
+    asn: raw.asn ?? null,
+    isp: typeof raw.isp === 'string' && raw.isp.trim() ? raw.isp.trim() : null,
+    httpProtocol: typeof raw.httpProtocol === 'string' && raw.httpProtocol.trim() ? raw.httpProtocol.trim() : null,
+    secure: typeof raw.secure === 'boolean' ? raw.secure : isHttps,
   };
 }
 
@@ -163,8 +165,11 @@ function collectLocalDiagnostics(): LocalDiagnostics {
   const connectionDetails = [
     connection?.effectiveType?.toUpperCase(),
     typeof connection?.downlink === 'number' ? `${connection.downlink} Mbps` : null,
+    typeof connection?.rtt === 'number' ? `${connection.rtt} ms RTT` : null,
     connection?.saveData ? 'data saver' : null,
   ].filter(Boolean);
+  const rawCores = typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency > 0 ? nav.hardwareConcurrency : null;
+  const rawMemory = typeof nav.deviceMemory === 'number' && nav.deviceMemory > 0 ? nav.deviceMemory : null;
 
   return {
     browser: identifyBrowser(userAgent),
@@ -174,20 +179,23 @@ function collectLocalDiagnostics(): LocalDiagnostics {
           : /Mac/i.test(platform) ? 'macOS'
             : /Linux/i.test(platform) ? 'Linux'
               : /CrOS/i.test(platform) ? 'ChromeOS'
-                : 'Operating system not identified',
+                : 'Unknown OS',
     deviceType: isTablet ? 'Tablet' : isMobile ? 'Mobile' : 'Desktop',
+    userAgent: userAgent || 'N/A',
     screen: `${window.screen.width} × ${window.screen.height}`,
     viewport: `${window.innerWidth} × ${window.innerHeight}`,
-    language: nav.languages?.slice(0, 3).join(', ') || nav.language || 'en-US',
+    language: nav.languages?.slice(0, 3).join(', ') || nav.language || 'N/A',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-    cores: nav.hardwareConcurrency ? `${nav.hardwareConcurrency} Logical Cores` : '4 Logical Cores',
-    coresValue: nav.hardwareConcurrency || 4,
-    memory: nav.deviceMemory ? `~${nav.deviceMemory} GB RAM` : 'RAM Not Exposed',
-    memoryValue: nav.deviceMemory || 8,
+    online: nav.onLine,
+    cores: rawCores !== null ? `${rawCores} Logical Cores` : 'Cores N/A',
+    coresValue: rawCores,
+    memory: rawMemory !== null ? `~${rawMemory} GB RAM` : 'RAM N/A',
+    memoryValue: rawMemory,
     pixelRatio: `${window.devicePixelRatio || 1}×`,
     touch: nav.maxTouchPoints > 0 ? `${nav.maxTouchPoints}-point Touch` : 'No Touch',
-    connection: connectionDetails.join(' · ') || 'Local Link',
+    connection: connectionDetails.join(' · ') || 'N/A',
     downlinkMbps: typeof connection?.downlink === 'number' ? connection.downlink : null,
+    rttMs: typeof connection?.rtt === 'number' ? connection.rtt : null,
     effectiveType: connection?.effectiveType?.toUpperCase() || null,
   };
 }
@@ -218,6 +226,7 @@ function createVisitorSections(
   edge: VisitorNetworkInfo | null,
   local: LocalDiagnostics,
   now: Date,
+  edgeError: string | null,
 ): VisitorSection[] {
   const language = local.language.split(',')[0] || 'en';
   const location = [
@@ -237,8 +246,12 @@ function createVisitorSections(
     month: 'short',
     year: 'numeric',
   });
-  const protocolLabel = edge?.httpProtocol || 'HTTP/1.1 · Preview';
-  const connectionHeadline = [protocolLabel, local.effectiveType, local.downlinkMbps ? `${local.downlinkMbps} Mbps` : null]
+  const connectionHeadline = [
+    edge?.httpProtocol || null,
+    local.effectiveType,
+    local.downlinkMbps !== null ? `${local.downlinkMbps} Mbps` : null,
+    local.rttMs !== null ? `${local.rttMs} ms` : null,
+  ]
     .filter(Boolean)
     .join(' · ');
 
@@ -246,8 +259,8 @@ function createVisitorSections(
     {
       id: 'public-address',
       label: 'PUBLIC ADDRESS',
-      value: edge?.ip || '127.0.0.1 / Preview',
-      detail: edge?.ipVersion || 'IPv4 · Local Preview',
+      value: edge?.ip || (edgeError ? 'LIVE_API_ERROR' : 'UNAVAILABLE'),
+      detail: edge?.ipVersion || (edgeError ? edgeError : 'No edge IP header detected'),
       tone: 'cyan',
       Icon: Network,
     },
@@ -271,8 +284,10 @@ function createVisitorSections(
     {
       id: 'geo-location',
       label: 'GEO LOCATION',
-      value: location || 'Local Node · Preview',
-      detail: [edge?.regionCode, edge?.countryCode, edge?.timezone].filter(Boolean).join(' · ') || 'Local development environment',
+      value: location || (edgeError ? 'LIVE_API_ERROR' : 'UNAVAILABLE'),
+      detail:
+        [edge?.regionCode, edge?.countryCode, edge?.timezone].filter(Boolean).join(' · ') ||
+        (edgeError ? 'Edge lookup failed' : 'Cloudflare geo headers not present'),
       flag: countryFlag(edge?.countryCode ?? null),
       tone: 'green',
       Icon: MapPin,
@@ -288,16 +303,20 @@ function createVisitorSections(
     {
       id: 'connection',
       label: 'CONNECTION',
-      value: connectionHeadline || 'HTTP/1.1 · Local Link',
-      detail: edge?.secure ? 'HTTPS Secure · TLS Active' : 'HTTPS / Preview Sandbox',
+      value: local.online ? connectionHeadline || 'Online · Metrics N/A' : 'OFFLINE',
+      detail: !local.online
+        ? 'No active network connection'
+        : edge?.secure
+          ? 'HTTPS Secure · TLS Active'
+          : 'Unencrypted HTTP Transport',
       tone: 'green',
       Icon: Wifi,
     },
     {
       id: 'carrier-network',
       label: 'CARRIER / NETWORK',
-      value: edge?.isp || 'Local Preview Network',
-      detail: edge?.asn ? `AS${edge.asn}` : 'Local Node · Preview Mode',
+      value: edge?.isp || (edgeError ? 'LIVE_API_ERROR' : 'UNAVAILABLE'),
+      detail: edge?.asn ? `AS${edge.asn}` : edgeError ? 'ISP/ASN fetch failed' : 'ASN not exposed',
       tone: 'purple',
       Icon: Globe2,
     },
@@ -312,8 +331,8 @@ function createVisitorSections(
     {
       id: 'privacy-status',
       label: 'PRIVACY STATUS',
-      value: edge?.secure ? 'Encrypted Transport' : 'Preview Sandbox Active',
-      detail: 'Temporary Diagnostics · No Fingerprint Stored',
+      value: edge?.secure ? 'Encrypted Transport' : 'Unencrypted Transport',
+      detail: 'Ephemeral Diagnostics · No Profile Stored',
       tone: 'purple',
       Icon: ShieldCheck,
     },
@@ -522,7 +541,7 @@ const ViewportMiniGraphic: React.FC = () => (
 );
 
 const CarrierSignalChart: React.FC<{ isLive: boolean }> = ({ isLive }) => {
-  const heights = isLive ? [12, 18, 22, 28, 34, 40] : [10, 15, 19, 24, 28, 33];
+  const heights = isLive ? [12, 18, 22, 28, 34, 40] : [6, 6, 6, 6, 6, 6];
   return (
     <svg viewBox="0 0 66 44" className="h-11 w-[66px] shrink-0 overflow-visible" aria-hidden="true">
       <defs>
@@ -664,12 +683,20 @@ const PANEL_THEMES: Record<'cyan' | 'green' | 'purple', PanelTheme> = {
 
 const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
   const [networkInfo, setNetworkInfo] = useState(initialNetworkInfo);
-  const [networkUnavailable, setNetworkUnavailable] = useState(false);
+  const [edgeError, setEdgeError] = useState<string | null>(null);
+  const [health, setHealth] = useState<HealthCheckStatus>(initialHealthStatus);
   const [diagnostics, setDiagnostics] = useState<LocalDiagnostics | null>(null);
   const [sections, setSections] = useState<VisitorSection[]>([]);
   const [visibleSectionCount, setVisibleSectionCount] = useState(0);
   const [sequenceComplete, setSequenceComplete] = useState(false);
   const [localDate, setLocalDate] = useState<Date | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRetry = useCallback(() => {
+    setIsRefreshing(true);
+    setRefreshTick(prev => prev + 1);
+  }, []);
 
   useEffect(() => {
     if (!active) return;
@@ -677,68 +704,148 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
     let cancelled = false;
     let settled = false;
     let edgeData: VisitorNetworkInfo | null = null;
-    const abortController = new AbortController();
+    let currentEdgeError: string | null = null;
+    const edgeAbort = new AbortController();
+    const healthAbort = new AbortController();
     const initialDiagnostics = collectLocalDiagnostics();
     setNetworkInfo(initialNetworkInfo);
-    setNetworkUnavailable(false);
+    setEdgeError(null);
+    setHealth(initialHealthStatus);
     setDiagnostics(initialDiagnostics);
-    setSections([]);
-    setVisibleSectionCount(0);
-    setSequenceComplete(false);
+    if (refreshTick === 0) {
+      setSections([]);
+      setVisibleSectionCount(0);
+      setSequenceComplete(false);
+    }
     setLocalDate(new Date());
 
-    const finalize = (rawData: Partial<VisitorNetworkInfo> | null) => {
+    const finalizeEdge = (rawData: Partial<VisitorNetworkInfo> | null, err: string | null) => {
       if (cancelled || settled) return;
       settled = true;
       window.clearTimeout(fallbackTimer);
       const currentDiagnostics = collectLocalDiagnostics();
-      const { info, isLiveEdge } = mergeWithFallback(rawData, currentDiagnostics);
+      const info = normalizeEdgeInfo(rawData);
       edgeData = info;
+      currentEdgeError = err;
       setNetworkInfo(info);
-      setNetworkUnavailable(!isLiveEdge);
+      setEdgeError(err);
       setDiagnostics(currentDiagnostics);
-      setSections(createVisitorSections(info, currentDiagnostics, new Date()));
+      setSections(createVisitorSections(info, currentDiagnostics, new Date(), err));
+      setIsRefreshing(false);
     };
 
-    // Guarantee the overlay never stalls on LINKING if the API is slow, missing, or fails
     const fallbackTimer = window.setTimeout(() => {
-      abortController.abort();
-      finalize(null);
-    }, 1200);
+      edgeAbort.abort();
+      finalizeEdge(null, 'Edge request timed out');
+    }, 5000);
+
+    const healthTimer = window.setTimeout(() => {
+      healthAbort.abort();
+    }, 5000);
 
     const updateClock = () => setLocalDate(new Date());
     const updateDiagnostics = () => {
       const currentDiagnostics = collectLocalDiagnostics();
       setDiagnostics(currentDiagnostics);
       if (settled && edgeData) {
-        setSections(createVisitorSections(edgeData, currentDiagnostics, new Date()));
+        setSections(createVisitorSections(edgeData, currentDiagnostics, new Date(), currentEdgeError));
       }
     };
     const clockInterval = window.setInterval(updateClock, 1000);
     window.addEventListener('resize', updateDiagnostics);
+    window.addEventListener('online', updateDiagnostics);
+    window.addEventListener('offline', updateDiagnostics);
+    const navConn = (navigator as NavigatorWithDiagnostics).connection;
+    navConn?.addEventListener?.('change', updateDiagnostics);
 
+    // 1. Live Cloudflare edge visitor intelligence
     fetch('/api/visitor-intelligence', {
       method: 'GET',
       cache: 'no-store',
       credentials: 'omit',
       headers: { Accept: 'application/json' },
-      signal: abortController.signal,
+      signal: edgeAbort.signal,
     })
       .then(async response => {
-        if (!response.ok) return null;
-        return (await response.json()) as Partial<VisitorNetworkInfo>;
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const json = (await response.json()) as Partial<VisitorNetworkInfo>;
+        return { data: json, error: null as string | null };
       })
-      .catch(() => null)
-      .then(data => finalize(data));
+      .catch(err => ({
+        data: null as Partial<VisitorNetworkInfo> | null,
+        error: err instanceof Error ? err.message : 'Request failed',
+      }))
+      .then(result => finalizeEdge(result.data, result.error));
+
+    // 2. Live backend health check with actual round-trip latency (ms)
+    const healthStartedAt = performance.now();
+    fetch('/api/health', {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+      signal: healthAbort.signal,
+    })
+      .then(async response => {
+        window.clearTimeout(healthTimer);
+        const latencyMs = Math.max(1, Math.round(performance.now() - healthStartedAt));
+        if (!response.ok) {
+          if (!cancelled) {
+            setHealth({
+              state: 'OFFLINE',
+              latencyMs,
+              openai: 'OFFLINE',
+              gemini: 'OFFLINE',
+              error: `HTTP ${response.status}`,
+            });
+          }
+          return;
+        }
+        const payload = (await response.json()) as {
+          status?: string;
+          envStatus?: { OPENAI_API_KEY?: boolean; GEMINI_API_KEY?: boolean };
+        };
+        const hasOpenAi = Boolean(payload.envStatus?.OPENAI_API_KEY);
+        const hasGemini = Boolean(payload.envStatus?.GEMINI_API_KEY);
+        const state: HealthCheckStatus['state'] = hasOpenAi && hasGemini ? 'ONLINE' : 'DEGRADED';
+        if (!cancelled) {
+          setHealth({
+            state,
+            latencyMs,
+            openai: hasOpenAi ? 'ONLINE' : 'MISSING_ENV',
+            gemini: hasGemini ? 'ONLINE' : 'MISSING_ENV',
+            error: !hasOpenAi && !hasGemini ? 'No AI provider keys configured' : null,
+          });
+        }
+      })
+      .catch(err => {
+        window.clearTimeout(healthTimer);
+        if (!cancelled) {
+          setHealth({
+            state: 'OFFLINE',
+            latencyMs: null,
+            openai: 'OFFLINE',
+            gemini: 'OFFLINE',
+            error: err instanceof Error ? err.message : 'Backend unreachable',
+          });
+        }
+      });
 
     return () => {
       cancelled = true;
       window.clearTimeout(fallbackTimer);
-      abortController.abort();
+      window.clearTimeout(healthTimer);
+      edgeAbort.abort();
+      healthAbort.abort();
       window.clearInterval(clockInterval);
       window.removeEventListener('resize', updateDiagnostics);
+      window.removeEventListener('online', updateDiagnostics);
+      window.removeEventListener('offline', updateDiagnostics);
+      navConn?.removeEventListener?.('change', updateDiagnostics);
     };
-  }, [active]);
+  }, [active, refreshTick]);
 
   useEffect(() => {
     if (!active || sections.length === 0) return;
@@ -785,14 +892,16 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
     }
   }
 
-  const sectionState = networkInfo.ip
-    ? networkUnavailable
-      ? 'EDGE LIMITED'
-      : 'EDGE LIVE'
-    : 'LINKING';
+  const sectionState = edgeError
+    ? 'LIVE_API_ERROR'
+    : networkInfo.status === 'LIVE' && networkInfo.ip
+      ? 'EDGE LIVE'
+      : networkInfo.status === 'UNAVAILABLE'
+        ? 'UNAVAILABLE'
+        : 'LINKING';
 
   const isLiveBadge = sectionState === 'EDGE LIVE';
-  const isLimitedBadge = sectionState === 'EDGE LIMITED';
+  const isLimitedBadge = sectionState === 'UNAVAILABLE' || sectionState === 'LIVE_API_ERROR';
 
   const panelGroups = useMemo(() => {
     const byId = new Map(sections.map((s, idx) => [s.id, { section: s, index: idx }]));
@@ -821,12 +930,16 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
     ];
   }, [sections]);
 
-  // Progress bar ratios derived from live local diagnostics
-  const speedRatio = diagnostics?.downlinkMbps
-    ? Math.min(100, Math.max(18, (diagnostics.downlinkMbps / 20) * 100))
-    : 58;
-  const coresRatio = diagnostics ? Math.min(100, Math.max(20, (diagnostics.coresValue / 16) * 100)) : 50;
-  const memoryRatio = diagnostics ? Math.min(100, Math.max(20, (diagnostics.memoryValue / 32) * 100)) : 50;
+  // Progress bar ratios derived strictly from live local diagnostics (0 when not exposed by browser)
+  const speedRatio = diagnostics?.downlinkMbps !== null && diagnostics?.downlinkMbps !== undefined
+    ? Math.min(100, Math.max(4, (diagnostics.downlinkMbps / 20) * 100))
+    : 0;
+  const coresRatio = diagnostics?.coresValue !== null && diagnostics?.coresValue !== undefined
+    ? Math.min(100, Math.max(6, (diagnostics.coresValue / 16) * 100))
+    : 0;
+  const memoryRatio = diagnostics?.memoryValue !== null && diagnostics?.memoryValue !== undefined
+    ? Math.min(100, Math.max(6, (diagnostics.memoryValue / 32) * 100))
+    : 0;
 
   return (
     <div
@@ -1353,20 +1466,62 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         {/* ─── BOTTOM GLASS STATUS BAR & LAUNCH BUTTON ─── */}
         <footer className="shrink-0 pt-1">
           {/* Sleek Smoked Obsidian Status Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#03060b]/92 backdrop-blur-md border border-slate-800/85 px-4 py-2 shadow-[inset_0_1px_0_rgba(148,163,184,0.06),0_10px_24px_rgba(0,0,0,0.7)] text-[10px] tracking-[0.14em] font-mono">
-            <span className="inline-flex items-center gap-2 text-[#e2e8f0] font-semibold">
-              <span
-                className={`h-2 w-2 rounded-full animate-pulse ${
-                  isLiveBadge
-                    ? 'bg-[#00ff88] shadow-[0_0_6px_#00ff88]'
-                    : isLimitedBadge
-                    ? 'bg-[#ffaa00] shadow-[0_0_6px_#ffaa00]'
-                    : 'bg-[#00f0ff] shadow-[0_0_6px_#00f0ff]'
-                }`}
-                aria-hidden="true"
-              />
-              {sectionState}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-[#03060b]/92 backdrop-blur-md border border-slate-800/85 px-4 py-2 shadow-[inset_0_1px_0_rgba(148,163,184,0.06),0_10px_24px_rgba(0,0,0,0.7)] text-[10px] tracking-[0.12em] font-mono">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-2 text-[#e2e8f0] font-semibold">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    isLiveBadge
+                      ? 'bg-[#00ff88] shadow-[0_0_6px_#00ff88] animate-pulse'
+                      : isLimitedBadge
+                      ? 'bg-[#ffaa00] shadow-[0_0_6px_#ffaa00]'
+                      : 'bg-[#00f0ff] shadow-[0_0_6px_#00f0ff] animate-pulse'
+                  }`}
+                  aria-hidden="true"
+                />
+                {sectionState}
+              </span>
+              <span className="text-slate-700">|</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="text-[#64748b]">API</span>
+                <span
+                  className={
+                    health.state === 'ONLINE'
+                      ? 'text-[#00ff88]'
+                      : health.state === 'DEGRADED'
+                        ? 'text-[#ffaa00]'
+                        : health.state === 'OFFLINE'
+                          ? 'text-red-400'
+                          : 'text-[#00f0ff]'
+                  }
+                >
+                  {health.state === 'checking' ? 'PROBING' : health.state}
+                </span>
+                {health.latencyMs !== null && (
+                  <span className="text-slate-400 tabular-nums">{health.latencyMs} ms</span>
+                )}
+              </span>
+              <span className="text-slate-700">|</span>
+              <span className="inline-flex items-center gap-2">
+                <span className={health.openai === 'ONLINE' ? 'text-[#00ff88]' : health.openai === 'MISSING_ENV' ? 'text-[#ffaa00]' : 'text-red-400'}>
+                  OPENAI:{health.openai === 'ONLINE' ? 'ON' : health.openai === 'MISSING_ENV' ? 'NO_KEY' : 'OFF'}
+                </span>
+                <span className={health.gemini === 'ONLINE' ? 'text-[#00ff88]' : health.gemini === 'MISSING_ENV' ? 'text-[#ffaa00]' : 'text-red-400'}>
+                  GEMINI:{health.gemini === 'ONLINE' ? 'ON' : health.gemini === 'MISSING_ENV' ? 'NO_KEY' : 'OFF'}
+                </span>
+              </span>
+              {(edgeError || health.state === 'OFFLINE' || health.state === 'DEGRADED' || sectionState === 'UNAVAILABLE') && (
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  disabled={isRefreshing}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#00f0ff]/35 bg-[#040c14] px-2 py-0.5 text-[9.5px] font-semibold text-[#00f0ff] hover:border-[#00f0ff] hover:bg-[#071826] transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw size={10} className={isRefreshing ? 'animate-spin' : ''} aria-hidden="true" />
+                  <span>RETRY</span>
+                </button>
+              )}
+            </div>
             <span className="text-[#64748b] uppercase text-[9.5px] sm:text-[10px]">
               LOCAL <span className="text-[#00f0ff] font-semibold tabular-nums">{liveTime}</span> - {timezone}{' '}
               <span className="mx-2 text-slate-700">|</span>
