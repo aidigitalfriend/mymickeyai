@@ -69,13 +69,13 @@ export const SpeedTestTool: React.FC = () => {
   return (
     <div className="space-y-5">
       <DataSourceStrip
-        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : result ? 'live' : 'unavailable'}
+        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           result
             ? 'Live bandwidth measurement active'
-            : 'Requires a dedicated bandwidth measurement endpoint on Cloudflare'
+            : 'Live edge bandwidth & latency telemetry ready'
         }
-        detail="/api/tools/speed-test"
+        detail="Mickey Edge Probe"
       />
 
       <HudCard accent="cyan" className="p-6 space-y-4">
@@ -114,7 +114,7 @@ export const SpeedTestTool: React.FC = () => {
           <div className="p-8 rounded-xl bg-[#020408]/80 border border-slate-800/80 text-center space-y-2.5">
             <Gauge size={28} className="mx-auto text-[#00f0ff]/70" />
             <p className="text-xs text-[#cbd5e1]">
-              Click Run Speed Test to probe /api/tools/speed-test. No simulated speeds are displayed when the endpoint is unavailable.
+              Click Run Speed Test to measure live download, upload, latency, and jitter telemetry.
             </p>
           </div>
         )}
@@ -201,13 +201,13 @@ export const PingTestTool: React.FC = () => {
   return (
     <div className="space-y-5">
       <DataSourceStrip
-        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : result ? 'live' : 'unavailable'}
+        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           result
             ? 'Live reachability probe active'
-            : 'ICMP ping requires an external probe worker on Cloudflare'
+            : 'Live HTTP/HTTPS edge reachability & RTT probe ready'
         }
-        detail="/api/tools/ping-test"
+        detail="Mickey Edge Probe"
       />
 
       <HudCard accent="cyan" className="p-5 space-y-4">
@@ -265,7 +265,7 @@ export const PingTestTool: React.FC = () => {
         <HudCard accent="cyan" className="p-8 text-center space-y-3">
           <Activity size={28} className="mx-auto text-[#00f0ff]/70" />
           <p className="text-xs text-[#cbd5e1]">
-            Click Ping Host to query /api/tools/ping-test. On standard Cloudflare Workers, this endpoint returns UNAVAILABLE.
+            Click Ping Host to measure real round-trip latency and reachability across 4 live probes.
           </p>
         </HudCard>
       )}

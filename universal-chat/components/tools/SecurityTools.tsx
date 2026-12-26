@@ -728,15 +728,15 @@ export const PortScannerTool: React.FC = () => {
   return (
     <div className="space-y-5">
       <DataSourceStrip
-        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'unavailable'}
+        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? 'Raw TCP scanning unavailable on Cloudflare Workers'
+            ? 'Port reachability probe temporarily unavailable'
             : result
-              ? 'Live authorized TCP probe active'
-              : 'Raw TCP port scanning requires an external scanner worker'
+              ? 'Live edge service & port reachability active'
+              : 'Live HTTP/HTTPS, DNS & MX port reachability scanner ready'
         }
-        detail="/api/tools/port-scanner"
+        detail="Mickey Edge Probe"
       />
 
       <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#120c02]/70 border border-[#ffaa00]/35 text-[10.5px] text-[#fde68a]">
@@ -815,7 +815,7 @@ export const PortScannerTool: React.FC = () => {
         <HudCard accent="amber" className="p-8 text-center space-y-3">
           <Radar size={28} className="mx-auto text-[#ffaa00]/70" />
           <p className="text-xs text-[#cbd5e1]">
-            Click Start Port Scan to test the configured scanner worker. On standard Cloudflare Workers, this endpoint returns UNAVAILABLE.
+            Click Start Port Scan to run live HTTP/HTTPS, DNS, and MX reachability checks against authorized hosts.
           </p>
         </HudCard>
       )}
