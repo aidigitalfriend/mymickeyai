@@ -1,8 +1,44 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Settings, Sliders, Cpu, RefreshCw, Zap, Activity, Heart, Moon, Compass, Crown, Radio, Sparkles, AlertCircle } from 'lucide-react';
+import { Settings, Sliders, Cpu, RefreshCw, Zap, Activity, Heart, Moon, Compass, Crown, Radio, Sparkles, AlertCircle, Lock, ShieldCheck } from 'lucide-react';
 import { SettingsState, NeuralPresetConfig } from '../types';
 import { PROVIDER_CONFIG } from '../constants';
 import { AGENTS, getAgentConfig } from '../../src/agents';
+
+interface PersonaPublicProfile {
+  description: string;
+  tone: string;
+}
+
+const PERSONA_PUBLIC_PROFILES: Record<string, PersonaPublicProfile> = {
+  'comedy-king': {
+    description: 'High-energy comedic storyteller blending sharp wit, playful callbacks, and theatrical punchlines.',
+    tone: 'Theatrical Wit',
+  },
+  girlfriend: {
+    description: 'Warm, affectionate conversational partner focused on attentive listening and playful chemistry.',
+    tone: 'Warm & Affectionate',
+  },
+  lazy: {
+    description: 'Ultra-concise, low-effort straight shooter delivering compressed answers with zero filler.',
+    tone: 'Dry & Minimal',
+  },
+  'travel-buddy': {
+    description: 'Upbeat trip planner for itineraries, hidden local gems, routes, and spontaneous adventures.',
+    tone: 'Adventurous',
+  },
+  jockey: {
+    description: 'Quick-witted banter specialist serving unfiltered humor, sharp roasts, and punchy takes.',
+    tone: 'Playful Roast',
+  },
+  'emma-emotional': {
+    description: 'Calm, empathetic companion offering grounded support and thoughtful emotional clarity.',
+    tone: 'Empathetic',
+  },
+  'mrs-boss': {
+    description: 'Decisive, high-standards strategist focused on crisp execution, accountability, and results.',
+    tone: 'Executive Drive',
+  },
+};
 
 const PERSONA_ICONS: Record<NeuralPresetConfig['icon'], React.ComponentType<{ size?: number; className?: string }>> = {
   heart: Heart,
@@ -111,6 +147,15 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
     Object.entries(AGENTS).find(
       ([, p]) => p.prompt === settings.customPrompt
     )?.[0];
+
+  // Built-in non-default personas are always locked in the UI so internal prompts never leak
+  const lockedPersona =
+    (settings.agentId && settings.agentId !== 'default' && settings.agentId !== 'ai-studio'
+      ? getAgentConfig(settings.agentId)
+      : undefined) ??
+    (activePreset && activePreset !== 'default' ? getAgentConfig(activePreset) : undefined);
+
+  const isDefaultPersona = !lockedPersona || lockedPersona.id === 'default';
 
   const probeHealth = useCallback(async () => {
     abortRef.current?.abort();
@@ -351,7 +396,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
               NEURAL_CONFIG
             </h2>
             <p className="text-[8px] text-[#64748b] uppercase tracking-[0.22em] mt-0.5">
-              PROVIDER: <span className={statusMeta.textClass}>{activeProviderId.toUpperCase()}</span>
+              ENGINE: <span className={statusMeta.textClass}>{activeProviderId === 'gemini' ? 'MICKEY PRO' : 'MICKEY AI'}</span>
             </p>
           </div>
         </div>
@@ -494,23 +539,78 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
           </div>
         </div>
 
-        {/* Persona / System Prompt */}
+        {/* Persona / System Directive — Editable for DEFAULT, Locked Profile Card for built-in personas */}
         <div className="space-y-2">
-          <div className="flex justify-between items-center">
+          <div className="flex justify-between items-center gap-2">
             <h3 className="text-[#00ff88] font-bold uppercase text-[9px] tracking-[0.2em]">| System Directive</h3>
-            <span className="text-[8px] px-1.5 py-0.5 rounded bg-[#03120c] border border-[#00ff88]/30 text-[#00ff88]/85">
-              EDITABLE
-            </span>
+            {isDefaultPersona ? (
+              <span className="text-[8px] px-1.5 py-0.5 rounded bg-[#03120c] border border-[#00ff88]/30 text-[#00ff88]/85">
+                EDITABLE
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-[8px] px-1.5 py-0.5 rounded bg-[#0c0a14] border border-slate-700/90 text-slate-300 tracking-[0.14em]">
+                <Lock size={9} className="text-[#ffaa00]" />
+                LOCKED
+              </span>
+            )}
           </div>
-          <div className="relative">
-            <textarea
-              value={settings.customPrompt}
-              onChange={(e) => onChange({ ...settings, customPrompt: e.target.value })}
-              rows={5}
-              className="w-full bg-[#03060c] border border-slate-800/90 rounded-xl p-3 text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none focus:ring-1 focus:ring-[#00f0ff]/20 resize-none text-[10px] leading-relaxed transition-all"
-              placeholder="Input system instructions..."
-            />
-          </div>
+
+          {isDefaultPersona ? (
+            <div className="relative">
+              <textarea
+                value={settings.customPrompt}
+                onChange={(e) => onChange({ ...settings, customPrompt: e.target.value })}
+                rows={5}
+                className="w-full bg-[#03060c] border border-slate-800/90 rounded-xl p-3 text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none focus:ring-1 focus:ring-[#00f0ff]/20 resize-none text-[10px] leading-relaxed transition-all"
+                placeholder="Input system instructions..."
+              />
+            </div>
+          ) : (() => {
+            const persona = lockedPersona!;
+            const PersonaIcon = PERSONA_ICONS[persona.icon];
+            const accent = PERSONA_ACCENT_STYLES[persona.accentColor];
+            const publicProfile = PERSONA_PUBLIC_PROFILES[persona.id] ?? {
+              description: persona.tagline,
+              tone: persona.badgeLabel,
+            };
+            return (
+              <div className="relative min-h-[116px] rounded-xl bg-[#03060c]/95 backdrop-blur-md border border-slate-800/90 p-3.5 space-y-2.5 shadow-[inset_0_1px_0_rgba(148,163,184,0.06)] overflow-hidden">
+                <span className={`pointer-events-none absolute top-0 left-0 w-2 h-2 border-t border-l ${accent.corner}`} aria-hidden="true" />
+                <span className={`pointer-events-none absolute bottom-0 right-0 w-2 h-2 border-b border-r ${accent.corner}`} aria-hidden="true" />
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className={`p-1.5 rounded-lg border bg-[#04080f] shrink-0 ${accent.active}`}>
+                      <PersonaIcon size={13} className={accent.text} />
+                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#e2f1ff] truncate">
+                      {persona.label}
+                    </span>
+                  </div>
+                  <span className={`shrink-0 text-[7.5px] font-bold uppercase tracking-[0.14em] px-1.5 py-0.5 rounded border bg-[#04080f] border-slate-800 ${accent.text}`}>
+                    {persona.badgeLabel}
+                  </span>
+                </div>
+
+                <p className="text-[9.5px] text-[#94a3b8] leading-relaxed line-clamp-2">
+                  {publicProfile.description}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-800/90 bg-[#040a14] text-[8px] uppercase tracking-[0.12em] text-cyan-300">
+                    Tone: {publicProfile.tone}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-800/90 bg-[#040a14] text-[8px] uppercase tracking-[0.12em] text-amber-300 tabular-nums">
+                    Temp: {settings.temperature}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-500/30 bg-[#03120c] text-[8px] uppercase tracking-[0.12em] text-emerald-300">
+                    <ShieldCheck size={9} />
+                    Character Locked
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Agent Persona Modes (Quick Presets loaded from src/agents/) */}
@@ -611,7 +711,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
               </span>
             </div>
             <p className="text-[9px] text-[#64748b] leading-relaxed">
-              Uses the active provider&apos;s native maximum output limit automatically.
+              Uses the active engine&apos;s native maximum output limit automatically.
             </p>
           </div>
         </div>

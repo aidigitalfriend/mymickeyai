@@ -128,9 +128,11 @@ class RealtimeVoiceService {
   private isUserSpeaking = false;
   private isAgentSpeaking = false;
   private isResponseActive = false;
+  private hasEmittedAudio = false;
   private sawOutputBufferEvent = false;
   private smoothedLevel = 0;
   private currentAgentTranscript = '';
+  private lastConfig: RealtimeVoiceConfig = {};
 
   setCallbacks(callbacks: RealtimeCallbacks): void {
     this.callbacks = callbacks;
@@ -361,6 +363,7 @@ class RealtimeVoiceService {
 
       case 'output_audio_buffer.started':
         this.sawOutputBufferEvent = true;
+        this.hasEmittedAudio = true;
         this.isAgentSpeaking = true;
         this.callbacks.onAgentStartSpeaking?.();
         this.setStatus('speaking');
@@ -378,6 +381,7 @@ class RealtimeVoiceService {
       case 'response.audio_transcript.delta':
       case 'response.output_audio_transcript.delta':
         if (typeof data.delta === 'string' && data.delta) {
+          this.hasEmittedAudio = true;
           this.currentAgentTranscript += data.delta;
           this.callbacks.onAgentTranscript?.(data.delta, false);
           if (!this.sawOutputBufferEvent && !this.isAgentSpeaking) {
@@ -437,6 +441,7 @@ class RealtimeVoiceService {
    */
   async connect(config: RealtimeVoiceConfig = {}): Promise<void> {
     this.disconnect({ silent: true });
+    this.lastConfig = { ...config };
     const mySession = ++this.sessionSeq;
     this.isMuted = false;
     this.setStatus('connecting');
@@ -602,6 +607,36 @@ class RealtimeVoiceService {
     }
   }
 
+  /** Switch the active voice immediately, updating session config or seamlessly reconnecting. */
+  async updateVoice(voice: RealtimeVoiceName): Promise<'updated' | 'reconnected' | 'idle'> {
+    this.lastConfig = { ...this.lastConfig, voice };
+    if (!this.isConnected) {
+      return 'idle';
+    }
+    if (!this.hasEmittedAudio && this.dc && this.dc.readyState === 'open') {
+      const sent = this.sendEvent({
+        type: 'session.update',
+        session: {
+          type: 'realtime',
+          audio: {
+            output: { voice },
+          },
+        },
+      });
+      if (sent) {
+        return 'updated';
+      }
+    }
+    const preserveMuted = this.isMuted;
+    const preserveSpeaker = this.isSpeakerOn;
+    await this.connect({ ...this.lastConfig, voice });
+    if (preserveMuted) {
+      this.setMuted(true);
+    }
+    this.setSpeakerOn(preserveSpeaker);
+    return 'reconnected';
+  }
+
   /** Toggle microphone mute on the live WebRTC track. */
   setMuted(muted: boolean): void {
     this.isMuted = muted;
@@ -747,6 +782,7 @@ class RealtimeVoiceService {
     this.isUserSpeaking = false;
     this.isAgentSpeaking = false;
     this.isResponseActive = false;
+    this.hasEmittedAudio = false;
     this.sawOutputBufferEvent = false;
     this.currentAgentTranscript = '';
   }

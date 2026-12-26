@@ -64,6 +64,26 @@ export const realtimeSessionService = {
 
     return data as RealtimeSessionResponse;
   },
+
+  /** Fetch a short neural audio sample for voice preview in the live call selector. */
+  async previewVoice(voice: string, text?: string): Promise<Blob | null> {
+    try {
+      const res = await fetch('/api/voice/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          voice,
+          text: text || "Hello, how are you? I'm Mickey AI, ready whenever you are.",
+        }),
+      });
+      if (!res.ok) return null;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('audio')) return null;
+      return await res.blob();
+    } catch {
+      return null;
+    }
+  },
 };
 
 export default realtimeSessionService;

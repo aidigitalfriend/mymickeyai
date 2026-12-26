@@ -3402,6 +3402,71 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     });
   }
 
+  // White-labeled live voice preview endpoint (POST /api/voice/preview)
+  if (path === '/api/voice/preview' && request.method === 'POST') {
+    const openaiKey = getEnv(env, 'OPENAI_API_KEY');
+    if (!openaiKey) {
+      return unavailableResponse('Voice preview is temporarily unavailable.', 503);
+    }
+    const body = await readJson(request);
+    const rawVoice = typeof body.voice === 'string' ? body.voice.trim().toLowerCase() : 'alloy';
+    const voice = REALTIME_VOICES.has(rawVoice) ? rawVoice : 'alloy';
+    const previewText =
+      typeof body.text === 'string' && body.text.trim()
+        ? body.text.trim().slice(0, 220)
+        : "Hello, how are you? I'm Mickey AI, ready whenever you are.";
+    const openAiBaseUrl = envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
+
+    const ttsFallbackVoiceMap: Record<string, string> = {
+      ash: 'onyx',
+      verse: 'echo',
+      echo: 'echo',
+      ballad: 'fable',
+      shimmer: 'shimmer',
+      sage: 'nova',
+      coral: 'nova',
+      alloy: 'alloy',
+    };
+
+    const requestSpeech = async (model: string, speechVoice: string): Promise<Response> =>
+      fetch(`${openAiBaseUrl}/audio/speech`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${openaiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          voice: speechVoice,
+          input: previewText,
+          response_format: 'mp3',
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+    try {
+      let upstream = await requestSpeech('gpt-4o-mini-tts', voice);
+      if (!upstream.ok) {
+        upstream = await requestSpeech('tts-1', ttsFallbackVoiceMap[voice] || 'alloy');
+      }
+      if (!upstream.ok || !upstream.body) {
+        logServerIssue('voice-preview', `Voice preview synthesis failed with status ${upstream.status}.`);
+        return unavailableResponse('Voice preview is temporarily unavailable.', 502);
+      }
+      return new Response(upstream.body, {
+        headers: {
+          'Content-Type': upstream.headers.get('content-type') || 'audio/mpeg',
+          'Cache-Control': 'private, max-age=300',
+        },
+      });
+    } catch (err) {
+      logServerIssue('voice-preview', 'Voice preview synthesis failed.', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return unavailableResponse('Voice preview is temporarily unavailable.', 502);
+    }
+  }
+
   // ElevenLabs real-time TTS endpoint (/api/voice/tts & /api/tts alias)
   if ((path === '/api/voice/tts' || path === '/api/tts') && request.method === 'POST') {
     const elevenLabsKey = getEnv(env, 'ELEVENLABS_API_KEY');

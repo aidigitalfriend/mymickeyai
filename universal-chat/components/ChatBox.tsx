@@ -275,16 +275,162 @@ function normalizeMarkdownForDisplay(raw: string, isStreaming?: boolean): string
 
   let text = normalized.join('');
   if (isStreaming) {
-    // Prevent flashing lone incomplete heading hashes or dangling "**" at stream tail
+    // Prevent flashing lone incomplete heading hashes, dangling "**", or unclosed inline backticks at stream tail
     text = text.replace(/\n#{1,6}\s*$/, '');
     const fenceCount = (text.match(/```/g) || []).length;
-    if (fenceCount % 2 === 0 && /\*\*$/.test(text)) {
-      const boldPairs = (text.match(/\*\*/g) || []).length;
-      if (boldPairs % 2 === 1) text = text.slice(0, -2);
+    if (fenceCount % 2 === 1) {
+      // Close an in-progress fenced code block cleanly so syntax-highlighted card renders progressively without raw backtick flicker
+      text = `${text}\n\`\`\``;
+    } else {
+      if (/\*\*$/.test(text)) {
+        const boldPairs = (text.match(/\*\*/g) || []).length;
+        if (boldPairs % 2 === 1) text = text.slice(0, -2);
+      }
+      if (/`$/.test(text) && !/``$/.test(text)) {
+        const singleTicks = (text.match(/`/g) || []).length;
+        if (singleTicks % 2 === 1) text = text.slice(0, -1);
+      }
     }
   }
   return text;
 }
+
+// ============================================================================
+// SMOOTH REAL-TIME TYPEWRITER MARKDOWN STREAMING BUFFER
+// ============================================================================
+interface TypewriterMarkdownProps {
+  text: string;
+  isStreaming?: boolean;
+  animateReveal: boolean;
+  components: Components;
+  onRevealTick?: () => void;
+}
+
+const TypewriterMarkdown: React.FC<TypewriterMarkdownProps> = React.memo(({
+  text,
+  isStreaming,
+  animateReveal,
+  components,
+  onRevealTick,
+}) => {
+  const [revealedLen, setRevealedLen] = useState<number>(() => (animateReveal ? 0 : text.length));
+  const revealedLenRef = useRef<number>(animateReveal ? 0 : text.length);
+  const targetTextRef = useRef<string>(text);
+  const onRevealTickRef = useRef(onRevealTick);
+  targetTextRef.current = text;
+  onRevealTickRef.current = onRevealTick;
+
+  useEffect(() => {
+    if (!animateReveal) {
+      if (revealedLenRef.current !== text.length) {
+        revealedLenRef.current = text.length;
+        setRevealedLen(text.length);
+      }
+      return;
+    }
+
+    if (text.length < revealedLenRef.current) {
+      revealedLenRef.current = text.length;
+      setRevealedLen(text.length);
+      return;
+    }
+
+    if (revealedLenRef.current >= text.length) {
+      return;
+    }
+
+    let rafId: number | null = null;
+    let lastTick = performance.now();
+    const STEP_INTERVAL_MS = 16;
+
+    const step = (now: number) => {
+      const target = targetTextRef.current;
+      const cur = revealedLenRef.current;
+      if (cur >= target.length) {
+        rafId = null;
+        return;
+      }
+
+      if (now - lastTick >= STEP_INTERVAL_MS) {
+        lastTick = now;
+        const remaining = target.length - cur;
+        let advance =
+          remaining <= 28
+            ? 2
+            : remaining <= 96
+              ? 4
+              : remaining <= 260
+                ? 8
+                : remaining <= 680
+                  ? 16
+                  : Math.min(44, Math.ceil(remaining / 26));
+
+        let next = Math.min(target.length, cur + advance);
+
+        // Snap slightly to nearby space/newline for crisp line-by-line cadence
+        if (next < target.length && remaining > 12) {
+          const lookAhead = target.slice(next, Math.min(target.length, next + 4));
+          const boundaryOffset = lookAhead.search(/[\s\n]/);
+          if (boundaryOffset > 0 && boundaryOffset <= 3) {
+            next += boundaryOffset + 1;
+          }
+        }
+
+        // Never slice through a UTF-16 surrogate pair (e.g. emoji)
+        if (next > 0 && next < target.length) {
+          const prevCode = target.charCodeAt(next - 1);
+          if (prevCode >= 0xd800 && prevCode <= 0xdbff) {
+            next = Math.min(target.length, next + 1);
+          }
+        }
+
+        revealedLenRef.current = next;
+        setRevealedLen(next);
+        onRevealTickRef.current?.();
+      }
+
+      if (revealedLenRef.current < targetTextRef.current.length) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        rafId = null;
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [text, animateReveal]);
+
+  const visibleText = animateReveal ? text.slice(0, revealedLen) : text;
+  const isActivelyTyping = Boolean(isStreaming) || (animateReveal && revealedLen < text.length);
+  const displayMarkdown = useMemo(
+    () => normalizeMarkdownForDisplay(visibleText, isActivelyTyping),
+    [visibleText, isActivelyTyping],
+  );
+
+  return (
+    <div className="markdown-body text-[15px] leading-[1.74] text-[#e2f1ff] max-w-none">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
+        rehypePlugins={[rehypeKatex]}
+        components={components}
+        skipHtml
+        urlTransform={defaultUrlTransform}
+      >
+        {displayMarkdown}
+      </ReactMarkdown>
+      {isActivelyTyping && (
+        <span className="chat-hud-cursor" aria-hidden="true">
+          ▍
+        </span>
+      )}
+    </div>
+  );
+});
+TypewriterMarkdown.displayName = 'TypewriterMarkdown';
 
 // ============================================================================
 // INTERACTIVE CODE BLOCK — Preview, Edit, Copy, Download, Share + Expand Modal
@@ -1239,6 +1385,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
   const savedMemoryCount = useMemo(() => getTotalSavedMemoryCount(unifiedMemory), [unifiedMemory]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const isNearBottomRef = useRef(true);
+  const historicalMsgIdsRef = useRef<Set<string> | null>(null);
+  const animatedMsgIdsRef = useRef<Set<string>>(new Set());
+  const wasThinkingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const providerDropdownRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -1640,14 +1790,50 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    if (scrollRef.current && agentSettings.workspaceMode === 'CHAT') {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  // Track newly arriving / streaming assistant messages so history never re-types
+  if (historicalMsgIdsRef.current === null) {
+    historicalMsgIdsRef.current = new Set(messages.map((m) => m.id));
+  } else {
+    const unseen = messages.filter(
+      (m) => !historicalMsgIdsRef.current!.has(m.id) && !animatedMsgIdsRef.current.has(m.id),
+    );
+    if (unseen.length > 0) {
+      const isBulkHistoryLoad = unseen.length > 1 && !unseen.some((m) => m.isStreaming);
+      for (const m of unseen) {
+        if (
+          !isBulkHistoryLoad &&
+          m.sender === 'AGENT' &&
+          (m.isStreaming || isThinking || wasThinkingRef.current)
+        ) {
+          animatedMsgIdsRef.current.add(m.id);
+        } else {
+          historicalMsgIdsRef.current.add(m.id);
+        }
+      }
     }
-  }, [messages, isThinking, agentSettings.workspaceMode]);
+  }
+  wasThinkingRef.current = isThinking;
+
+  const handleMessagesScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distanceFromBottom <= 120;
+  }, []);
+
+  const scrollToBottomIfNear = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || agentSettings.workspaceMode !== 'CHAT' || !isNearBottomRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [agentSettings.workspaceMode]);
+
+  useEffect(() => {
+    scrollToBottomIfNear();
+  }, [messages, isThinking, scrollToBottomIfNear]);
 
   const handleSend = () => {
     if (!inputText.trim() || isThinking) return;
+    isNearBottomRef.current = true;
     onSend(inputText.trim());
     setInputText("");
     // Reset textarea height after sending
@@ -2303,7 +2489,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
       <div className="flex-1 flex flex-col relative overflow-hidden min-h-0 z-10">
         {/* CHAT VIEW */}
-        <div className={`absolute inset-0 flex flex-col overflow-y-auto custom-scrollbar transition-opacity duration-300 ${agentSettings.workspaceMode === 'CHAT' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`} ref={scrollRef}>
+        <div
+          className={`absolute inset-0 flex flex-col overflow-y-auto custom-scrollbar transition-opacity duration-300 ${agentSettings.workspaceMode === 'CHAT' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`}
+          ref={scrollRef}
+          onScroll={handleMessagesScroll}
+        >
           {/* Message count telemetry header - non-sticky so it scrolls with content */}
           {messages.length > 0 && (
             <div className="relative flex-shrink-0 flex items-center justify-between px-4 sm:px-6 py-2 bg-[#020408]/92 backdrop-blur-sm border-b border-slate-800/80">
@@ -2550,7 +2740,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                         </div>
                       </div>
                       {msg.text.trim() && (
-                        <div className="markdown-body text-[15px] leading-[1.7] text-[#e2e8f0] max-w-none">
+                        <div className="markdown-body text-[15px] leading-[1.74] text-[#e2f1ff] max-w-none">
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
                             rehypePlugins={[rehypeKatex]}
@@ -2673,24 +2863,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                           </p>
                         </div>
                       ) : (
-                        <div className="markdown-body text-[15px] leading-[1.7] text-[#e2e8f0] max-w-none">
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
-                            rehypePlugins={[rehypeKatex]}
-                            components={markdownComponents}
-                            skipHtml
-                            urlTransform={defaultUrlTransform}
-                          >
-                            {normalizeMarkdownForDisplay(msg.text, msg.isStreaming)}
-                          </ReactMarkdown>
-                          {/* Glowing electric cyan block streaming cursor */}
-                          {msg.isStreaming && (
-                            <span
-                              className="chat-hud-cursor inline-block w-2.5 h-[1.15em] ml-1.5 align-middle bg-[#00f0ff] rounded-[1px]"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </div>
+                        <TypewriterMarkdown
+                          text={msg.text}
+                          isStreaming={msg.isStreaming}
+                          animateReveal={msg.sender === 'AGENT' && animatedMsgIdsRef.current.has(msg.id)}
+                          components={markdownComponents}
+                          onRevealTick={scrollToBottomIfNear}
+                        />
                       )}
                       {msg.sender === 'AGENT' && msg.sources && msg.sources.length > 0 && (
                         <SourceCitationCards sources={msg.sources} onOpenPortal={mountPortal} />

@@ -222,10 +222,21 @@ select {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-  color: #dcebf7;
+  color: #e2f1ff;
   font-size: 15px;
   line-height: 1.74;
   letter-spacing: 0.008em;
+}
+
+.chat-hud-cursor {
+  display: inline-block;
+  margin-left: 0.16em;
+  color: #22d3ee;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: -0.04em;
+  text-shadow: 0 0 8px rgba(34, 211, 238, 0.55);
+  user-select: none;
 }
 
 .markdown-body > :first-child {
@@ -238,7 +249,7 @@ select {
 
 .markdown-body p {
   margin: 0.68em 0;
-  color: #d8e7f4;
+  color: #dbeafe;
 }
 
 .markdown-body h1,
@@ -256,60 +267,62 @@ select {
 
 .markdown-body h1 {
   margin: 1.3em 0 0.6em;
-  padding: 0 0 0.34em 0.55em;
-  border-left: 2px solid #00f0ff;
-  border-bottom: 1px solid transparent;
-  background-image: linear-gradient(90deg, rgba(0, 240, 255, 0.72), rgba(0, 255, 136, 0.28), transparent 92%);
+  padding: 0 0 0.36em 0.62em;
+  border-left: 2px solid #22d3ee;
+  background-image: linear-gradient(90deg, rgba(34, 211, 238, 0.78), rgba(52, 211, 153, 0.34), transparent 94%);
   background-repeat: no-repeat;
   background-position: 0 100%;
   background-size: 100% 1px;
   font-size: 1.54em;
-  color: #67f5ff;
-  text-shadow: 0 0 10px rgba(0, 240, 255, 0.34);
+  color: #67e8f9;
+  text-shadow: 0 0 10px rgba(34, 211, 238, 0.34);
 }
 
 .markdown-body h2 {
   margin: 1.2em 0 0.52em;
-  padding: 0 0 0.28em 0.5em;
-  border-left: 2px solid #10f0a0;
-  background-image: linear-gradient(90deg, rgba(16, 240, 160, 0.62), rgba(0, 240, 255, 0.16), transparent 88%);
+  padding: 0 0 0.3em 0.56em;
+  border-left: 2px solid #34d399;
+  background-image: linear-gradient(90deg, rgba(52, 211, 153, 0.72), rgba(34, 211, 238, 0.22), transparent 90%);
   background-repeat: no-repeat;
   background-position: 0 100%;
   background-size: 100% 1px;
   font-size: 1.3em;
-  color: #5ef5be;
-  text-shadow: 0 0 8px rgba(16, 240, 160, 0.26);
+  color: #6ee7b7;
+  text-shadow: 0 0 8px rgba(52, 211, 153, 0.28);
 }
 
 .markdown-body h3 {
   margin: 1.05em 0 0.42em;
-  padding-left: 0.5em;
+  padding: 0 0 0.22em 0.54em;
   border-left: 2px solid #a78bfa;
-  background-image: linear-gradient(90deg, rgba(167, 139, 250, 0.45), transparent 72%);
+  background-image: linear-gradient(90deg, rgba(167, 139, 250, 0.62), rgba(34, 211, 238, 0.16), transparent 82%);
   background-repeat: no-repeat;
   background-position: 0 100%;
   background-size: 100% 1px;
-  padding-bottom: 0.18em;
   font-size: 1.12em;
-  color: #d4c5ff;
-  text-shadow: 0 0 7px rgba(167, 139, 250, 0.24);
+  color: #c4b5fd;
+  text-shadow: 0 0 8px rgba(167, 139, 250, 0.26);
 }
 
 .markdown-body h4 {
-  margin: 0.9em 0 0.35em;
-  padding-left: 0.5em;
+  margin: 0.9em 0 0.36em;
+  padding: 0 0 0.18em 0.52em;
   border-left: 2px solid #fbbf24;
+  background-image: linear-gradient(90deg, rgba(251, 191, 36, 0.55), transparent 72%);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 100% 1px;
   font-size: 0.96em;
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: #fcd34d;
-  text-shadow: 0 0 6px rgba(251, 191, 36, 0.24);
+  text-shadow: 0 0 7px rgba(251, 191, 36, 0.26);
 }
 
 .markdown-body h5 {
   margin: 0.78em 0 0.3em;
-  color: #b9d7ee;
+  color: #bae6fd;
   font-size: 0.96em;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -323,12 +336,15 @@ select {
 }
 
 .markdown-body strong {
-  color: #7df9ff;
+  color: #67e8f9;
   font-weight: 700;
   letter-spacing: 0.014em;
-  text-shadow: 0 0 7px rgba(0, 240, 255, 0.32);
-  border-bottom: 1px solid rgba(0, 240, 255, 0.34);
-  padding-bottom: 0.5px;
+  text-shadow: 0 0 8px rgba(34, 211, 238, 0.34);
+  background-image: linear-gradient(90deg, rgba(34, 211, 238, 0.65), rgba(251, 191, 36, 0.55));
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 100% 1px;
+  padding-bottom: 1px;
 }
 
 .markdown-body h1 strong,
@@ -337,13 +353,15 @@ select {
 .markdown-body h4 strong,
 .markdown-body a strong {
   color: inherit;
-  border-bottom: 0;
+  background-image: none;
+  padding-bottom: 0;
   text-shadow: inherit;
 }
 
 .markdown-body em {
-  color: #f3e8ff;
+  color: rgba(110, 231, 183, 0.92);
   font-style: italic;
+  text-shadow: 0 0 6px rgba(52, 211, 153, 0.2);
 }
 
 .markdown-body del {
@@ -354,11 +372,11 @@ select {
 
 .markdown-inline-code,
 .markdown-body kbd {
-  border: 1px solid rgba(0, 240, 255, 0.36);
+  border: 1px solid rgba(34, 211, 238, 0.42);
   border-radius: 5px;
-  background: rgba(3, 14, 24, 0.94);
-  color: #7df9ff;
-  box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.08), 0 0 6px rgba(0, 240, 255, 0.12);
+  background: rgba(8, 51, 68, 0.44);
+  color: #fde68a;
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.1), 0 0 6px rgba(34, 211, 238, 0.12);
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.85em;
   letter-spacing: 0.015em;
@@ -368,11 +386,28 @@ select {
 
 .markdown-body .markdown-list {
   margin: 0.72em 0;
-  padding-left: 1.55em;
+  padding-left: 1.45em;
 }
 
 .markdown-body .markdown-list--unordered {
-  list-style-type: disc;
+  list-style: none;
+  padding-left: 1.35em;
+}
+
+.markdown-body .markdown-list--unordered > li:not(.markdown-task-item) {
+  position: relative;
+}
+
+.markdown-body .markdown-list--unordered > li:not(.markdown-task-item)::before {
+  content: '';
+  position: absolute;
+  left: -1em;
+  top: 0.66em;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: #22d3ee;
+  box-shadow: 0 0 7px rgba(34, 211, 238, 0.75);
 }
 
 .markdown-body .markdown-list--ordered {
@@ -383,18 +418,21 @@ select {
   margin: 0.3em 0;
 }
 
+.markdown-body .markdown-list .markdown-list--unordered > li:not(.markdown-task-item)::before {
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.7);
+  width: 4px;
+  height: 4px;
+}
+
 .markdown-body .markdown-list .markdown-list li::marker {
   color: #34d399;
 }
 
 .markdown-body li {
-  margin: 0.28em 0;
+  margin: 0.3em 0;
   padding-left: 0.2em;
-  color: #d6e6f3;
-}
-
-.markdown-body .markdown-list--unordered > li::marker {
-  color: #22d3ee;
+  color: #dbeafe;
 }
 
 .markdown-body .markdown-list--ordered > li::marker {
@@ -420,27 +458,29 @@ select {
   align-items: center;
   justify-content: center;
   margin-top: 0.35em;
-  border: 1px solid rgba(0, 240, 255, 0.4);
+  border: 1px solid rgba(34, 211, 238, 0.48);
   border-radius: 3px;
   background: rgba(2, 8, 16, 0.9);
   color: #04100d;
 }
 
 .markdown-task-check.is-checked {
-  border-color: #10f0a0;
-  background: #10f0a0;
-  box-shadow: 0 0 6px rgba(16, 240, 160, 0.35);
+  border-color: #34d399;
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.45);
 }
 
 .markdown-body blockquote {
   margin: 0.95em 0;
-  border-left: 2px solid #00f0ff;
-  border-top: 1px solid rgba(0, 240, 255, 0.14);
-  border-bottom: 1px solid rgba(167, 139, 250, 0.14);
+  border-left: 2px solid #22d3ee;
+  border-top: 1px solid rgba(34, 211, 238, 0.18);
+  border-right: 1px solid rgba(167, 139, 250, 0.14);
+  border-bottom: 1px solid rgba(52, 211, 153, 0.18);
   border-radius: 0 8px 8px 0;
-  background: linear-gradient(90deg, rgba(0, 240, 255, 0.075), rgba(124, 58, 237, 0.03) 55%, transparent);
-  padding: 0.58em 0.95em;
-  color: #c8def0;
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.085), rgba(139, 92, 246, 0.04) 58%, rgba(2, 8, 16, 0.65));
+  box-shadow: inset 2px 0 10px rgba(34, 211, 238, 0.1);
+  padding: 0.6em 0.98em;
+  color: #cfe4f7;
 }
 
 .markdown-body blockquote > :first-child {
@@ -455,31 +495,32 @@ select {
   height: 1px;
   margin: 1.3em 0;
   border: 0;
-  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.65) 28%, rgba(16, 240, 160, 0.5) 55%, rgba(167, 139, 250, 0.45) 76%, transparent);
+  background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.7) 26%, rgba(52, 211, 153, 0.55) 52%, rgba(167, 139, 250, 0.5) 76%, transparent);
 }
 
 .markdown-body .markdown-link,
 .markdown-body a {
-  color: #67f5ff;
+  color: #67e8f9;
   overflow-wrap: anywhere;
   text-decoration: underline;
-  text-decoration-color: rgba(0, 240, 255, 0.45);
+  text-decoration-color: rgba(34, 211, 238, 0.52);
   text-underline-offset: 3px;
 }
 
 .markdown-body a:hover {
-  color: #b5fbff;
-  text-decoration-color: #00f0ff;
+  color: #a5f3fc;
+  text-decoration-color: #22d3ee;
+  text-shadow: 0 0 7px rgba(34, 211, 238, 0.35);
 }
 
 .markdown-table-wrap {
   max-width: 100%;
   margin: 1em 0;
   overflow-x: auto;
-  border: 1px solid rgba(0, 240, 255, 0.34);
+  border: 1px solid rgba(34, 211, 238, 0.38);
   border-radius: 10px;
-  background: rgba(2, 6, 12, 0.94);
-  box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.06), 0 10px 28px rgba(0, 0, 0, 0.62);
+  background: rgba(2, 7, 14, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.08), 0 10px 28px rgba(0, 0, 0, 0.66);
   scrollbar-width: thin;
 }
 
@@ -493,8 +534,8 @@ select {
 
 .markdown-table-wrap th,
 .markdown-table-wrap td {
-  border-bottom: 1px solid rgba(0, 240, 255, 0.14);
-  border-right: 1px solid rgba(148, 163, 184, 0.1);
+  border-bottom: 1px solid rgba(34, 211, 238, 0.16);
+  border-right: 1px solid rgba(148, 163, 184, 0.12);
   padding: 0.64em 0.92em;
   vertical-align: top;
 }
@@ -505,9 +546,9 @@ select {
 }
 
 .markdown-table-wrap th {
-  background: linear-gradient(180deg, rgba(3, 18, 28, 0.98), rgba(2, 10, 18, 0.98));
-  border-bottom: 1px solid rgba(0, 240, 255, 0.42);
-  color: #67f5ff;
+  background: linear-gradient(180deg, rgba(6, 26, 40, 0.98), rgba(3, 13, 24, 0.98));
+  border-bottom: 1px solid rgba(34, 211, 238, 0.48);
+  color: #67e8f9;
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.8em;
   text-transform: uppercase;
@@ -515,8 +556,16 @@ select {
   font-weight: 700;
 }
 
+.markdown-table-wrap th:nth-child(2n) {
+  color: #6ee7b7;
+}
+
+.markdown-table-wrap th:nth-child(3n) {
+  color: #c4b5fd;
+}
+
 .markdown-table-wrap td {
-  color: #d6e6f3;
+  color: #dbeafe;
 }
 
 .markdown-table-wrap tbody td:first-child {
@@ -525,11 +574,11 @@ select {
 }
 
 .markdown-table-wrap tbody tr:nth-child(even) td {
-  background: rgba(8, 18, 30, 0.42);
+  background: rgba(8, 20, 34, 0.48);
 }
 
 .markdown-table-wrap tbody tr:hover td {
-  background: rgba(0, 240, 255, 0.06);
+  background: rgba(34, 211, 238, 0.08);
 }
 
 .markdown-table-wrap tr:last-child td {
