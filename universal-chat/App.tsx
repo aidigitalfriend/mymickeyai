@@ -15,11 +15,71 @@ import Overlay from './components/Overlay';
 import Footer from './components/Footer';
 // Fix: Import WorkspaceMode which was missing and causing a reference error on line 312
 import { ChatSession, Message, SettingsState, NavItem, CanvasState, WorkspaceMode } from './types';
-import { DEFAULT_SETTINGS, NEURAL_PRESETS } from './constants';
+import { DEFAULT_SETTINGS, NEURAL_PRESETS, PROVIDER_CONFIG } from './constants';
 import { getAgentConfig } from '../src/agents';
 import { sendMessage, sendMessageStream, formatConversationHistory, ImageData, extractDocumentText, FileOperation, AgentUIEvent } from './services/chatService';
 import { sessionService } from './services/sessionService';
 import { sessionApiService } from './services/sessionApiService';
+
+const SETTINGS_STORAGE_PREFIX = 'mickey_neural_settings_v1:';
+
+function loadPersistedSettings(agentId: string): Partial<SettingsState> | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`${SETTINGS_STORAGE_PREFIX}${agentId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const next: Partial<SettingsState> = {};
+    if (parsed.provider === 'openai' || parsed.provider === 'gemini') {
+      const providerDef = PROVIDER_CONFIG.find((p) => p.id === parsed.provider);
+      next.provider = parsed.provider;
+      if (providerDef && typeof parsed.model === 'string' && providerDef.models.some((m) => m.id === parsed.model)) {
+        next.model = parsed.model;
+      } else if (providerDef) {
+        next.model = providerDef.defaultModel;
+      }
+    }
+    if (typeof parsed.temperature === 'number' && Number.isFinite(parsed.temperature)) {
+      next.temperature = Math.min(2, Math.max(0, parsed.temperature));
+    }
+    if (typeof parsed.customPrompt === 'string') {
+      next.customPrompt = parsed.customPrompt.slice(0, 12000);
+    }
+    if (typeof parsed.agentName === 'string' && parsed.agentName.trim()) {
+      next.agentName = parsed.agentName.slice(0, 80);
+    }
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+function savePersistedSettings(agentId: string, settings: SettingsState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const payload = {
+      provider: settings.provider === 'gemini' ? 'gemini' : 'openai',
+      model: settings.model,
+      temperature: Math.min(2, Math.max(0, Number.isFinite(settings.temperature) ? settings.temperature : 0.7)),
+      customPrompt: settings.customPrompt,
+      agentName: settings.agentName,
+      agentId: settings.agentId,
+    };
+    window.localStorage.setItem(`${SETTINGS_STORAGE_PREFIX}${agentId}`, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
+
+function clearPersistedSettings(agentId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(`${SETTINGS_STORAGE_PREFIX}${agentId}`);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -378,9 +438,11 @@ const App: React.FC<AppProps> = ({
         })));
       })();
     } else {
-      // GUEST USER: in-memory only (no DB, no localStorage)
+      // Hydrate guest settings from localStorage (validated to OpenAI/Gemini only)
+      const persisted = loadPersistedSettings(initialAgentId);
       setSessions(prev => prev.map(s => ({
         ...s,
+        settings: persisted ? { ...s.settings, ...persisted } : s.settings,
         messages: s.messages.map(m => ({
           ...m,
           timestamp: m.timestamp === '--:--:-- --' ? currentTimestamp : m.timestamp
@@ -1465,6 +1527,7 @@ const App: React.FC<AppProps> = ({
 
   const updateActiveSettings = (settings: SettingsState) => {
     setSessions(prev => prev.map(s => s.active ? { ...s, settings } : s));
+    savePersistedSettings(initialAgentId, settings);
   };
 
   const closeMapTab = (id: string) => {
@@ -1562,7 +1625,16 @@ const App: React.FC<AppProps> = ({
             }}
             pinnedMessageIds={(activeSession.settings as any)?.pinnedMessageIds || []}
           />
-          <SettingsPanel settings={activeSession.settings} onChange={updateActiveSettings} onApplyPreset={handleApplyPreset} onReset={() => updateActiveSettings({ ...activeSession.settings, ...DEFAULT_SETTINGS })} isOpen={isRightPanelOpen} />
+          <SettingsPanel
+            settings={activeSession.settings}
+            onChange={updateActiveSettings}
+            onApplyPreset={handleApplyPreset}
+            onReset={() => {
+              clearPersistedSettings(initialAgentId);
+              setSessions(prev => prev.map(s => s.active ? { ...s, settings: { ...initialSettings } } : s));
+            }}
+            isOpen={isRightPanelOpen}
+          />
           <HelpPanel isOpen={isHelpPanelOpen} onClose={() => setIsHelpPanelOpen(false)} userEmail={undefined} userId={getUserId() || undefined} />
           <LegalInfoHub isOpen={isInfoHubOpen} onClose={() => setIsInfoHubOpen(false)} />
           <MapPanel
@@ -1611,6 +1683,9 @@ const App: React.FC<AppProps> = ({
         files={projectFiles}
         isOpen={isFilePanelOpen}
         onClose={() => setIsFilePanelOpen(false)}
+        onAddFile={(path, content) => {
+          setProjectFiles(prev => ({ ...prev, [path]: content }));
+        }}
         onDeleteFile={(path) => {
           setProjectFiles(prev => {
             const next = { ...prev };

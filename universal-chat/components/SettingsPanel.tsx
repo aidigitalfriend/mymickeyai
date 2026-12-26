@@ -1,6 +1,7 @@
-import React from 'react';
-import { Settings, Sliders, Cpu, RefreshCw, Zap, Activity, Heart, Moon, Compass, Crown, Radio, Sparkles } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Settings, Sliders, Cpu, RefreshCw, Zap, Activity, Heart, Moon, Compass, Crown, Radio, Sparkles, AlertCircle } from 'lucide-react';
 import { SettingsState, NeuralPresetConfig } from '../types';
+import { PROVIDER_CONFIG } from '../constants';
 import { AGENTS, getAgentConfig } from '../../src/agents';
 
 const PERSONA_ICONS: Record<NeuralPresetConfig['icon'], React.ComponentType<{ size?: number; className?: string }>> = {
@@ -66,6 +67,14 @@ const PERSONA_ACCENT_STYLES: Record<
   },
 };
 
+type HealthState = {
+  state: 'checking' | 'online' | 'no_key' | 'offline';
+  openaiKey: boolean | null;
+  geminiKey: boolean | null;
+  latencyMs: number | null;
+  error: string | null;
+};
+
 interface SettingsPanelProps {
   settings: SettingsState;
   onChange: (settings: SettingsState) => void;
@@ -74,11 +83,164 @@ interface SettingsPanelProps {
   isOpen: boolean;
 }
 
+const ALLOWED_PROVIDERS = PROVIDER_CONFIG.filter(
+  (p) => p.id === 'openai' || p.id === 'gemini'
+);
+
 const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApplyPreset, onReset, isOpen }) => {
+  const [health, setHealth] = useState<HealthState>({
+    state: 'checking',
+    openaiKey: null,
+    geminiKey: null,
+    latencyMs: null,
+    error: null,
+  });
+  const abortRef = useRef<AbortController | null>(null);
+
+  const activeProviderId = settings.provider === 'gemini' ? 'gemini' : 'openai';
+  const activeProvider = ALLOWED_PROVIDERS.find((p) => p.id === activeProviderId) || ALLOWED_PROVIDERS[0];
+  const activeModelId = activeProvider.models.some((m) => m.id === settings.model)
+    ? settings.model
+    : activeProvider.defaultModel;
+
   // Determine which preset is currently active (if any) directly from its dedicated module
   const activePreset = Object.entries(AGENTS).find(
     ([, p]) => p.prompt === settings.customPrompt
   )?.[0];
+
+  const probeHealth = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+
+    setHealth((prev) => ({ ...prev, state: 'checking', error: null }));
+    const start = performance.now();
+
+    try {
+      const res = await fetch('/api/health', {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      const latencyMs = Math.max(1, Math.round(performance.now() - start));
+      if (!res.ok) {
+        setHealth({
+          state: 'offline',
+          openaiKey: null,
+          geminiKey: null,
+          latencyMs,
+          error: `HTTP ${res.status}`,
+        });
+        return;
+      }
+      const data = await res.json();
+      const envStatus = data?.envStatus && typeof data.envStatus === 'object' ? data.envStatus : {};
+      const openaiKey = Boolean(envStatus.OPENAI_API_KEY);
+      const geminiKey = Boolean(envStatus.GEMINI_API_KEY);
+      const selectedHasKey = activeProviderId === 'gemini' ? geminiKey : openaiKey;
+
+      setHealth({
+        state: selectedHasKey ? 'online' : 'no_key',
+        openaiKey,
+        geminiKey,
+        latencyMs,
+        error: null,
+      });
+    } catch (err) {
+      const aborted = err instanceof DOMException && err.name === 'AbortError';
+      if (aborted && controller.signal.aborted) {
+        setHealth({
+          state: 'offline',
+          openaiKey: null,
+          geminiKey: null,
+          latencyMs: null,
+          error: 'TIMEOUT',
+        });
+        return;
+      }
+      setHealth({
+        state: 'offline',
+        openaiKey: null,
+        geminiKey: null,
+        latencyMs: null,
+        error: 'UNREACHABLE',
+      });
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  }, [activeProviderId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    probeHealth();
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [isOpen, probeHealth]);
+
+  const handleProviderChange = (providerId: string) => {
+    const nextProvider = ALLOWED_PROVIDERS.find((p) => p.id === providerId);
+    if (!nextProvider) return;
+    onChange({
+      ...settings,
+      provider: nextProvider.id,
+      model: nextProvider.defaultModel,
+    });
+  };
+
+  const handleModelChange = (modelId: string) => {
+    if (!activeProvider.models.some((m) => m.id === modelId)) return;
+    onChange({
+      ...settings,
+      provider: activeProvider.id,
+      model: modelId,
+    });
+  };
+
+  const handleTemperatureChange = (raw: string) => {
+    const parsed = parseFloat(raw);
+    const safeTemp = Number.isFinite(parsed) ? Math.min(2, Math.max(0, parsed)) : 0.7;
+    onChange({ ...settings, temperature: safeTemp });
+  };
+
+  const statusMeta =
+    health.state === 'online'
+      ? {
+          label: 'ONLINE',
+          badgeClass: 'bg-[#03120c] border-[#00ff88]/35 text-[#00ff88]',
+          dotClass: 'bg-[#00ff88] shadow-[0_0_6px_#00ff88] animate-pulse',
+          textClass: 'text-[#00ff88]',
+        }
+      : health.state === 'no_key'
+        ? {
+            label: 'NO_KEY',
+            badgeClass: 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00]',
+            dotClass: 'bg-[#ffaa00] shadow-[0_0_6px_#ffaa00]',
+            textClass: 'text-[#ffaa00]',
+          }
+        : health.state === 'offline'
+          ? {
+              label: 'OFFLINE',
+              badgeClass: 'bg-[#140507] border-red-500/45 text-red-400',
+              dotClass: 'bg-red-400 shadow-[0_0_6px_#f87171]',
+              textClass: 'text-red-400',
+            }
+          : {
+              label: 'CHECKING',
+              badgeClass: 'bg-[#031018] border-[#00f0ff]/35 text-[#00f0ff]',
+              dotClass: 'bg-[#00f0ff] shadow-[0_0_6px_#00f0ff] animate-pulse',
+              textClass: 'text-[#00f0ff]',
+            };
+
+  const formatKeyStatus = (value: boolean | null) => {
+    if (value === true) return { label: 'ON', cls: 'text-[#00ff88]' };
+    if (value === false) return { label: 'NO_KEY', cls: 'text-[#ffaa00]' };
+    return { label: 'OFFLINE', cls: 'text-[#64748b]' };
+  };
+
+  const openAiStatus = formatKeyStatus(health.openaiKey);
+  const geminiStatus = formatKeyStatus(health.geminiKey);
 
   return (
     <aside
@@ -185,22 +347,22 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
               NEURAL_CONFIG
             </h2>
             <p className="text-[8px] text-[#64748b] uppercase tracking-[0.22em] mt-0.5">
-              CORE: <span className="text-[#00ff88]">TUNABLE</span> // v2.4.9
+              PROVIDER: <span className={statusMeta.textClass}>{activeProviderId.toUpperCase()}</span>
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-[9px] px-2 py-0.5 rounded-full bg-[#03120c] border border-[#00ff88]/35 text-[#00ff88] font-bold tracking-widest flex-shrink-0">
+        <span className={`inline-flex items-center gap-1.5 text-[9px] px-2 py-0.5 rounded-full border font-bold tracking-widest flex-shrink-0 ${statusMeta.badgeClass}`}>
           <span
-            className="sp-motion w-1.5 h-1.5 rounded-full bg-[#00ff88] shadow-[0_0_6px_#00ff88] animate-pulse"
+            className={`sp-motion w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`}
             aria-hidden="true"
           />
-          LIVE
+          {statusMeta.label}
         </span>
       </div>
 
       {/* SCROLLABLE CONTENT */}
       <div className="relative z-10 flex-grow overflow-y-auto custom-scrollbar p-4 space-y-5 text-xs font-mono">
-        {/* Runtime Status HUD Card */}
+        {/* Runtime Status HUD Card (real /api/health probe) */}
         <div className="relative p-4 bg-[#04080f] border border-slate-800/90 rounded-xl shadow-[inset_0_1px_0_rgba(148,163,184,0.06)] space-y-3 overflow-hidden">
           <div
             className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] overflow-hidden"
@@ -214,26 +376,117 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
           <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]/60 pointer-events-none" />
           <span className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#00ff88]/60 pointer-events-none" />
 
-          <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+          <div className="flex items-center justify-between border-b border-slate-800/80 pb-2 gap-2">
             <div className="flex items-center gap-2">
-              <Cpu size={13} className="text-[#00f0ff] animate-pulse" />
+              <Cpu size={13} className="text-[#00f0ff]" />
               <h3 className="text-[#00f0ff] font-bold uppercase tracking-[0.2em] text-[9px]">Engine State</h3>
             </div>
-            <span className="text-[8px] text-[#64748b] tracking-widest">SYS_OK</span>
+            <button
+              type="button"
+              onClick={probeHealth}
+              disabled={health.state === 'checking'}
+              className="inline-flex items-center gap-1 text-[8px] px-1.5 py-0.5 rounded bg-[#03060c] border border-slate-800 hover:border-[#00f0ff]/45 text-[#94a3b8] hover:text-[#00f0ff] tracking-widest transition-all disabled:opacity-50"
+              title="Refresh /api/health status"
+            >
+              <RefreshCw size={9} className={health.state === 'checking' ? 'animate-spin' : ''} />
+              RETRY
+            </button>
           </div>
 
           <div className="grid grid-cols-2 gap-y-2 text-[9px]">
-            <span className="text-[#64748b] uppercase tracking-wider">Status:</span>
-            <span className="text-[#00ff88] font-bold flex items-center gap-1.5">
-              <span className="sp-motion w-1.5 h-1.5 rounded-full bg-[#00ff88] shadow-[0_0_6px_#00ff88] animate-pulse inline-block" />
-              ACTIVE
+            <span className="text-[#64748b] uppercase tracking-wider">Health:</span>
+            <span className={`font-bold flex items-center gap-1.5 ${statusMeta.textClass}`}>
+              <span className={`sp-motion w-1.5 h-1.5 rounded-full inline-block ${statusMeta.dotClass}`} />
+              {statusMeta.label}
+              {health.latencyMs !== null && (
+                <span className="text-[#64748b] font-normal tabular-nums">{health.latencyMs}ms</span>
+              )}
             </span>
+            <span className="text-[#64748b] uppercase tracking-wider">OpenAI:</span>
+            <span className={`font-bold ${openAiStatus.cls}`}>{openAiStatus.label}</span>
+            <span className="text-[#64748b] uppercase tracking-wider">Gemini:</span>
+            <span className={`font-bold ${geminiStatus.cls}`}>{geminiStatus.label}</span>
             <span className="text-[#64748b] uppercase tracking-wider">Context:</span>
             <span className="text-[#e2e8f0] font-bold">{(settings.maxTokens / 1024).toFixed(1)}k PKTS</span>
             <span className="text-[#64748b] uppercase tracking-wider">Volatility:</span>
-            <span className="text-[#ffaa00] font-bold">{settings.temperature}</span>
+            <span className="text-[#ffaa00] font-bold tabular-nums">{settings.temperature}</span>
             <span className="text-[#64748b] uppercase tracking-wider">Mode:</span>
             <span className="text-violet-300 font-bold truncate">{settings.workspaceMode}</span>
+          </div>
+
+          {health.state === 'offline' && health.error && (
+            <div className="flex items-center gap-1.5 pt-2 border-t border-slate-800/80 text-[8.5px] text-red-400">
+              <AlertCircle size={11} className="shrink-0" />
+              <span>/api/health unreachable ({health.error})</span>
+            </div>
+          )}
+          {health.state === 'no_key' && (
+            <div className="flex items-center gap-1.5 pt-2 border-t border-slate-800/80 text-[8.5px] text-[#ffaa00]">
+              <AlertCircle size={11} className="shrink-0" />
+              <span>{activeProviderId === 'gemini' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY'} missing in Cloudflare env</span>
+            </div>
+          )}
+        </div>
+
+        {/* Provider & Model Selector (strictly OpenAI & Gemini) */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[#00f0ff] font-bold uppercase text-[9px] tracking-[0.2em]">| Provider &amp; Model</h3>
+            <span className="text-[8px] px-1.5 py-0.5 rounded bg-[#031018] border border-[#00f0ff]/30 text-[#00f0ff]/90 uppercase tracking-widest">
+              2 PROVIDERS
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {ALLOWED_PROVIDERS.map((provider) => {
+              const selected = activeProviderId === provider.id;
+              const pKey = provider.id === 'gemini' ? geminiStatus : openAiStatus;
+              return (
+                <button
+                  key={provider.id}
+                  type="button"
+                  onClick={() => handleProviderChange(provider.id)}
+                  aria-pressed={selected}
+                  className={`relative flex flex-col items-start gap-1 p-2.5 rounded-xl border text-left transition-all ${
+                    selected
+                      ? 'border-[#00f0ff]/70 bg-[#031018] text-cyan-100 shadow-[0_0_14px_rgba(0,240,255,0.16)]'
+                      : 'border-slate-800/90 bg-[#04080f] text-[#94a3b8] hover:border-[#00f0ff]/40 hover:text-[#e2e8f0]'
+                  }`}
+                >
+                  {selected && (
+                    <>
+                      <span className="pointer-events-none absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]" aria-hidden="true" />
+                      <span className="pointer-events-none absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#00ff88]" aria-hidden="true" />
+                    </>
+                  )}
+                  <div className="w-full flex items-center justify-between gap-1">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em]">
+                      {provider.id === 'gemini' ? 'Gemini' : 'OpenAI'}
+                    </span>
+                    <span className={`text-[7.5px] font-bold tracking-[0.12em] ${pKey.cls}`}>
+                      {pKey.label}
+                    </span>
+                  </div>
+                  <span className="text-[8px] text-[#64748b] truncate w-full">
+                    {provider.defaultModel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="relative">
+            <label htmlFor="sp-model-select" className="sr-only">Select Model</label>
+            <select
+              id="sp-model-select"
+              value={activeModelId}
+              onChange={(e) => handleModelChange(e.target.value)}
+              className="w-full bg-[#03060c] border border-slate-800/90 rounded-lg px-3 py-2 text-[10px] text-[#e2e8f0] focus:border-[#00f0ff]/60 focus:outline-none focus:ring-1 focus:ring-[#00f0ff]/20 transition-all"
+            >
+              {activeProvider.models.map((m) => (
+                <option key={m.id} value={m.id} className="bg-[#020408] text-[#e2e8f0]">
+                  {m.name} ({m.id})
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -256,7 +509,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
           </div>
         </div>
 
-        {/* Agent Persona Modes (Quick Presets) */}
+        {/* Agent Persona Modes (Quick Presets loaded from src/agents/) */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[#ffaa00] font-bold uppercase text-[9px] tracking-[0.2em]">| Persona Modes</h3>
@@ -334,7 +587,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
               max="2"
               step="0.1"
               value={settings.temperature}
-              onChange={(e) => onChange({ ...settings, temperature: parseFloat(e.target.value) })}
+              onChange={(e) => handleTemperatureChange(e.target.value)}
               className="sp-slider w-full accent-[#00f0ff] h-1.5 bg-gradient-to-r from-slate-800 via-cyan-950 to-amber-900/60 rounded-lg appearance-none cursor-pointer transition-shadow hover:shadow-[0_0_8px_rgba(0,240,255,0.25)] focus:outline-none focus:shadow-[0_0_10px_rgba(0,240,255,0.35)]"
             />
             <div className="flex justify-between text-[8px] text-[#64748b] tracking-widest">
@@ -354,7 +607,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
               </span>
             </div>
             <p className="text-[9px] text-[#64748b] leading-relaxed">
-              Each provider&apos;s native max is used automatically. If a response hits the limit, another provider continues seamlessly.
+              Uses the active provider&apos;s native maximum output limit automatically.
             </p>
           </div>
         </div>
@@ -376,17 +629,18 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
       {/* BOTTOM ACTION + STATUS FOOTER */}
       <div className="relative z-10 p-4 border-t border-slate-800/85 bg-[#020408] space-y-3">
         <button
+          type="button"
           onClick={onReset}
           className="w-full p-3 rounded-lg border border-red-500/40 bg-[#140507] hover:bg-[#1f070a] hover:border-red-400/70 hover:shadow-[0_0_16px_rgba(239,68,68,0.18)] text-red-400 text-[10px] font-bold uppercase tracking-[0.22em] transition-all flex items-center justify-center gap-2 group"
         >
           <RefreshCw size={13} className="group-hover:rotate-180 transition-transform duration-700" />
-          Factory Wipe
+          Reset to Default
         </button>
 
         <div className="flex items-center justify-between pt-2 border-t border-slate-800/75">
           <div className="flex items-center gap-1.5 text-[8px] text-[#64748b] uppercase tracking-[0.2em]">
-            <Activity size={11} className="text-[#00ff88] animate-pulse" />
-            <span>CONFIG: SYNCED</span>
+            <Activity size={11} className={statusMeta.textClass} />
+            <span>EDGE: {statusMeta.label}</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="flex gap-[3px] items-end h-3">
@@ -396,8 +650,9 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
                   className="sp-motion w-[2px] rounded-sm bg-gradient-to-t from-cyan-600 to-[#00ff88]"
                   style={{
                     height: `${Math.round(peak * 10)}px`,
-                    animation: `settingsPanelEq ${0.85 + (i % 3) * 0.2}s ease-in-out infinite`,
+                    animation: health.state === 'online' ? `settingsPanelEq ${0.85 + (i % 3) * 0.2}s ease-in-out infinite` : 'none',
                     animationDelay: `${i * 80}ms`,
+                    opacity: health.state === 'online' ? 1 : 0.35,
                   }}
                 />
               ))}
