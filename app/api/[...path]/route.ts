@@ -4153,6 +4153,221 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     });
   }
 
+  // Optional standalone D1-backed authentication routes (never gates anonymous guest chat)
+  if (
+    (path === '/api/auth/signup' ||
+      path === '/api/auth/login' ||
+      path === '/api/auth/forgot-password' ||
+      path === '/api/auth/reset-password') &&
+    request.method === 'POST'
+  ) {
+    interface D1PreparedStatementLike {
+      bind: (...values: unknown[]) => D1PreparedStatementLike;
+      first: <T = Record<string, unknown>>() => Promise<T | null>;
+      run: () => Promise<{ success?: boolean }>;
+    }
+    interface D1DatabaseLike {
+      prepare: (query: string) => D1PreparedStatementLike;
+    }
+    const db = env.DB && typeof (env.DB as D1DatabaseLike).prepare === 'function' ? (env.DB as D1DatabaseLike) : null;
+    if (!db) {
+      return unavailableResponse('Account service is temporarily unavailable. Please try again shortly.', 503);
+    }
+
+    const toHex = (bytes: Uint8Array): string =>
+      Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+
+    const sha256Hex = async (value: string): Promise<string> => {
+      const digest = await crypto.subtle.digest('SHA-256', TEXT_ENCODER.encode(value));
+      return toHex(new Uint8Array(digest));
+    };
+
+    const hashPassword = async (password: string): Promise<string> => {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const baseKey = await crypto.subtle.importKey('raw', TEXT_ENCODER.encode(password), 'PBKDF2', false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', salt, iterations: 100_000, hash: 'SHA-256' },
+        baseKey,
+        256,
+      );
+      return `pbkdf2$100000$${toHex(salt)}$${toHex(new Uint8Array(bits))}`;
+    };
+
+    const verifyPassword = async (password: string, stored: string): Promise<boolean> => {
+      const parts = stored.split('$');
+      if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+      const iterations = Math.max(10_000, Math.min(300_000, Number(parts[1]) || 100_000));
+      const saltHex = parts[2];
+      const expectedHex = parts[3];
+      if (!/^[0-9a-f]+$/i.test(saltHex) || saltHex.length % 2 !== 0) return false;
+      const salt = new Uint8Array(saltHex.length / 2);
+      for (let i = 0; i < salt.length; i++) {
+        salt[i] = parseInt(saltHex.slice(i * 2, i * 2 + 2), 16);
+      }
+      const baseKey = await crypto.subtle.importKey('raw', TEXT_ENCODER.encode(password), 'PBKDF2', false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+        baseKey,
+        256,
+      );
+      const actualHex = toHex(new Uint8Array(bits));
+      if (actualHex.length !== expectedHex.length) return false;
+      let diff = 0;
+      for (let i = 0; i < actualHex.length; i++) {
+        diff |= actualHex.charCodeAt(i) ^ expectedHex.charCodeAt(i);
+      }
+      return diff === 0;
+    };
+
+    const buildAuthCookie = (rawToken: string, maxAgeSec: number): string => {
+      const secureFlag = url.protocol === 'https:' ? '; Secure' : '';
+      return `mymickey_auth=${rawToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secureFlag}`;
+    };
+
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    const body = await readJson(request);
+
+    if (path === '/api/auth/signup') {
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
+      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!emailRe.test(email)) return json({ error: 'Please enter a valid email address.' }, 400);
+      if (password.length < 8 || password.length > 128) {
+        return json({ error: 'Password must be between 8 and 128 characters.' }, 400);
+      }
+      try {
+        const existing = await db.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
+        if (existing) {
+          return json({ error: 'An account with this email address already exists.' }, 409);
+        }
+        const userId = crypto.randomUUID();
+        const passwordHash = await hashPassword(password);
+        const now = new Date().toISOString();
+        await db
+          .prepare('INSERT INTO users (id, email, name, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .bind(userId, email, name || email.split('@')[0], passwordHash, 'user', now, now)
+          .run();
+
+        const rawToken = toHex(crypto.getRandomValues(new Uint8Array(32)));
+        const tokenHash = await sha256Hex(rawToken);
+        const sessionMaxAge = 60 * 60 * 24 * 7;
+        const expiresAt = new Date(Date.now() + sessionMaxAge * 1000).toISOString();
+        await db
+          .prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
+          .bind(crypto.randomUUID(), userId, tokenHash, expiresAt, now)
+          .run();
+
+        const res = json(
+          {
+            success: true,
+            message: 'Account created cleanly.',
+            user: { id: userId, email, name: name || email.split('@')[0], role: 'user' },
+          },
+          201,
+        );
+        res.headers.append('Set-Cookie', buildAuthCookie(rawToken, sessionMaxAge));
+        return res;
+      } catch (err) {
+        logServerIssue('auth:signup', 'Signup D1 operation failed.', { error: err instanceof Error ? err.message : String(err) });
+        return unavailableResponse('Unable to create account right now. Please try again shortly.', 500);
+      }
+    }
+
+    if (path === '/api/auth/login') {
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!emailRe.test(email) || !password) {
+        return json({ error: 'Please enter a valid email address and password.' }, 400);
+      }
+      try {
+        const user = await db
+          .prepare('SELECT id, email, name, password_hash, role FROM users WHERE email = ?')
+          .bind(email)
+          .first<{ id: string; email: string; name: string; password_hash: string; role: string }>();
+        if (!user || !(await verifyPassword(password, user.password_hash))) {
+          return json({ error: 'Invalid email address or password.' }, 401);
+        }
+        const rawToken = toHex(crypto.getRandomValues(new Uint8Array(32)));
+        const tokenHash = await sha256Hex(rawToken);
+        const sessionMaxAge = 60 * 60 * 24 * 7;
+        const now = new Date().toISOString();
+        const expiresAt = new Date(Date.now() + sessionMaxAge * 1000).toISOString();
+        await db
+          .prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
+          .bind(crypto.randomUUID(), user.id, tokenHash, expiresAt, now)
+          .run();
+
+        const res = json({
+          success: true,
+          message: 'Signed in successfully.',
+          user: { id: user.id, email: user.email, name: user.name, role: user.role },
+        });
+        res.headers.append('Set-Cookie', buildAuthCookie(rawToken, sessionMaxAge));
+        return res;
+      } catch (err) {
+        logServerIssue('auth:login', 'Login D1 operation failed.', { error: err instanceof Error ? err.message : String(err) });
+        return unavailableResponse('Unable to sign in right now. Please try again shortly.', 500);
+      }
+    }
+
+    if (path === '/api/auth/forgot-password') {
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
+      if (!emailRe.test(email)) return json({ error: 'Please enter a valid email address.' }, 400);
+      try {
+        const user = await db.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
+        if (user) {
+          const rawToken = toHex(crypto.getRandomValues(new Uint8Array(24)));
+          const tokenHash = await sha256Hex(rawToken);
+          const now = new Date().toISOString();
+          const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+          await db
+            .prepare('INSERT INTO password_resets (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
+            .bind(crypto.randomUUID(), user.id, tokenHash, expiresAt, now)
+            .run();
+        }
+        return json({
+          success: true,
+          message: 'If an account matches that email address, a password reset link has been prepared.',
+        });
+      } catch (err) {
+        logServerIssue('auth:forgot', 'Forgot-password D1 operation failed.', { error: err instanceof Error ? err.message : String(err) });
+        return unavailableResponse('Unable to process password reset right now. Please try again shortly.', 500);
+      }
+    }
+
+    if (path === '/api/auth/reset-password') {
+      const token = typeof body.token === 'string' ? body.token.trim() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!token || token.length < 16 || token.length > 128) {
+        return json({ error: 'A valid reset token is required.' }, 400);
+      }
+      if (password.length < 8 || password.length > 128) {
+        return json({ error: 'New password must be between 8 and 128 characters.' }, 400);
+      }
+      try {
+        const tokenHash = await sha256Hex(token);
+        const now = new Date().toISOString();
+        const resetRow = await db
+          .prepare('SELECT id, user_id, expires_at, used_at FROM password_resets WHERE token_hash = ?')
+          .bind(tokenHash)
+          .first<{ id: string; user_id: string; expires_at: string; used_at: string | null }>();
+        if (!resetRow || resetRow.used_at || resetRow.expires_at < now) {
+          return json({ error: 'This reset token is invalid or has expired.' }, 400);
+        }
+        const passwordHash = await hashPassword(password);
+        await db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').bind(passwordHash, now, resetRow.user_id).run();
+        await db.prepare('UPDATE password_resets SET used_at = ? WHERE id = ?').bind(now, resetRow.id).run();
+        await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(resetRow.user_id).run();
+        return json({ success: true, message: 'Your password has been updated. You may now sign in.' });
+      } catch (err) {
+        logServerIssue('auth:reset', 'Reset-password D1 operation failed.', { error: err instanceof Error ? err.message : String(err) });
+        return unavailableResponse('Unable to update password right now. Please try again shortly.', 500);
+      }
+    }
+  }
+
   if (path === '/api/health' || path === '/api/status' || path === '/api/stats') {
     const since = Date.now() - 24 * 60 * 60 * 1000;
     const recent = memoryStore.metrics.filter(m => m.createdAt >= since);

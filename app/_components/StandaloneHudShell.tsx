@@ -1,0 +1,139 @@
+import React from 'react';
+import Link from 'next/link';
+
+interface StandaloneHudShellProps {
+  badge: string;
+  title: string;
+  subtitle?: string;
+  maxWidthClass?: string;
+  children: React.ReactNode;
+}
+
+export default function StandaloneHudShell({
+  badge,
+  title,
+  subtitle,
+  maxWidthClass = 'max-w-md',
+  children,
+}: StandaloneHudShellProps) {
+  return (
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#020408] text-[#e2f1ff] font-mono flex flex-col">
+      {/* Background artwork + deep-dark smoked glass scrim */}
+      <div
+        className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/82 via-[#040812]/80 to-[#020408]/90 backdrop-blur-[2px]"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none fixed inset-0 z-0"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(0,240,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.025) 1px, transparent 1px)',
+          backgroundSize: '44px 44px',
+        }}
+        aria-hidden="true"
+      />
+
+      {/* Minimal Top Bar */}
+      <header className="relative z-10 w-full border-b border-slate-800/80 bg-[#03060c]/85 backdrop-blur-md">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <img
+              src="/mickey-icon.png"
+              alt="My Mickey AI"
+              className="h-7 w-7 rounded-full border border-cyan-400/45 shadow-[0_0_12px_rgba(34,211,238,0.22)]"
+            />
+            <div className="leading-tight">
+              <div className="text-xs sm:text-sm font-bold tracking-[0.2em] uppercase text-[#67e8f9] group-hover:text-white transition-colors">
+                MY MICKEY AI
+              </div>
+              <div className="text-[9px] tracking-[0.22em] uppercase text-slate-400">
+                MYMICKEY.AI
+              </div>
+            </div>
+          </Link>
+
+          <nav className="flex items-center gap-3 sm:gap-4 text-[10px] uppercase tracking-[0.16em] text-slate-400">
+            <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-cyan-300 transition-colors">
+              Terms
+            </Link>
+            <Link
+              href="/"
+              className="px-2.5 py-1 rounded-md border border-cyan-400/35 bg-[#031018]/90 text-cyan-300 hover:border-cyan-300 hover:text-white transition-colors"
+            >
+              Open App
+            </Link>
+          </nav>
+        </div>
+      </header>
+
+      {/* Main Centered HUD Card */}
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10 sm:py-14">
+        <div
+          className={`relative w-full ${maxWidthClass} rounded-2xl bg-[#040810]/92 backdrop-blur-xl border border-slate-800/90 shadow-[0_24px_64px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(148,163,184,0.08)] overflow-hidden`}
+        >
+          {/* Electric top wire accent */}
+          <div
+            className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/75"
+            aria-hidden="true"
+          />
+          <span
+            className="pointer-events-none absolute top-[1px] left-0 h-3 w-3 border-t border-l border-cyan-400/80"
+            aria-hidden="true"
+          />
+          <span
+            className="pointer-events-none absolute top-[1px] right-0 h-3 w-3 border-t border-r border-violet-400/70"
+            aria-hidden="true"
+          />
+          <span
+            className="pointer-events-none absolute bottom-0 left-0 h-3 w-3 border-b border-l border-cyan-400/60"
+            aria-hidden="true"
+          />
+          <span
+            className="pointer-events-none absolute bottom-0 right-0 h-3 w-3 border-b border-r border-emerald-400/70"
+            aria-hidden="true"
+          />
+
+          <div className="p-6 sm:p-8 space-y-6">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-cyan-400/35 bg-[#031018] text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88]" aria-hidden="true" />
+                <span>{badge}</span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-[0.06em] text-[#e2f1ff]">
+                {title}
+              </h1>
+              {subtitle && (
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+
+            {children}
+          </div>
+        </div>
+      </main>
+
+      {/* Footer */}
+      <footer className="relative z-10 border-t border-slate-800/75 bg-[#020408]/90 py-4 px-4 text-center text-[10px] text-slate-500 tracking-[0.14em] uppercase">
+        <span>&copy; {new Date().getFullYear()} My Mickey AI · </span>
+        <Link href="/privacy" className="text-slate-400 hover:text-cyan-300 transition-colors">
+          Privacy Policy
+        </Link>
+        <span> · </span>
+        <Link href="/terms" className="text-slate-400 hover:text-cyan-300 transition-colors">
+          Terms of Service
+        </Link>
+        <span> · support@mymickey.ai</span>
+      </footer>
+    </div>
+  );
+}

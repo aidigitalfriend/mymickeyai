@@ -20,6 +20,14 @@
       "service": "mymickey-next"
     }
   ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mymickey-db",
+      "database_id": "0980ba6f-649c-407f-9c93-ccb1c458dd7d",
+      "migrations_dir": "migrations"
+    }
+  ],
   "vars": {
     "GEMINI_API_BASE_URL": "https://generativelanguage.googleapis.com/v1beta",
     "OPENAI_API_BASE_URL": "https://api.openai.com/v1",
