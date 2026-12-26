@@ -44,7 +44,10 @@ function loadPersistedSettings(agentId: string): Partial<SettingsState> | null {
       next.temperature = Math.min(2, Math.max(0, parsed.temperature));
     }
     if (typeof parsed.customPrompt === 'string') {
-      next.customPrompt = parsed.customPrompt.slice(0, 12000);
+      next.customPrompt = parsed.customPrompt.slice(0, 32000);
+    }
+    if (typeof parsed.agentId === 'string' && parsed.agentId.trim()) {
+      next.agentId = parsed.agentId.trim().slice(0, 80);
     }
     if (typeof parsed.agentName === 'string' && parsed.agentName.trim()) {
       next.agentName = parsed.agentName.slice(0, 80);
@@ -1739,15 +1742,21 @@ const App: React.FC<AppProps> = ({
   };
 
   const handleApplyPreset = (type: string) => {
-    const preset = getAgentConfig(type) || NEURAL_PRESETS[type];
+    const agentConfig = getAgentConfig(type);
+    const preset = agentConfig || NEURAL_PRESETS[type];
     if (!preset) return;
-    const nextTemperature = preset.temperature ?? preset.temp;
+    const nextTemperature = agentConfig?.temperature ?? preset.temp;
+    const nextAgentId = agentConfig?.id || type;
+    const nextAgentName = preset.label;
     updateActiveSettings({
       ...activeSession.settings,
+      agentId: nextAgentId,
+      agentName: nextAgentName,
+      // Full verbatim replacement — never merge or keep prior persona prompt
       customPrompt: preset.prompt,
       ...(typeof nextTemperature === 'number' ? { temperature: nextTemperature } : {}),
-      ...(preset.provider ? { provider: preset.provider } : {}),
-      ...(preset.model ? { model: preset.model } : {}),
+      ...(agentConfig?.provider ? { provider: agentConfig.provider } : {}),
+      ...(agentConfig?.model ? { model: agentConfig.model } : {}),
     });
   };
 

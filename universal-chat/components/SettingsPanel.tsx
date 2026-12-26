@@ -103,10 +103,14 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
     ? settings.model
     : activeProvider.defaultModel;
 
-  // Determine which preset is currently active (if any) directly from its dedicated module
-  const activePreset = Object.entries(AGENTS).find(
-    ([, p]) => p.prompt === settings.customPrompt
-  )?.[0];
+  // Determine which preset is currently active (preferring matching agentId + exact verbatim prompt)
+  const activePreset =
+    Object.entries(AGENTS).find(
+      ([key, p]) => (p.id === settings.agentId || key === settings.agentId) && p.prompt === settings.customPrompt
+    )?.[0] ??
+    Object.entries(AGENTS).find(
+      ([, p]) => p.prompt === settings.customPrompt
+    )?.[0];
 
   const probeHealth = useCallback(async () => {
     abortRef.current?.abort();

@@ -93,6 +93,9 @@ import {
   Maximize2,
   Minimize2,
   RotateCcw,
+  Crown,
+  Moon,
+  Compass,
   type LucideIcon
 } from 'lucide-react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
@@ -104,6 +107,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/cjs/styles/prism';
 import { Message, NeuralTool, SettingsState, WorkspaceMode, FileAttachment } from '../types';
 import { AGENT_VOICE_MAP } from '../constants';
+import { getAgentConfig } from '../../src/agents';
 import VoiceCallModal from './VoiceCallModal';
 
 // ============================================================================
@@ -2444,16 +2448,44 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           {/* Message count telemetry header - non-sticky so it scrolls with content */}
           {messages.length > 0 && (
             <div className="relative flex-shrink-0 flex items-center justify-between px-4 sm:px-6 py-2 bg-[#020408]/92 backdrop-blur-sm border-b border-slate-800/80">
-              <div className="flex items-center gap-2.5">
-                <span className="relative flex h-2 w-2 items-center justify-center" aria-hidden="true">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="relative flex h-2 w-2 items-center justify-center shrink-0" aria-hidden="true">
                   <span className="absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-65 animate-ping" />
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#00f0ff] shadow-[0_0_6px_#00f0ff]" />
                 </span>
-                <span className="font-mono text-[10px] sm:text-[11px] tracking-[0.2em] uppercase text-[#e2e8f0]/90">
+                <span className="font-mono text-[10px] sm:text-[11px] tracking-[0.2em] uppercase text-[#e2e8f0]/90 whitespace-nowrap">
                   MESSAGE_STREAM <span className="text-slate-700 mx-1">//</span>{' '}
                   <span className="text-[#00ff88] tabular-nums">{messages.length}</span>{' '}
                   <span className="text-[#64748b]">PACKET{messages.length !== 1 ? 'S' : ''}</span>
                 </span>
+                {(() => {
+                  const persona = getAgentConfig(agentSettings.agentId || '');
+                  const iconKey = persona?.icon || 'sparkles';
+                  const PersonaIcon =
+                    iconKey === 'crown' ? Crown :
+                    iconKey === 'heart' ? Heart :
+                    iconKey === 'moon' ? Moon :
+                    iconKey === 'compass' ? Compass :
+                    iconKey === 'radio' ? Radio :
+                    Sparkles;
+                  const accentClass =
+                    persona?.accentColor === 'amber' ? 'border-amber-400/40 bg-[#140e02] text-amber-300' :
+                    persona?.accentColor === 'pink' ? 'border-pink-400/40 bg-[#14040c] text-pink-300' :
+                    persona?.accentColor === 'emerald' ? 'border-emerald-400/40 bg-[#03120c] text-emerald-300' :
+                    persona?.accentColor === 'violet' ? 'border-violet-400/40 bg-[#0c0614] text-violet-300' :
+                    persona?.accentColor === 'slate' ? 'border-slate-500/40 bg-[#0a0f18] text-slate-300' :
+                    'border-[#00f0ff]/35 bg-[#031018] text-[#00f0ff]';
+                  const label = persona?.label || agentSettings.agentName || 'Default';
+                  return (
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[9.5px] font-semibold tracking-wider truncate max-w-[160px] ${accentClass}`}
+                      title={`Active persona: ${label}`}
+                    >
+                      <PersonaIcon size={10} className="shrink-0" />
+                      <span className="truncate">{label}</span>
+                    </span>
+                  );
+                })()}
               </div>
               <button
                 onClick={handleToggleSearch}
