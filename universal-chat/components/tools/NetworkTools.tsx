@@ -745,13 +745,204 @@ export const IpNetblocksTool: React.FC = () => {
 
           <HudCard accent="cyan" className="p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-[#00f0ff] uppercase tracking-wider">Raw WhoisXML Response</span>
+              <span className="text-[11px] font-bold text-[#00f0ff] uppercase tracking-wider">Raw Netblock Telemetry</span>
               <div className="flex items-center gap-2">
                 <CopyButton value={rawJson} label="Copy JSON" compact />
                 <DownloadButton filename={`netblocks-${query}.json`} content={rawJson} mime="application/json" label="Export JSON" />
               </div>
             </div>
             <pre className="p-3.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[10.5px] text-[#00f0ff] overflow-x-auto max-h-80 custom-scrollbar">
+              {rawJson}
+            </pre>
+          </HudCard>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 10. Domain WHOIS Lookup (/tools/whois-lookup)
+// ─────────────────────────────────────────────────────────────────────────────
+interface WhoisLookupResult {
+  domain: string;
+  registered: boolean;
+  registrar: string;
+  registrarUrl?: string | null;
+  createdDate?: string | null;
+  updatedDate?: string | null;
+  expiryDate?: string | null;
+  nameservers: string[];
+  status: string[];
+  registrantOrg?: string | null;
+  registrantCountry?: string | null;
+  mode: 'live';
+}
+
+export const WhoisLookupTool: React.FC = () => {
+  const [domain, setDomain] = useState('mymickey.ai');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [apiError, setApiError] = useState<ToolFailureState | null>(null);
+  const [result, setResult] = useState<WhoisLookupResult | null>(null);
+
+  const runLookup = useCallback(async (raw?: string) => {
+    const cleaned = sanitizeTargetHost(raw ?? domain);
+    if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(cleaned)) {
+      setError('Enter a valid public domain name (e.g., mymickey.ai, cloudflare.com).');
+      return;
+    }
+    setError('');
+    setApiError(null);
+    setDomain(cleaned);
+    setLoading(true);
+    const resp = await apiPost<WhoisLookupResult>('/api/tools/whois', { domain: cleaned });
+    if (!resp.ok) {
+      setResult(null);
+      setApiError({ status: resp.status, message: resp.error, missingEnv: resp.missingEnv });
+      setLoading(false);
+      return;
+    }
+    setResult(resp.data);
+    setLoading(false);
+  }, [domain]);
+
+  const rawJson = result ? JSON.stringify(result, null, 2) : '';
+
+  return (
+    <div className="space-y-5">
+      <DataSourceStrip
+        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
+        label={
+          apiError
+            ? 'Domain registration lookup is temporarily unavailable'
+            : result
+              ? 'Live WHOIS registration telemetry active'
+              : 'Live domain WHOIS & nameserver intelligence ready'
+        }
+        detail="Mickey Domain Intel"
+      />
+
+      <HudCard accent="cyan" className="p-5 space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            runLookup();
+          }}
+          className="flex flex-col sm:flex-row gap-3"
+        >
+          <div className="relative flex-1">
+            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]" />
+            <input
+              type="text"
+              value={domain}
+              onChange={(e) => setDomain(e.target.value)}
+              placeholder="Enter domain (e.g., mymickey.ai, github.com)"
+              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#031018] border border-[#00f0ff]/55 text-[#00f0ff] text-[11px] font-bold uppercase tracking-wider hover:border-[#00f0ff] transition-all disabled:opacity-50 whitespace-nowrap"
+          >
+            {loading ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />}
+            {loading ? 'Looking up...' : 'Lookup WHOIS'}
+          </button>
+        </form>
+        <div className="flex flex-wrap items-center gap-2 text-[10px]">
+          <span className="text-[#64748b]">Quick domains:</span>
+          {['mymickey.ai', 'cloudflare.com', 'github.com', 'openai.com'].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => runLookup(preset)}
+              className="px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/90 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors"
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+        {error && <p className="text-[11px] text-red-400">{error}</p>}
+      </HudCard>
+
+      {apiError && (
+        <ApiErrorCard
+          status={apiError.status}
+          message={apiError.message}
+          missingEnv={apiError.missingEnv}
+          endpoint="/api/tools/whois"
+          loading={loading}
+          onRetry={() => runLookup()}
+        />
+      )}
+
+      {result && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <HudCard accent="cyan" className="p-4 space-y-1">
+              <div className="text-[10px] text-[#64748b] uppercase">Domain</div>
+              <div className="text-sm font-bold text-[#67e8f9] truncate">{result.domain}</div>
+            </HudCard>
+            <HudCard accent="emerald" className="p-4 space-y-1">
+              <div className="text-[10px] text-[#64748b] uppercase">Registrar</div>
+              <div className="text-sm font-bold text-[#6ee7b7] truncate">{result.registrar || 'Unknown'}</div>
+            </HudCard>
+            <HudCard accent="violet" className="p-4 space-y-1">
+              <div className="text-[10px] text-[#64748b] uppercase">Created</div>
+              <div className="text-xs font-bold text-[#c4b5fd] tabular-nums">{result.createdDate ? String(result.createdDate).slice(0, 10) : '—'}</div>
+            </HudCard>
+            <HudCard accent="amber" className="p-4 space-y-1">
+              <div className="text-[10px] text-[#64748b] uppercase">Expires</div>
+              <div className="text-xs font-bold text-[#fcd34d] tabular-nums">{result.expiryDate ? String(result.expiryDate).slice(0, 10) : '—'}</div>
+            </HudCard>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <HudCard accent="cyan" className="p-4 space-y-2.5">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#00f0ff]">Nameservers</div>
+              {result.nameservers.length === 0 ? (
+                <p className="text-xs text-[#64748b]">No nameservers reported.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {result.nameservers.map((ns) => (
+                    <div key={ns} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#020408] border border-slate-800/85 text-xs text-[#dbeafe]">
+                      <span className="truncate">{ns}</span>
+                      <CopyButton value={ns} label="Copy" compact />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </HudCard>
+
+            <HudCard accent="violet" className="p-4 space-y-2.5">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-violet-300">Registry Status &amp; Details</div>
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between gap-2"><span className="text-[#64748b]">Updated</span><span className="text-[#dbeafe] tabular-nums">{result.updatedDate ? String(result.updatedDate).slice(0, 10) : '—'}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-[#64748b]">Registrant Org</span><span className="text-[#dbeafe] truncate">{result.registrantOrg || 'Protected / Redacted'}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-[#64748b]">Country</span><span className="text-[#dbeafe]">{result.registrantCountry || '—'}</span></div>
+              </div>
+              {result.status.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800/80">
+                  {result.status.map((st) => (
+                    <span key={st} className="px-2 py-0.5 rounded bg-[#0c0614] border border-violet-400/35 text-[9.5px] text-violet-200">
+                      {st.split(' ')[0]}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </HudCard>
+          </div>
+
+          <HudCard accent="cyan" className="p-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#00f0ff] uppercase tracking-wider">Raw WHOIS Telemetry</span>
+              <div className="flex items-center gap-2">
+                <CopyButton value={rawJson} label="Copy JSON" compact />
+                <DownloadButton filename={`whois-${result.domain}.json`} content={rawJson} mime="application/json" label="Export JSON" />
+              </div>
+            </div>
+            <pre className="p-3.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[10.5px] text-[#00f0ff] overflow-x-auto max-h-64 custom-scrollbar">
               {rawJson}
             </pre>
           </HudCard>

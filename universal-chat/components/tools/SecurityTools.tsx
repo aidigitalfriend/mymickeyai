@@ -34,7 +34,7 @@ interface ToolFailureState {
 // ─────────────────────────────────────────────────────────────────────────────
 interface ThreatScanResult {
   target: string;
-  targetType: 'Domain' | 'IP' | 'URL';
+  targetType: 'Domain' | 'IP' | 'URL' | 'FileHash';
   riskScore: number;
   severity: 'Clean' | 'Low' | 'Moderate' | 'High' | 'Critical';
   reputation: string;
@@ -69,24 +69,27 @@ export const ThreatIntelligenceTool: React.FC = () => {
 
   const runScan = useCallback(async (rawTarget?: string) => {
     const raw = (rawTarget ?? input).trim();
+    const isHash = /^[a-fA-F0-9]{32}$|^[a-fA-F0-9]{40}$|^[a-fA-F0-9]{64}$/.test(raw);
     const isUrl = /^https?:\/\//i.test(raw);
     let target = '';
-    if (isUrl) {
+    if (isHash) {
+      target = raw.toLowerCase();
+    } else if (isUrl) {
       try {
         const parsed = new URL(raw);
         if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !isValidHostOrIp(parsed.hostname)) {
-          setError('Enter a valid http(s) URL, domain, or public IPv4/IPv6 address.');
+          setError('Enter a valid http(s) URL, domain, public IPv4/IPv6 address, or SHA-256/SHA-1/MD5 hash.');
           return;
         }
         target = parsed.toString();
       } catch {
-        setError('Enter a valid http(s) URL, domain, or public IPv4/IPv6 address.');
+        setError('Enter a valid http(s) URL, domain, public IPv4/IPv6 address, or SHA-256/SHA-1/MD5 hash.');
         return;
       }
     } else {
       const cleaned = sanitizeTargetHost(raw);
       if (!isValidHostOrIp(cleaned)) {
-        setError('Enter a valid domain (e.g., cloudflare.com), public IP, or http(s) URL.');
+        setError('Enter a valid domain (e.g., cloudflare.com), public IP, http(s) URL, or file hash.');
         return;
       }
       target = cleaned;
@@ -137,7 +140,7 @@ export const ThreatIntelligenceTool: React.FC = () => {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Enter domain, public IP, or full https:// URL"
+              placeholder="Enter domain, public IP, https:// URL, or SHA-256/MD5 hash"
               className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-red-400/60 focus:outline-none"
             />
           </div>

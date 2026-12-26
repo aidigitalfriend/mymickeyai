@@ -27,6 +27,7 @@ export type ToolId =
   | 'ip-blacklist'
   | 'ip-info'
   | 'ip-netblocks'
+  | 'whois-lookup'
   | 'bin-checker'
   | 'device-fingerprint'
   | 'shodan'
@@ -64,7 +65,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     liveMode: 'LIVE_API',
     liveLabel: 'LIVE API',
     description:
-      'Real-time domain & IP risk radar — detects phishing, malware, spam, and botnet footprints with a 0–100 threat index.',
+      'Real-time domain, IP, URL & SHA-256 file hash scanner — detects phishing, malware, and spam footprints with a 0–100 threat index.',
     icon: ShieldAlert,
   },
   {
@@ -178,6 +179,20 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     icon: Network,
   },
   {
+    id: 'whois-lookup',
+    name: 'Domain WHOIS Lookup',
+    shortName: 'WHOIS',
+    category: 'NETWORK',
+    accent: 'cyan',
+    routePath: '/tools/whois-lookup',
+    apiEndpoint: '/api/tools/whois',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
+    description:
+      'Live domain registration intelligence — inspects registrar, creation & expiry dates, registry status flags, and nameservers.',
+    icon: Globe,
+  },
+  {
     id: 'bin-checker',
     name: 'Card BIN Checker',
     shortName: 'BIN CHECKER',
@@ -209,8 +224,8 @@ export const TOOLS_CATALOG: ToolMeta[] = [
   },
   {
     id: 'shodan',
-    name: 'Shodan Recon',
-    shortName: 'SHODAN',
+    name: 'Host Recon',
+    shortName: 'HOST RECON',
     category: 'SECURITY',
     accent: 'red',
     routePath: '/tools/shodan',

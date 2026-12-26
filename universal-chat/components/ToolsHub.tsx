@@ -14,6 +14,7 @@ import {
   PingTestTool,
   IpInfoTool,
   IpNetblocksTool,
+  WhoisLookupTool,
 } from './tools/NetworkTools';
 import { NotepadTool } from './tools/NotepadTool';
 import { BinCheckerTool, DeviceFingerprintTool } from './tools/PrivacyFintechTools';
@@ -50,6 +51,8 @@ function renderToolBody(id: ToolId) {
       return <IpInfoTool />;
     case 'ip-netblocks':
       return <IpNetblocksTool />;
+    case 'whois-lookup':
+      return <WhoisLookupTool />;
     case 'bin-checker':
       return <BinCheckerTool />;
     case 'device-fingerprint':
