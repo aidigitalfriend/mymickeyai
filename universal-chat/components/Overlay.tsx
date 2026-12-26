@@ -1239,11 +1239,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
             return (
               <div
                 key={group.title}
-                className="relative rounded-2xl p-[1px] flex flex-col overflow-hidden"
-                style={{
-                  background: theme.borderOuter,
-                  boxShadow: theme.glowShadow,
-                }}
+                className="relative rounded-2xl flex flex-col overflow-hidden border border-white/[0.35] bg-[linear-gradient(135deg,rgba(255,255,255,0.12)_0%,rgba(255,255,255,0.03)_50%,rgba(255,255,255,0.06)_100%)] backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_8px_32px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.45),inset_0_-1px_1px_rgba(255,255,255,0.12)]"
               >
                 {/* Subtle animated top-border light sweep */}
                 <span
@@ -1255,8 +1251,8 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                   aria-hidden="true"
                 />
 
-                {/* Smoked Obsidian Glass Card Surface */}
-                <div className="relative flex flex-1 flex-col rounded-[15px] bg-[#050a12]/90 backdrop-blur-md p-3.5 sm:p-4 overflow-hidden shadow-[inset_0_1px_0_rgba(148,163,184,0.08),0_18px_40px_rgba(0,0,0,0.85)]">
+                {/* Crystal-Clear Transparent Glass Card Surface */}
+                <div className="relative flex flex-1 flex-col rounded-[15px] bg-transparent p-3.5 sm:p-4 overflow-hidden">
                   {/* Subtle Top-edge dark wash */}
                   <div
                     className={`pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b ${theme.headerBg}`}
@@ -1264,7 +1260,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                   />
 
                   {/* Panel Header */}
-                  <div className="relative mb-3 pb-2 border-b border-slate-800/80">
+                  <div className="relative mb-3 pb-2 border-b border-white/[0.18]">
                     <h2 className={`text-[10.5px] sm:text-[11px] font-semibold tracking-[0.16em] uppercase font-mono ${theme.headerText}`}>
                       {group.title}
                     </h2>
@@ -1277,14 +1273,14 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                     </span>
                   </div>
 
-                  {/* 3 Stacked Smoked Obsidian Sub-cards */}
+                  {/* 3 Stacked Clear Glass Sub-cards */}
                   <div className="relative flex flex-1 flex-col gap-2.5 justify-between">
                     {group.items.map(({ section, index }) => {
                       const isVisible = index < visibleSectionCount || sequenceComplete;
                       return (
                         <div
                           key={section.id}
-                          className={`rounded-xl border border-slate-800/85 bg-[#03060c]/88 backdrop-blur-sm px-3.5 py-3 shadow-[inset_0_1px_0_rgba(148,163,184,0.05),0_8px_20px_rgba(0,0,0,0.72)] transition-all duration-300 ${
+                          className={`rounded-xl border border-white/[0.16] bg-white/[0.025] px-3.5 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(255,255,255,0.06),0_6px_18px_rgba(0,0,0,0.2)] transition-all duration-300 ${
                             isVisible ? 'opacity-100 translate-y-0' : 'opacity-20 translate-y-1'
                           }`}
                         >
@@ -1447,14 +1443,14 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                         </div>
                       );
                     })}
-                    {/* Smoked obsidian placeholder skeletons while initial fetch resolves */}
+                    {/* Clear glass placeholder skeletons while initial fetch resolves */}
                     {group.items.length === 0 && [0, 1, 2].map(slot => (
                       <div
                         key={slot}
-                        className="h-[74px] rounded-xl border border-slate-800/80 bg-[#03060c]/85 px-3.5 py-3 animate-pulse"
+                        className="h-[74px] rounded-xl border border-white/[0.16] bg-white/[0.03] px-3.5 py-3 animate-pulse"
                       >
-                        <div className="h-2.5 w-24 rounded bg-slate-800/70 mb-3" />
-                        <div className="h-3.5 w-3/4 rounded bg-slate-800/50" />
+                        <div className="h-2.5 w-24 rounded bg-white/[0.14] mb-3" />
+                        <div className="h-3.5 w-3/4 rounded bg-white/[0.08]" />
                       </div>
                     ))}
                   </div>
