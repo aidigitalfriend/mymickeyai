@@ -14,8 +14,22 @@ import {
   Activity,
   Zap,
   Cpu,
+  Hand,
+  RotateCcw,
 } from 'lucide-react';
-import { realtimeVoice, RealtimeVoiceConfig, RealtimeCallbacks } from '../lib/openai-realtime-voice';
+import MickeyCoinIcon from './MickeyCoinIcon';
+import {
+  realtimeVoiceService,
+  type RealtimeVoiceConfig,
+  type RealtimeCallStatus,
+  type RealtimeVoiceName,
+  type AudioLevelSource,
+} from '../services/realtimeVoiceService';
+
+interface TranscriptEntry {
+  role: 'user' | 'agent';
+  text: string;
+}
 
 interface VoiceCallModalProps {
   isOpen: boolean;
@@ -23,12 +37,13 @@ interface VoiceCallModalProps {
   agentId?: string;
   agentName?: string;
   agentAvatar?: string;
-  voice?: 'alloy' | 'echo' | 'shimmer' | 'ash' | 'ballad' | 'coral' | 'sage' | 'verse';
-  onSaveTranscript?: (transcript: { role: 'user' | 'agent'; text: string }[]) => void;
+  voice?: RealtimeVoiceName;
+  onSaveTranscript?: (transcript: TranscriptEntry[]) => void;
 }
 
-// Agent voice mapping based on gender/personality/character
-const AGENT_VOICE_MAP: Record<string, 'alloy' | 'echo' | 'shimmer' | 'ash' | 'ballad' | 'coral' | 'sage' | 'verse'> = {
+// Persona voice profile mapping (keys match src/agents/* IDs & aliases)
+const AGENT_VOICE_MAP: Record<string, RealtimeVoiceName> = {
+  girlfriend: 'shimmer',
   'julie-girlfriend': 'shimmer',
   'drama-queen': 'coral',
   'emma-emotional': 'shimmer',
@@ -36,223 +51,353 @@ const AGENT_VOICE_MAP: Record<string, 'alloy' | 'echo' | 'shimmer' | 'ash' | 'ba
   'chef-biew': 'shimmer',
   'nid-gaming': 'coral',
   'professor-astrology': 'sage',
-  'einstein': 'echo',
+  einstein: 'echo',
   'comedy-king': 'verse',
   'fitness-guru': 'ballad',
   'tech-wizard': 'echo',
+  lazy: 'ash',
   'lazy-pawn': 'ash',
   'knight-logic': 'echo',
   'bishop-burger': 'sage',
+  jockey: 'verse',
   'rook-jokey': 'verse',
   'travel-buddy': 'verse',
   'ben-sega': 'echo',
   'chess-player': 'echo',
 };
 
+const STATUS_META: Record<
+  RealtimeCallStatus,
+  { label: string; pillClass: string; dotClass: string; hint: string }
+> = {
+  idle: {
+    label: 'READY',
+    pillClass: 'bg-[#031018] border-[#00f0ff]/30 text-[#00f0ff]',
+    dotClass: 'bg-[#00f0ff]',
+    hint: 'Tap Start to begin a live voice call',
+  },
+  connecting: {
+    label: 'CONNECTING',
+    pillClass: 'bg-[#120c02] border-[#ffaa00]/40 text-[#ffaa00] animate-pulse',
+    dotClass: 'bg-[#ffaa00]',
+    hint: 'Setting up your live voice link...',
+  },
+  listening: {
+    label: 'LISTENING',
+    pillClass: 'bg-[#03120c] border-[#00ff88]/40 text-[#00ff88]',
+    dotClass: 'bg-[#00ff88]',
+    hint: 'Speak naturally — interrupt anytime',
+  },
+  thinking: {
+    label: 'THINKING',
+    pillClass: 'bg-[#031018] border-[#00f0ff]/45 text-[#00f0ff] animate-pulse',
+    dotClass: 'bg-[#00f0ff]',
+    hint: 'Processing what you said...',
+  },
+  speaking: {
+    label: 'SPEAKING',
+    pillClass: 'bg-[#0c0614] border-violet-400/50 text-violet-300',
+    dotClass: 'bg-violet-400',
+    hint: 'Speak or tap Interrupt to jump in',
+  },
+  muted: {
+    label: 'MUTED',
+    pillClass: 'bg-[#140e04] border-amber-500/40 text-amber-300',
+    dotClass: 'bg-amber-400',
+    hint: 'Microphone muted — unmute to speak',
+  },
+  error: {
+    label: 'ERROR',
+    pillClass: 'bg-[#140507] border-red-500/45 text-red-400',
+    dotClass: 'bg-red-400',
+    hint: 'Live voice could not connect right now',
+  },
+};
+
+function formatDuration(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
 export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
   isOpen,
   onClose,
   agentId,
-  agentName = 'AI Assistant',
-  agentAvatar,
+  agentName = 'Mickey AI',
   voice = 'alloy',
-  onSaveTranscript
+  onSaveTranscript,
 }) => {
-  const agentVoice = agentId ? (AGENT_VOICE_MAP[agentId] || voice) : voice;
+  const agentVoice: RealtimeVoiceName = agentId ? AGENT_VOICE_MAP[agentId] || voice : voice;
 
-  const [callState, setCallState] = useState<'idle' | 'connecting' | 'active' | 'error'>('idle');
+  const [callStatus, setCallStatus] = useState<RealtimeCallStatus>('idle');
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeakerOn, setIsSpeakerOn] = useState(true);
-  const [isUserSpeaking, setIsUserSpeaking] = useState(false);
-  const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
-  const [transcript, setTranscript] = useState<{ role: 'user' | 'agent'; text: string }[]>([]);
+  const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [currentUserText, setCurrentUserText] = useState('');
   const [currentAgentText, setCurrentAgentText] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [showTranscript, setShowTranscript] = useState(false);
 
-  const callTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const transcriptRef = useRef<HTMLDivElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ampOuterRef = useRef<HTMLDivElement | null>(null);
+  const ampInnerRef = useRef<HTMLDivElement | null>(null);
+  const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Latest-value refs so WebRTC callbacks & teardown never read stale closures
+  const transcriptRef = useRef<TranscriptEntry[]>([]);
+  const currentUserRef = useRef('');
+  const currentAgentRef = useRef('');
+  const transcriptSavedRef = useRef(false);
+
+  const isCallLive =
+    callStatus === 'listening' ||
+    callStatus === 'thinking' ||
+    callStatus === 'speaking' ||
+    callStatus === 'muted';
+  const canInterrupt = callStatus === 'speaking' || callStatus === 'thinking';
 
   useEffect(() => {
-    if (transcriptRef.current) {
-      transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
+    transcriptRef.current = transcript;
+  }, [transcript]);
+
+  useEffect(() => {
+    if (transcriptScrollRef.current) {
+      transcriptScrollRef.current.scrollTop = transcriptScrollRef.current.scrollHeight;
     }
-  }, [transcript, currentUserText, currentAgentText]);
+  }, [transcript, currentUserText, currentAgentText, showTranscript]);
 
+  // Attach incoming WebRTC <audio> element whenever modal opens
   useEffect(() => {
-    if (callState === 'active') {
-      callTimerRef.current = setInterval(() => {
-        setCallDuration(prev => prev + 1);
-      }, 1000);
-    } else {
-      if (callTimerRef.current) {
-        clearInterval(callTimerRef.current);
-        callTimerRef.current = null;
+    if (isOpen && remoteAudioRef.current) {
+      realtimeVoiceService.setRemoteAudioElement(remoteAudioRef.current);
+    }
+  }, [isOpen]);
+
+  // Live MM:SS timer runs strictly while connected
+  useEffect(() => {
+    if (isCallLive) {
+      if (!timerRef.current) {
+        timerRef.current = setInterval(() => {
+          setCallDuration((prev) => prev + 1);
+        }, 1000);
       }
+    } else if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
     }
     return () => {
-      if (callTimerRef.current) clearInterval(callTimerRef.current);
+      if (timerRef.current && !isCallLive) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
     };
-  }, [callState]);
+  }, [isCallLive]);
 
-  const formatDuration = (seconds: number): string => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
+  // Guarantee full WebRTC / AudioContext / mic teardown on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      realtimeVoiceService.disconnect({ silent: true });
+      realtimeVoiceService.setRemoteAudioElement(null);
+    };
+  }, []);
+
+  const applyAmplitudeRing = useCallback((level: number, source: AudioLevelSource) => {
+    const outer = ampOuterRef.current;
+    const inner = ampInnerRef.current;
+    if (!outer || !inner) return;
+
+    if (level <= 0.008 || source === 'idle') {
+      outer.style.transform = 'scale(1)';
+      outer.style.opacity = '0.28';
+      outer.style.borderColor = 'rgba(100, 116, 139, 0.35)';
+      outer.style.boxShadow = 'none';
+
+      inner.style.transform = 'scale(1)';
+      inner.style.opacity = '0.32';
+      inner.style.borderColor = 'rgba(100, 116, 139, 0.3)';
+      inner.style.boxShadow = 'none';
+      return;
+    }
+
+    const outerScale = 1 + level * 0.42;
+    const innerScale = 1 + level * 0.22;
+    const rgb = source === 'agent' ? '0, 240, 255' : '0, 255, 136';
+    const glow = Math.round(14 + level * 34);
+
+    outer.style.transform = `scale(${outerScale.toFixed(3)})`;
+    outer.style.opacity = (0.35 + level * 0.55).toFixed(3);
+    outer.style.borderColor = `rgba(${rgb}, ${(0.4 + level * 0.55).toFixed(3)})`;
+    outer.style.boxShadow = `0 0 ${glow}px rgba(${rgb}, ${(0.18 + level * 0.38).toFixed(3)})`;
+
+    inner.style.transform = `scale(${innerScale.toFixed(3)})`;
+    inner.style.opacity = (0.45 + level * 0.5).toFixed(3);
+    inner.style.borderColor = `rgba(${rgb}, ${(0.5 + level * 0.45).toFixed(3)})`;
+    inner.style.boxShadow = `inset 0 0 ${Math.round(glow * 0.6)}px rgba(${rgb}, ${(0.12 + level * 0.25).toFixed(3)})`;
+  }, []);
+
+  const commitPartialTurns = useCallback((): TranscriptEntry[] => {
+    const next = [...transcriptRef.current];
+    if (currentUserRef.current.trim()) {
+      next.push({ role: 'user', text: currentUserRef.current.trim() });
+      currentUserRef.current = '';
+      setCurrentUserText('');
+    }
+    if (currentAgentRef.current.trim()) {
+      next.push({ role: 'agent', text: currentAgentRef.current.trim() });
+      currentAgentRef.current = '';
+      setCurrentAgentText('');
+    }
+    transcriptRef.current = next;
+    setTranscript(next);
+    return next;
+  }, []);
+
+  const persistTranscriptOnce = useCallback(() => {
+    if (transcriptSavedRef.current || !onSaveTranscript) return;
+    const finalTurns = commitPartialTurns();
+    if (finalTurns.length > 0) {
+      transcriptSavedRef.current = true;
+      onSaveTranscript(finalTurns);
+    }
+  }, [commitPartialTurns, onSaveTranscript]);
 
   const startCall = useCallback(async () => {
-    setCallState('connecting');
-    setErrorMessage('');
-    setCallDuration(0);
+    transcriptSavedRef.current = false;
+    currentUserRef.current = '';
+    currentAgentRef.current = '';
+    transcriptRef.current = [];
     setTranscript([]);
     setCurrentUserText('');
     setCurrentAgentText('');
+    setErrorMessage('');
+    setCallDuration(0);
+    setIsMuted(false);
+    setIsSpeakerOn(true);
+    setCallStatus('connecting');
+    applyAmplitudeRing(0, 'idle');
 
-    const callbacks: RealtimeCallbacks = {
-      onConnected: () => setCallState('active'),
-      onDisconnected: () => setCallState('idle'),
-      onSpeechStarted: () => {
-        setIsUserSpeaking(true);
-        if (currentAgentText) {
-          setTranscript(prev => [...prev, { role: 'agent', text: currentAgentText }]);
-          setCurrentAgentText('');
+    if (remoteAudioRef.current) {
+      realtimeVoiceService.setRemoteAudioElement(remoteAudioRef.current);
+    }
+    realtimeVoiceService.setSpeakerOn(true);
+
+    realtimeVoiceService.setCallbacks({
+      onStateChange: (next) => {
+        setCallStatus(next);
+        if (next === 'idle' || next === 'error') {
+          applyAmplitudeRing(0, 'idle');
         }
       },
-      onSpeechStopped: () => setIsUserSpeaking(false),
+      onSpeechStarted: () => {
+        if (currentAgentRef.current.trim()) {
+          const text = currentAgentRef.current.trim();
+          currentAgentRef.current = '';
+          setCurrentAgentText('');
+          setTranscript((prev) => [...prev, { role: 'agent', text }]);
+        }
+      },
       onUserTranscript: (text, isFinal) => {
         if (isFinal) {
-          setTranscript(prev => [...prev, { role: 'user', text }]);
+          currentUserRef.current = '';
           setCurrentUserText('');
+          setTranscript((prev) => [...prev, { role: 'user', text }]);
         } else {
-          setCurrentUserText(text);
+          currentUserRef.current += text;
+          setCurrentUserText(currentUserRef.current);
         }
       },
       onAgentTranscript: (text, isFinal) => {
         if (isFinal) {
-          setTranscript(prev => [...prev, { role: 'agent', text }]);
+          currentAgentRef.current = '';
           setCurrentAgentText('');
+          setTranscript((prev) => [...prev, { role: 'agent', text }]);
         } else {
-          setCurrentAgentText(prev => prev + text);
+          currentAgentRef.current += text;
+          setCurrentAgentText(currentAgentRef.current);
         }
       },
-      onAgentStartSpeaking: () => setIsAgentSpeaking(true),
-      onAgentStopSpeaking: () => setIsAgentSpeaking(false),
-      onError: (error) => {
-        console.error('Voice call error:', error);
-        const raw = String(error || '').toLowerCase();
-        const friendly =
-          raw.includes('permission') || raw.includes('notallowed') || raw.includes('microphone') || raw.includes('mic')
-            ? 'Microphone access is required for live voice. Please allow microphone permissions and try again.'
-            : 'Live voice is temporarily unavailable. Please try again shortly.';
-        setErrorMessage(friendly);
-        setCallState('error');
-      }
-    };
-
-    realtimeVoice.setCallbacks(callbacks);
+      onAudioLevel: (level, source) => {
+        applyAmplitudeRing(level, source);
+      },
+      onError: (friendlyError) => {
+        setErrorMessage(friendlyError || 'Live voice is temporarily unavailable. Please try again shortly.');
+        setCallStatus('error');
+        applyAmplitudeRing(0, 'idle');
+      },
+      onDisconnected: () => {
+        applyAmplitudeRing(0, 'idle');
+      },
+    });
 
     const config: RealtimeVoiceConfig = {
       agentId: agentId || 'default',
-      instructions: `You are ${agentName} on Mickey AI.`,
+      agentName,
       voice: agentVoice,
-      turnDetection: { type: 'server_vad', threshold: 0.5, prefix_padding_ms: 300, silence_duration_ms: 600 },
+      turnDetection: {
+        type: 'server_vad',
+        threshold: 0.5,
+        prefix_padding_ms: 300,
+        silence_duration_ms: 550,
+      },
       inputAudioTranscription: { model: 'whisper-1' },
-      temperature: 0.8
     };
 
-    try {
-      const { realtimeSessionService } = await import('../services/realtimeSessionService');
-      const session = await realtimeSessionService.create(
-        config.agentId || 'default',
-        config as Record<string, unknown>,
-      );
+    await realtimeVoiceService.connect(config);
+  }, [agentId, agentName, agentVoice, applyAmplitudeRing]);
 
-      if (!session?.token || !session?.wsUrl) {
-        setErrorMessage('Live voice is temporarily unavailable. Please try again shortly.');
-        setCallState('error');
-        return;
-      }
-
-      await realtimeVoice.connect(config);
-    } catch (err) {
-      console.error('Voice call connect error:', err);
-      const raw = err instanceof Error ? err.message.toLowerCase() : String(err || '').toLowerCase();
-      setErrorMessage(
-        raw.includes('permission') || raw.includes('notallowed') || raw.includes('microphone')
-          ? 'Microphone access is required for live voice. Please allow microphone permissions and try again.'
-          : 'Live voice is temporarily unavailable. Please try again shortly.',
-      );
-      setCallState('error');
-    }
-  }, [agentId, agentVoice, agentName, currentAgentText]);
-
-  const endCall = useCallback(() => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    realtimeVoice.disconnect();
-    setCallState('idle');
-    setIsUserSpeaking(false);
-    setIsAgentSpeaking(false);
+  const toggleMute = useCallback(() => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      realtimeVoiceService.setMuted(next);
+      return next;
+    });
   }, []);
 
-  const handleClose = useCallback(() => {
-    if (callState === 'active' || callState === 'connecting') endCall();
-    // Save transcript to chat before closing
-    if (onSaveTranscript && transcript.length > 0) {
-      onSaveTranscript(transcript);
+  const toggleSpeaker = useCallback(() => {
+    setIsSpeakerOn((prev) => {
+      const next = !prev;
+      realtimeVoiceService.setSpeakerOn(next);
+      return next;
+    });
+  }, []);
+
+  const handleInterrupt = useCallback(() => {
+    realtimeVoiceService.interrupt();
+    if (currentAgentRef.current.trim()) {
+      const text = currentAgentRef.current.trim();
+      currentAgentRef.current = '';
+      setCurrentAgentText('');
+      setTranscript((prev) => [...prev, { role: 'agent', text }]);
     }
+  }, []);
+
+  const handleEndCall = useCallback(() => {
+    realtimeVoiceService.disconnect();
+    applyAmplitudeRing(0, 'idle');
+    setIsMuted(false);
+    setCallStatus('idle');
+    persistTranscriptOnce();
     onClose();
-  }, [callState, endCall, onClose, onSaveTranscript, transcript]);
+  }, [applyAmplitudeRing, onClose, persistTranscriptOnce]);
 
   if (!isOpen) return null;
 
-  // Audio Wave Animation Component
-  const AudioWave = ({ active, color }: { active: boolean; color: string }) => (
-    <div className="flex items-center justify-center gap-1.5 h-16 px-4 rounded-xl bg-[#04080f] border border-slate-800/90">
-      {[...Array(16)].map((_, i) => (
-        <div
-          key={i}
-          className="w-1.5 rounded-full transition-all duration-150"
-          style={{
-            backgroundColor: color,
-            height: active ? `${((i * 17) % 34) + 12}px` : '8px',
-            opacity: active ? 1 : 0.3,
-            boxShadow: active ? `0 0 8px ${color}` : 'none',
-            animation: active ? `voiceEqPulse ${0.55 + (i % 4) * 0.16}s ease-in-out infinite` : 'none',
-            animationDelay: `${i * 45}ms`,
-          }}
-        />
-      ))}
-    </div>
-  );
+  const statusMeta = STATUS_META[callStatus];
+  const displayName = agentName || 'Mickey AI';
 
   return (
     <div className="fixed inset-0 z-50 bg-[#020408] font-mono text-[#e2e8f0] overflow-hidden flex flex-col">
-      {/* Inline Keyframes for Cyberpunk HUD Animations */}
-      <style>{`
-        @keyframes voiceScanline {
-          0% { transform: translateY(-100%); }
-          100% { transform: translateY(100vh); }
-        }
-        @keyframes voiceSpinSlow {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        @keyframes voiceSpinReverse {
-          from { transform: rotate(360deg); }
-          to { transform: rotate(0deg); }
-        }
-        @keyframes voiceEqPulse {
-          0%, 100% { transform: scaleY(0.35); opacity: 0.65; }
-          50% { transform: scaleY(1); opacity: 1; }
-        }
-      `}</style>
+      {/* Hidden WebRTC remote audio output */}
+      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
-      {/* Deep Grid & Scanline Overlay */}
+      {/* Subtle Grid & Ambient Glows */}
       <div
         className="absolute inset-0 pointer-events-none opacity-20"
         style={{
@@ -263,42 +408,19 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
         aria-hidden="true"
       />
       <div
-        className="absolute inset-0 pointer-events-none opacity-[0.03]"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(0deg, #00f0ff 0px, #00f0ff 1px, transparent 1px, transparent 4px)',
-        }}
+        className="pointer-events-none absolute -top-24 left-1/3 h-80 w-80 rounded-full bg-cyan-500/[0.045] blur-[140px]"
         aria-hidden="true"
       />
       <div
-        className="absolute left-0 right-0 h-24 pointer-events-none opacity-[0.04] bg-gradient-to-b from-transparent via-[#00f0ff] to-transparent"
-        style={{ animation: 'voiceScanline 9s linear infinite' }}
+        className="pointer-events-none absolute -bottom-24 right-1/3 h-80 w-80 rounded-full bg-violet-500/[0.05] blur-[140px]"
         aria-hidden="true"
       />
-
-      {/* Ambient Neon Radial Glows */}
-      <div className="pointer-events-none absolute -top-24 left-1/3 h-80 w-80 rounded-full bg-cyan-500/[0.04] blur-[140px]" aria-hidden="true" />
-      <div className="pointer-events-none absolute -bottom-24 right-1/3 h-80 w-80 rounded-full bg-violet-500/[0.05] blur-[140px]" aria-hidden="true" />
-
-      {/* Animated Background Pulse Rings */}
-      {isAgentSpeaking && (
-        <>
-          <div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] h-[420px] rounded-full border border-[#00f0ff]/15 bg-[#00f0ff]/[0.02] animate-ping pointer-events-none"
-            style={{ animationDuration: '2.2s' }}
-          />
-          <div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full border border-violet-400/18 bg-violet-500/[0.025] animate-ping pointer-events-none"
-            style={{ animationDuration: '1.6s' }}
-          />
-        </>
-      )}
 
       {/* TOP HUD HEADER BAR */}
       <div className="relative z-10 flex items-center justify-between px-5 py-3.5 border-b border-slate-800/85 bg-[#03060b]">
         <div className="flex items-center gap-3">
           <div className="relative p-2 rounded-lg bg-[#031018] border border-[#00f0ff]/35">
-            <Cpu size={16} className="text-[#00f0ff] animate-pulse" />
+            <Cpu size={16} className="text-[#00f0ff]" />
             <span className="absolute -top-0.5 -left-0.5 w-1.5 h-1.5 border-t border-l border-[#00f0ff]/80" />
             <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 border-b border-r border-[#00ff88]/80" />
           </div>
@@ -306,14 +428,14 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
             <div className="text-xs sm:text-sm font-bold text-[#e2e8f0] tracking-[0.22em] uppercase">
               VOICE_NEURAL_LINK
             </div>
-            <div className="text-[8px] text-[#64748b] uppercase tracking-[0.22em] mt-0.5">
-              VOICE: <span className="text-violet-300">{agentVoice}</span> // PROTOCOL: REALTIME
+            <div className="text-[9px] text-[#64748b] uppercase tracking-[0.22em] mt-0.5">
+              MICKEY AI // LIVE VOICE
             </div>
           </div>
         </div>
 
         <button
-          onClick={handleClose}
+          onClick={handleEndCall}
           className="p-2 rounded-full bg-[#04080f] border border-slate-800/90 text-[#64748b] hover:text-red-400 hover:border-red-500/50 transition-all"
           title="Back to Chat"
           aria-label="Close voice call modal"
@@ -323,101 +445,71 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
       </div>
 
       {/* MAIN CONTENT */}
-      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-4 overflow-y-auto">
-        {/* Call Status Pill */}
-        <div className="mb-5">
-          {callState === 'idle' && (
-            <p className="text-[#00f0ff]/80 text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-[#031018] border border-[#00f0ff]/25">
-              ● TAP TO INITIATE LINK
-            </p>
-          )}
-          {callState === 'connecting' && (
-            <p className="text-[#ffaa00] text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-[#120c02] border border-[#ffaa00]/35 animate-pulse">
-              ● CONNECTING...
-            </p>
-          )}
-          {callState === 'active' && (
-            <p className="text-[#00ff88] text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-[#03120c] border border-[#00ff88]/35">
-              ● LINK ESTABLISHED
-            </p>
-          )}
-          {callState === 'error' && (
-            <p className="text-red-400 text-[10px] font-bold tracking-[0.24em] uppercase px-3 py-1 rounded-full bg-[#140507] border border-red-500/40">
-              ● CONNECTION FAILED
-            </p>
-          )}
-        </div>
-
-        {/* Agent Avatar with Rotating HUD Rings */}
-        <div className="relative mb-5 flex items-center justify-center">
-          {/* Outer Rotating Dashed Ring */}
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-5 overflow-y-auto">
+        {/* Status Pill */}
+        <div className="mb-6">
           <div
-            className={`w-44 h-44 rounded-full border border-dashed transition-all duration-500 flex items-center justify-center ${
-              isAgentSpeaking
-                ? 'border-[#00f0ff]/55'
-                : isUserSpeaking
-                ? 'border-[#00ff88]/55'
-                : 'border-slate-700/80'
-            }`}
-            style={{ animation: 'voiceSpinSlow 16s linear infinite' }}
-          />
-          {/* Inner Counter-Rotating Ring */}
-          <div
-            className={`absolute w-36 h-36 rounded-full border border-dotted ${
-              isAgentSpeaking ? 'border-violet-400/55' : 'border-slate-800'
-            }`}
-            style={{ animation: 'voiceSpinReverse 12s linear infinite' }}
-          />
-
-          {/* Avatar Core */}
-          <div
-            className={`absolute w-32 h-32 rounded-full bg-gradient-to-br from-cyan-500/75 via-violet-600/75 to-fuchsia-600/75 p-[1.5px] shadow-[0_0_24px_rgba(0,0,0,0.9)] transition-transform duration-300 ${
-              isAgentSpeaking ? 'scale-105' : ''
-            }`}
+            className={`inline-flex items-center gap-2 text-[10px] font-bold tracking-[0.24em] uppercase px-3.5 py-1.5 rounded-full border ${statusMeta.pillClass}`}
           >
-            <div className="w-full h-full rounded-full bg-[#03060b] flex items-center justify-center overflow-hidden">
-              {agentAvatar ? (
-                <img src={agentAvatar} alt={agentName} className="w-full h-full rounded-full object-cover" />
-              ) : (
-                <img src="/logo.svg" alt="My Mickey AI" className="w-16 h-16 object-contain" />
-              )}
-            </div>
+            <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
+            <span>{statusMeta.label}</span>
           </div>
         </div>
 
-        {/* Agent Name & Duration */}
-        <h2 className="text-2xl font-bold text-[#e2e8f0] tracking-[0.14em] uppercase mb-1">
-          {agentName}
-        </h2>
-        {callState === 'active' ? (
-          <p className="text-lg text-[#00ff88] font-mono tracking-widest mb-5">
-            {formatDuration(callDuration)}
-          </p>
-        ) : (
-          <div className="h-6 mb-2" />
-        )}
-
-        {/* Audio Visualization */}
-        {callState === 'active' && (
-          <div className="mb-6">
-            <AudioWave
-              active={isAgentSpeaking || isUserSpeaking}
-              color={isUserSpeaking ? '#00ff88' : '#00f0ff'}
+        {/* Real-Time Amplitude Rings around Rotating MickeyCoinIcon */}
+        <div className="relative w-52 h-52 mb-5 flex items-center justify-center">
+          {/* Outer real-time amplitude ring (flat & calm when silent) */}
+          <div
+            ref={ampOuterRef}
+            className="absolute w-40 h-40 rounded-full border border-slate-700/40 pointer-events-none transition-[border-color,opacity,box-shadow] duration-75"
+            style={{ opacity: 0.28, transform: 'scale(1)' }}
+            aria-hidden="true"
+          />
+          {/* Inner real-time amplitude ring */}
+          <div
+            ref={ampInnerRef}
+            className="absolute w-32 h-32 rounded-full border border-slate-700/35 pointer-events-none transition-[border-color,opacity,box-shadow] duration-75"
+            style={{ opacity: 0.32, transform: 'scale(1)' }}
+            aria-hidden="true"
+          />
+          {/* Rotating MickeyCoinIcon Core */}
+          <div className="relative flex items-center justify-center w-28 h-28 rounded-full bg-[#03060b] border border-slate-800/90 shadow-[0_0_32px_rgba(0,0,0,0.9)]">
+            <MickeyCoinIcon
+              size="2xl"
+              showOuterRing
+              spinMode={callStatus === 'speaking' || callStatus === 'thinking' ? 'rotate' : 'coin'}
+              alt="Mickey AI"
             />
-            <p className="text-center text-[#64748b] text-[10px] uppercase tracking-[0.2em] mt-2">
-              {isUserSpeaking
-                ? 'You are speaking...'
-                : isAgentSpeaking
-                ? `${agentName} is speaking...`
-                : 'Listening...'}
+          </div>
+        </div>
+
+        {/* Persona Name & Real MM:SS Timer */}
+        <h2 className="text-xl sm:text-2xl font-bold text-[#e2e8f0] tracking-[0.14em] uppercase mb-1 text-center">
+          {displayName}
+        </h2>
+        <div className="h-7 flex items-center justify-center mb-5">
+          {isCallLive ? (
+            <p className="text-lg text-[#00ff88] font-mono tracking-widest tabular-nums">
+              {formatDuration(callDuration)}
             </p>
+          ) : (
+            <p className="text-[11px] text-[#64748b] uppercase tracking-[0.16em]">
+              {statusMeta.hint}
+            </p>
+          )}
+        </div>
+
+        {/* Friendly Error Banner */}
+        {callStatus === 'error' && errorMessage && (
+          <div className="w-full max-w-sm mb-6 px-4 py-3 rounded-xl bg-[#140507] border border-red-500/35 text-center">
+            <p className="text-red-300 text-xs leading-relaxed">{errorMessage}</p>
           </div>
         )}
 
         {/* Live Transcript Toggle */}
-        {callState === 'active' && (
+        {(isCallLive || transcript.length > 0) && (
           <button
-            onClick={() => setShowTranscript(!showTranscript)}
+            onClick={() => setShowTranscript((prev) => !prev)}
             className={`mb-4 flex items-center gap-2 px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-[0.18em] border transition-all ${
               showTranscript
                 ? 'bg-[#0c0614] border-violet-400/50 text-violet-300'
@@ -426,48 +518,51 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
           >
             <MessageSquare size={14} />
             {showTranscript ? 'Hide Transcript' : 'Show Transcript'}
+            {transcript.length > 0 && (
+              <span className="text-[9px] text-[#00f0ff]/90 tabular-nums">({transcript.length})</span>
+            )}
           </button>
         )}
 
-        {/* Transcript HUD Panel */}
-        {showTranscript && callState === 'active' && (
+        {/* Live Transcript Drawer */}
+        {showTranscript && (
           <div className="relative w-full max-w-md mb-6 rounded-xl bg-[#04080f] border border-slate-800/90 overflow-hidden">
             <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]/65 pointer-events-none" />
             <span className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#00ff88]/65 pointer-events-none" />
-            <div
-              ref={transcriptRef}
-              className="w-full h-44 overflow-y-auto p-4 space-y-2.5"
-            >
+            <div ref={transcriptScrollRef} className="w-full h-44 overflow-y-auto p-4 space-y-2.5">
               {transcript.length === 0 && !currentUserText && !currentAgentText ? (
-                <p className="text-[#475569] text-center text-xs tracking-wider py-6">
-                  Conversation will appear here...
+                <p className="text-[#475569] text-center text-xs tracking-wider py-8">
+                  Live transcript will appear here as you speak...
                 </p>
               ) : (
                 <>
-                  {transcript.map((t, i) => (
-                    <div key={i} className={`flex ${t.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  {transcript.map((entry, idx) => (
+                    <div
+                      key={idx}
+                      className={`flex ${entry.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    >
                       <div
-                        className={`max-w-[82%] px-3 py-2 rounded-xl text-xs border ${
-                          t.role === 'user'
+                        className={`max-w-[82%] px-3 py-2 rounded-xl text-xs leading-relaxed border ${
+                          entry.role === 'user'
                             ? 'bg-[#03120c] border-[#00ff88]/30 text-[#e2e8f0] rounded-br-sm'
                             : 'bg-[#0c0614] border-violet-400/30 text-[#e2e8f0] rounded-bl-sm'
                         }`}
                       >
-                        {t.text}
+                        {entry.text}
                       </div>
                     </div>
                   ))}
                   {currentUserText && (
                     <div className="flex justify-end">
-                      <div className="max-w-[82%] px-3 py-2 rounded-xl rounded-br-sm bg-[#03120c] border border-[#00ff88]/20 text-[#00ff88]/80 text-xs italic">
-                        {currentUserText}...
+                      <div className="max-w-[82%] px-3 py-2 rounded-xl rounded-br-sm bg-[#03120c] border border-[#00ff88]/20 text-[#00ff88]/85 text-xs italic">
+                        {currentUserText}
                       </div>
                     </div>
                   )}
                   {currentAgentText && (
                     <div className="flex justify-start">
-                      <div className="max-w-[82%] px-3 py-2 rounded-xl rounded-bl-sm bg-[#0c0614] border border-violet-400/20 text-violet-300/80 text-xs italic">
-                        {currentAgentText}...
+                      <div className="max-w-[82%] px-3 py-2 rounded-xl rounded-bl-sm bg-[#0c0614] border border-violet-400/20 text-violet-300/85 text-xs italic">
+                        {currentAgentText}
                       </div>
                     </div>
                   )}
@@ -477,81 +572,106 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
           </div>
         )}
 
-        {/* Error Message */}
-        {callState === 'error' && errorMessage && (
-          <p className="text-red-400 text-xs mb-6 px-4 py-2 rounded-lg bg-[#140507] border border-red-500/35 tracking-wide">
-            {errorMessage}
-          </p>
-        )}
-
         {/* Call Controls */}
-        <div className="flex items-center justify-center gap-7">
-          {/* Mute Button */}
-          {callState === 'active' && (
+        <div className="flex items-center justify-center gap-4 sm:gap-6">
+          {/* Mute / Unmute */}
+          {isCallLive && (
             <button
-              onClick={() => setIsMuted(!isMuted)}
+              onClick={toggleMute}
               className={`p-4 rounded-full border transition-all ${
                 isMuted
-                  ? 'bg-[#140507] border-red-500/60 text-red-400'
+                  ? 'bg-[#140e04] border-amber-500/60 text-amber-300'
                   : 'bg-[#04080f] border-slate-800/90 text-[#e2e8f0] hover:border-[#00f0ff]/55 hover:text-[#00f0ff]'
               }`}
-              title={isMuted ? 'Unmute' : 'Mute'}
+              title={isMuted ? 'Unmute Microphone' : 'Mute Microphone'}
+              aria-label={isMuted ? 'Unmute Microphone' : 'Mute Microphone'}
             >
-              {isMuted ? <MicOff size={24} /> : <Mic size={24} />}
+              {isMuted ? <MicOff size={22} /> : <Mic size={22} />}
             </button>
           )}
 
-          {/* Main Call Button */}
-          {callState === 'idle' || callState === 'error' ? (
+          {/* Primary Call / Retry / Connecting / End Call Action */}
+          {callStatus === 'idle' ? (
             <button
               onClick={startCall}
               className="p-7 rounded-full bg-[#03120c] hover:bg-[#051d13] border border-[#00ff88]/70 text-[#00ff88] shadow-[0_0_24px_rgba(0,255,136,0.2)] transition-all hover:scale-105 active:scale-95"
               title="Start Voice Call"
+              aria-label="Start Voice Call"
             >
-              <Phone size={36} />
+              <Phone size={32} />
             </button>
-          ) : callState === 'connecting' ? (
+          ) : callStatus === 'error' ? (
+            <button
+              onClick={startCall}
+              className="flex items-center gap-2.5 px-7 py-4 rounded-full bg-[#031018] hover:bg-[#061d29] border border-[#00f0ff]/65 text-[#00f0ff] shadow-[0_0_22px_rgba(0,240,255,0.18)] text-xs font-bold uppercase tracking-[0.2em] transition-all hover:scale-105 active:scale-95"
+              title="Retry Voice Call"
+            >
+              <RotateCcw size={18} />
+              Retry
+            </button>
+          ) : callStatus === 'connecting' ? (
             <button
               disabled
-              className="p-7 rounded-full bg-[#120c02] border border-[#ffaa00]/70 text-[#ffaa00]"
+              className="p-7 rounded-full bg-[#120c02] border border-[#ffaa00]/65 text-[#ffaa00]"
+              aria-label="Connecting"
             >
-              <Loader2 size={36} className="animate-spin" />
+              <Loader2 size={32} className="animate-spin" />
             </button>
           ) : (
             <button
-              onClick={handleClose}
-              className="p-7 rounded-full bg-[#140507] hover:bg-[#1f070a] border border-red-500/70 text-red-400 shadow-[0_0_24px_rgba(239,68,68,0.2)] transition-all hover:scale-105 active:scale-95"
+              onClick={handleEndCall}
+              className="p-7 rounded-full bg-[#140507] hover:bg-[#1f070a] border border-red-500/70 text-red-400 shadow-[0_0_24px_rgba(239,68,68,0.22)] transition-all hover:scale-105 active:scale-95"
               title="End Call"
+              aria-label="End Call"
             >
-              <PhoneOff size={36} />
+              <PhoneOff size={32} />
             </button>
           )}
 
-          {/* Speaker Button */}
-          {callState === 'active' && (
+          {/* Interrupt Button (visible during live call) */}
+          {isCallLive && (
             <button
-              onClick={() => setIsSpeakerOn(!isSpeakerOn)}
+              onClick={handleInterrupt}
+              disabled={!canInterrupt}
+              className={`p-4 rounded-full border transition-all ${
+                canInterrupt
+                  ? 'bg-[#0c0614] border-violet-400/60 text-violet-300 hover:border-violet-300 hover:text-white'
+                  : 'bg-[#04080f] border-slate-800/60 text-slate-600 cursor-not-allowed'
+              }`}
+              title="Interrupt"
+              aria-label="Interrupt current response"
+            >
+              <Hand size={22} />
+            </button>
+          )}
+
+          {/* Speaker On / Off */}
+          {isCallLive && (
+            <button
+              onClick={toggleSpeaker}
               className={`p-4 rounded-full border transition-all ${
                 !isSpeakerOn
                   ? 'bg-[#140507] border-red-500/60 text-red-400'
                   : 'bg-[#04080f] border-slate-800/90 text-[#e2e8f0] hover:border-[#00f0ff]/55 hover:text-[#00f0ff]'
               }`}
               title={isSpeakerOn ? 'Mute Speaker' : 'Unmute Speaker'}
+              aria-label={isSpeakerOn ? 'Mute Speaker' : 'Unmute Speaker'}
             >
-              {isSpeakerOn ? <Volume2 size={24} /> : <VolumeX size={24} />}
+              {isSpeakerOn ? <Volume2 size={22} /> : <VolumeX size={22} />}
             </button>
           )}
         </div>
 
-        {/* Instructions */}
-        <p className="text-[#64748b] text-[10px] uppercase tracking-[0.18em] mt-7 text-center max-w-xs">
-          {callState === 'idle' && 'Tap the green button to start your voice conversation'}
-          {callState === 'active' && 'Speak naturally — AI will respond when you pause'}
-        </p>
+        {/* Contextual Hint while live */}
+        {isCallLive && (
+          <p className="text-[#64748b] text-[10px] uppercase tracking-[0.18em] mt-6 text-center max-w-xs">
+            {statusMeta.hint}
+          </p>
+        )}
 
-        {/* Back to Chat Button — visible on idle, error, and active states */}
+        {/* Back to Chat */}
         <button
-          onClick={handleClose}
+          onClick={handleEndCall}
           className="mt-5 flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#04080f] border border-slate-800/90 text-[#e2e8f0]/80 hover:text-[#e2e8f0] hover:border-[#00f0ff]/50 text-xs font-bold uppercase tracking-[0.18em] transition-all"
         >
           <MessageSquare size={15} />
@@ -562,12 +682,12 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
       {/* BOTTOM STATUS FOOTER BAR */}
       <div className="relative z-10 px-5 py-2.5 bg-[#020408] border-t border-slate-800/85 flex items-center justify-between text-[9px] text-[#64748b] uppercase tracking-[0.2em]">
         <div className="flex items-center gap-2">
-          <Activity size={12} className="text-[#00ff88] animate-pulse" />
-          <span>MY_MICKEY_AI: VOICE_HUD // ENCRYPTED</span>
+          <Activity size={12} className="text-[#00ff88]" />
+          <span>MICKEY_AI: VOICE_HUD // ENCRYPTED</span>
         </div>
         <div className="flex items-center gap-2">
-          <span className={callState === 'active' ? 'text-[#00ff88]' : 'text-[#64748b]'}>
-            {callState.toUpperCase()}
+          <span className={isCallLive ? 'text-[#00ff88]' : callStatus === 'error' ? 'text-red-400' : 'text-[#64748b]'}>
+            {statusMeta.label}
           </span>
           <Zap size={12} className="text-[#00f0ff]/80" />
         </div>

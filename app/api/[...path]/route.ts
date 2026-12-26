@@ -26,7 +26,29 @@ interface RuntimeContext {
   cf?: CfProperties;
 }
 
+const CF_CONTEXT_SYMBOL = Symbol.for('__cloudflare-context__');
+
 async function getRuntimeContext(): Promise<RuntimeContext> {
+  // Prefer the native Cloudflare Worker runtime context set on globalThis in production / wrangler dev.
+  const globalCtx = (globalThis as Record<symbol, unknown>)[CF_CONTEXT_SYMBOL] as
+    | { env?: EnvMap; cf?: CfProperties }
+    | undefined;
+  if (globalCtx) {
+    return {
+      env: (globalCtx.env ?? {}) as EnvMap,
+      cf: globalCtx.cf,
+    };
+  }
+
+  // In local `next dev` on Node.js, calling getCloudflareContext({ async: true }) spawns wrangler/workerd,
+  // which can crash with SIGILL in constrained container CPUs. Fall back cleanly to process.env via getEnv().
+  if (process.env.NODE_ENV === 'development' && process.env.NEXT_RUNTIME === 'nodejs') {
+    return {
+      env: {},
+      cf: undefined,
+    };
+  }
+
   try {
     const context = await getCloudflareContext({ async: true });
     return {
@@ -3127,6 +3149,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   }
 
   // Realtime voice session token (+ /api/realtime/session alias)
+  const REALTIME_VOICES = new Set(['alloy', 'echo', 'shimmer', 'ash', 'ballad', 'coral', 'sage', 'verse']);
   const realtimeMatch = path.match(/^\/api\/agent\/([^/]+)\/realtime\/token$/);
   if ((realtimeMatch || path === '/api/realtime/session') && request.method === 'POST') {
     const openaiKey = getEnv(env, 'OPENAI_API_KEY');
@@ -3139,42 +3162,92 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
       ...body,
       agentId: body.agentId || routeAgentId,
     });
-    const instructions = personaCtx.systemPrompt || MICKEY_IDENTITY_DIRECTIVE;
+    const voiceDeliveryDirective = [
+      '[LIVE VOICE CALL DELIVERY]',
+      'You are in a real-time, full-duplex voice call. Speak naturally as if talking out loud.',
+      'Keep replies concise, conversational, and easy to interrupt. Do not read out markdown symbols, code fences, bullet points, or raw URLs.',
+    ].join('\n');
+    const instructions = `${personaCtx.systemPrompt || MICKEY_IDENTITY_DIRECTIVE}\n\n${voiceDeliveryDirective}`;
+
+    const rawVoice = typeof body.voice === 'string' ? body.voice.trim().toLowerCase() : 'alloy';
+    const voice = REALTIME_VOICES.has(rawVoice) ? rawVoice : 'alloy';
+
+    const rawVad = body.turnDetection && typeof body.turnDetection === 'object'
+      ? (body.turnDetection as Record<string, unknown>)
+      : {};
+    const clampNum = (val: unknown, min: number, max: number, fallback: number): number => {
+      const n = Number(val);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    };
+    const threshold = clampNum(rawVad.threshold, 0.1, 0.95, 0.5);
+    const prefixPaddingMs = Math.round(clampNum(rawVad.prefix_padding_ms, 100, 1000, 300));
+    const silenceDurationMs = Math.round(clampNum(rawVad.silence_duration_ms, 200, 2000, 550));
+
+    const realtimeModel = getEnv(env, 'OPENAI_REALTIME_MODEL') || 'gpt-realtime';
     const openAiBaseUrl = envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
+
     let upstream: Response;
     try {
       upstream = await fetch(`${openAiBaseUrl}/realtime/client_secrets`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${openaiKey}`,
+        },
         body: JSON.stringify({
           session: {
             type: 'realtime',
-            model: 'gpt-realtime',
+            model: realtimeModel,
             instructions,
-            audio: { output: { voice: 'alloy' } },
+            audio: {
+              input: {
+                transcription: { model: 'whisper-1' },
+                turn_detection: {
+                  type: 'server_vad',
+                  threshold,
+                  prefix_padding_ms: prefixPaddingMs,
+                  silence_duration_ms: silenceDurationMs,
+                  create_response: true,
+                  interrupt_response: true,
+                },
+              },
+              output: { voice },
+            },
           },
         }),
       });
     } catch (err) {
       logServerIssue('realtime', 'Session token fetch failed.', { error: err instanceof Error ? err.message : String(err) });
-      return unavailableResponse('Realtime token request failed.', 502);
+      return unavailableResponse('Live voice is temporarily unavailable. Please try again shortly.', 502);
     }
     if (!upstream.ok) {
-      return unavailableResponse(`Realtime token request failed with status ${upstream.status}.`, 502);
+      const errBody = await upstream.text().catch(() => '');
+      logServerIssue('realtime', `Realtime session creation failed with status ${upstream.status}.`, {
+        model: realtimeModel,
+        body: errBody.slice(0, 600),
+      });
+      return unavailableResponse('Live voice is temporarily unavailable. Please try again shortly.', 502);
     }
     const result = (await upstream.json()) as {
       value?: string;
-      client_secret?: { value?: string };
-      model?: string;
-      session?: { model?: string };
+      expires_at?: number;
+      client_secret?: { value?: string; expires_at?: number };
     };
     const token = result.value || result.client_secret?.value;
     if (!token) {
-      return unavailableResponse('Realtime token endpoint returned an empty token.', 502);
+      logServerIssue('realtime', 'Realtime token endpoint returned an empty token.');
+      return unavailableResponse('Live voice is temporarily unavailable. Please try again shortly.', 502);
     }
-    const model = result.session?.model || result.model || 'gpt-realtime';
-    const wsBaseUrl = openAiBaseUrl.startsWith('https://') ? openAiBaseUrl.replace(/^https:/, 'wss:') : openAiBaseUrl;
-    return json({ mode: 'live', status: 'LIVE', token, wsUrl: `${wsBaseUrl}/realtime?model=${encodeURIComponent(model)}` });
+    return json({
+      mode: 'live',
+      status: 'LIVE',
+      token,
+      callsUrl: `${openAiBaseUrl}/realtime/calls`,
+      voice,
+      agentId: personaCtx.agentId,
+      agentName: personaCtx.agentName,
+      expiresAt: result.expires_at ?? result.client_secret?.expires_at ?? null,
+    });
   }
 
   // ElevenLabs real-time TTS endpoint (/api/voice/tts & /api/tts alias)
