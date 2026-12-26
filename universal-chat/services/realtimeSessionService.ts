@@ -2,6 +2,8 @@
  * realtimeSessionService — Secure ephemeral live voice sessions via POST /api/realtime/session
  */
 
+import { buildMemoryContextSummary, loadUnifiedMemory } from './unifiedMemoryStore';
+
 export interface RealtimeSessionResponse {
   mode: string;
   status: string;
@@ -32,6 +34,8 @@ export const realtimeSessionService = {
     agentId: string,
     config: CreateRealtimeSessionInput = {},
   ): Promise<RealtimeSessionResponse> {
+    const unifiedMemory = loadUnifiedMemory();
+    const memoryContext = buildMemoryContextSummary(unifiedMemory);
     const res = await fetch('/api/realtime/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -41,6 +45,8 @@ export const realtimeSessionService = {
         voice: config.voice,
         turnDetection: config.turnDetection,
         systemPrompt: config.instructions,
+        memoryContext: memoryContext || undefined,
+        unifiedMemory: unifiedMemory.enabled ? unifiedMemory : undefined,
       }),
     });
 

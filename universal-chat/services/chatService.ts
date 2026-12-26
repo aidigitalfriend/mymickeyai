@@ -9,6 +9,11 @@
  */
 
 import { SettingsState, ComposerMode, ResearchStage, SearchSource, GeneratedMedia, NeuralTool, VideoJobState, AgentToolEvent } from '../types';
+import {
+  buildMemoryContextSummary,
+  loadUnifiedMemory,
+  type UnifiedMemoryItem,
+} from './unifiedMemoryStore';
 
 export function toolToComposerMode(tool?: NeuralTool): ComposerMode {
   switch (tool) {
@@ -77,6 +82,7 @@ export interface StreamCallbacks {
   onMedia?: (media: GeneratedMedia) => void;
   onVideoJob?: (job: VideoJobState) => void;
   onToolEvent?: (event: AgentToolEvent) => void;
+  onMemorySave?: (item: UnifiedMemoryItem) => void;
   onMeta?: (meta: { dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable'; provider?: string; mode?: ComposerMode }) => void;
 }
 
@@ -148,6 +154,8 @@ export const sendMessageStream = async (
   let provider = settings.provider;
   let dataMode: 'live' | 'preview' | 'missing_env' | 'unavailable' | undefined;
   const mode = toolToComposerMode(settings.activeTool);
+  const unifiedMemory = loadUnifiedMemory();
+  const memoryContext = buildMemoryContextSummary(unifiedMemory);
   try {
     const response = await fetch(`${API_BASE}/studio/chat`, {
       method: 'POST',
@@ -170,6 +178,8 @@ export const sendMessageStream = async (
         projectFiles: projectFiles || undefined,
         sessionId: sessionId || undefined,
         userId: userId || undefined,
+        memoryContext: memoryContext || undefined,
+        unifiedMemory: unifiedMemory.enabled ? unifiedMemory : undefined,
       }),
       signal,
     });
@@ -269,6 +279,10 @@ export const sendMessageStream = async (
                 : 'QUEUED',
               prompt: typeof parsed.prompt === 'string' ? parsed.prompt : undefined,
             });
+            continue;
+          }
+          if (parsed.type === 'memory_save' && parsed.item && typeof parsed.item === 'object') {
+            callbacks.onMemorySave?.(parsed.item as UnifiedMemoryItem);
             continue;
           }
           if (parsed.type === 'tool_event' && typeof parsed.name === 'string') {

@@ -6,6 +6,21 @@ import { agentMemoryService } from '../services/agentMemoryService';
 import { ttsService } from '../services/ttsService';
 import MickeyCoinIcon from './MickeyCoinIcon';
 import {
+  loadUnifiedMemory,
+  createEmptyUnifiedMemory,
+  getTotalSavedMemoryCount,
+  MEMORY_UPDATED_EVENT,
+  UNIFIED_MEMORY_STORAGE_KEY,
+  loadCustomTemplates,
+  addCustomTemplate,
+  deleteCustomTemplate,
+  TEMPLATES_UPDATED_EVENT,
+  CUSTOM_TEMPLATES_STORAGE_KEY,
+  type UnifiedMemoryState,
+  type CustomPromptTemplate,
+} from '../services/unifiedMemoryStore';
+import { UnifiedMemoryPanel } from './chat/UnifiedMemoryPanel';
+import {
   DataModeBadge,
   ThinkingProcessAccordion,
   ResearchProgressCard,
@@ -96,6 +111,7 @@ import {
   Crown,
   Moon,
   Compass,
+  Plus,
   type LucideIcon
 } from 'lucide-react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
@@ -414,16 +430,14 @@ try{${safeScript}}catch(e){_log('Error: '+e.message,'error');}
   };
 
   return (
-    <div className="relative my-4 rounded-xl overflow-hidden bg-[#03060c] border border-slate-800/90 shadow-[0_12px_36px_rgba(0,0,0,0.85)]">
-      {/* Animated cyan-to-violet top hairline */}
-      <div className="relative h-[1px] w-full overflow-hidden bg-gradient-to-r from-[#00f0ff]/35 via-violet-500/25 to-[#00ff88]/30" aria-hidden="true">
-        <span className="chat-hud-beam absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[#00f0ff]/80 to-transparent" />
-      </div>
+    <div className="relative my-4 rounded-xl overflow-hidden bg-[#03060c] border border-[#00f0ff]/32 shadow-[inset_0_0_0_1px_rgba(0,240,255,0.06),0_12px_36px_rgba(0,0,0,0.88)]">
+      {/* Static electric cyan-to-violet-to-emerald wire hairline */}
+      <div className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/70" aria-hidden="true" />
       {/* Corner reticle brackets */}
-      <span className="pointer-events-none absolute top-[1px] left-0 h-2.5 w-2.5 border-t border-l border-[#00f0ff]/60 z-10" aria-hidden="true" />
-      <span className="pointer-events-none absolute top-[1px] right-0 h-2.5 w-2.5 border-t border-r border-violet-400/55 z-10" aria-hidden="true" />
-      <span className="pointer-events-none absolute bottom-0 left-0 h-2.5 w-2.5 border-b border-l border-[#00f0ff]/40 z-10" aria-hidden="true" />
-      <span className="pointer-events-none absolute bottom-0 right-0 h-2.5 w-2.5 border-b border-r border-[#00ff88]/40 z-10" aria-hidden="true" />
+      <span className="pointer-events-none absolute top-[1px] left-0 h-2.5 w-2.5 border-t border-l border-[#00f0ff]/80 z-10" aria-hidden="true" />
+      <span className="pointer-events-none absolute top-[1px] right-0 h-2.5 w-2.5 border-t border-r border-violet-400/75 z-10" aria-hidden="true" />
+      <span className="pointer-events-none absolute bottom-0 left-0 h-2.5 w-2.5 border-b border-l border-[#00f0ff]/60 z-10" aria-hidden="true" />
+      <span className="pointer-events-none absolute bottom-0 right-0 h-2.5 w-2.5 border-b border-r border-[#00ff88]/65 z-10" aria-hidden="true" />
       {/* Header Bar */}
       <div
         className="flex items-center justify-between gap-2 flex-wrap px-3 py-2 bg-[#020408] border-b border-slate-800/85 cursor-pointer select-none hover:bg-[#050b12] transition-colors"
@@ -1044,6 +1058,8 @@ interface ChatBoxProps {
   onClearVoiceText?: () => void;
   onPinChange?: (pinnedIds: string[]) => void;
   pinnedMessageIds?: string[];
+  activeSessionId?: string;
+  totalSessionsCount?: number;
 }
 
 const MODE_OPTIONS: { id: NeuralTool; Icon: LucideIcon; label: string; desc: string; tone: string }[] = [
@@ -1070,7 +1086,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   voiceText = '',
   onClearVoiceText,
   onPinChange,
-  pinnedMessageIds: pinnedMessageIdsProp = []
+  pinnedMessageIds: pinnedMessageIdsProp = [],
+  activeSessionId,
+  totalSessionsCount = 1,
 }) => {
   const selectedMode = MODE_OPTIONS.find((mode) => mode.id === agentSettings.activeTool) ?? MODE_OPTIONS[0];
   const SelectedModeIcon = selectedMode.Icon;
@@ -1191,17 +1209,35 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     window.addEventListener('universal-chat:panel-opened', handlePanelOpened);
     return () => window.removeEventListener('universal-chat:panel-opened', handlePanelOpened);
   }, [closeAllInlinePanels]);
-  const [memoryTab, setMemoryTab] = useState<'intro' | 'agent'>('intro');
-  const [memoryProfile, setMemoryProfile] = useState({ name: '', dateOfBirth: '', gender: '', nationality: '', language: '', profession: '', workplace: '', interests: '', hobbies: '' });
-  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-  const [dropdownSearch, setDropdownSearch] = useState('');
-  const [memoryProfileSaved, setMemoryProfileSaved] = useState(false);
-  const [agentMemories, setAgentMemories] = useState<Array<{ id: string; type: string; content: string; importance: number; createdAt: string }>>([]);
-  const [memoryEnabled, setMemoryEnabled] = useState(true);
-  const [memoryLoading, setMemoryLoading] = useState(false);
-  const [memorySaving, setMemorySaving] = useState(false);
-  const [dobError, setDobError] = useState('');
-  const memoryLoadedRef = useRef(false); // tracks if initial load completed (prevents auto-save of empty data)
+  const [unifiedMemory, setUnifiedMemory] = useState<UnifiedMemoryState>(() => createEmptyUnifiedMemory());
+  const [customTemplates, setCustomTemplates] = useState<CustomPromptTemplate[]>([]);
+  const [newTplLabel, setNewTplLabel] = useState('');
+  const [newTplPrompt, setNewTplPrompt] = useState('');
+  const [showAddTemplate, setShowAddTemplate] = useState(false);
+
+  // Sync Unified Memory & Custom Templates from localStorage + cross-session events
+  useEffect(() => {
+    setUnifiedMemory(loadUnifiedMemory());
+    setCustomTemplates(loadCustomTemplates());
+
+    const handleMemSync = () => setUnifiedMemory(loadUnifiedMemory());
+    const handleTplSync = () => setCustomTemplates(loadCustomTemplates());
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === UNIFIED_MEMORY_STORAGE_KEY) handleMemSync();
+      if (e.key === CUSTOM_TEMPLATES_STORAGE_KEY) handleTplSync();
+    };
+
+    window.addEventListener(MEMORY_UPDATED_EVENT, handleMemSync);
+    window.addEventListener(TEMPLATES_UPDATED_EVENT, handleTplSync);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(MEMORY_UPDATED_EVENT, handleMemSync);
+      window.removeEventListener(TEMPLATES_UPDATED_EVENT, handleTplSync);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  const savedMemoryCount = useMemo(() => getTotalSavedMemoryCount(unifiedMemory), [unifiedMemory]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const providerDropdownRef = useRef<HTMLDivElement>(null);
@@ -1265,199 +1301,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     })();
   }, []);
 
-  // Load memory data from DB when memory panel opens
-  const loadMemoryData = useCallback(async () => {
-    const userId = feedbackUserIdRef.current;
-    const agentId = agentSettings.agentId;
-    console.log('[Memory] loadMemoryData called, userId:', userId, 'agentId:', agentId);
-    if (!userId || !agentId) return;
-
-    setMemoryLoading(true);
-    try {
-      const data = await agentMemoryService.load(userId, agentId);
-      console.log('[Memory] load response:', JSON.stringify(data).substring(0, 300));
-      if (data.success && data.data) {
-        const d = data.data;
-        // Load user profile
-        if (d.userProfile && typeof d.userProfile === 'object') {
-          setMemoryProfile({
-            name: d.userProfile.name || '',
-            dateOfBirth: d.userProfile.dateOfBirth || '',
-            gender: d.userProfile.gender || '',
-            nationality: d.userProfile.nationality || '',
-            language: d.userProfile.language || '',
-            profession: d.userProfile.profession || '',
-            workplace: d.userProfile.workplace || '',
-            interests: d.userProfile.interests || '',
-            hobbies: d.userProfile.hobbies || '',
-          });
-          setMemoryProfileSaved(!!d.userProfile.name || !!d.userProfile.dateOfBirth || !!d.userProfile.gender || !!d.userProfile.nationality);
-        }
-        // Load memories array
-        if (d.memories && Array.isArray(d.memories)) {
-          setAgentMemories(d.memories);
-        }
-        // Load memory enabled status
-        if (typeof d.memoryEnabled === 'boolean') {
-          setMemoryEnabled(d.memoryEnabled);
-        }
-      }
-      memoryLoadedRef.current = true;
-    } catch (err) {
-      console.error('[Memory] load error:', err);
-    } finally {
-      setMemoryLoading(false);
-    }
-  }, [agentSettings.agentId]);
-
-  useEffect(() => {
-    if (showMemoryPanel || userReady) {
-      loadMemoryData();
-    }
-  }, [showMemoryPanel, userReady, loadMemoryData]);
-
-  // Auto-save memory profile on change (debounced 1.5s after last keystroke)
-  useEffect(() => {
-    if (!memoryLoadedRef.current) return; // skip until initial load completes
-    const userId = feedbackUserIdRef.current;
-    const agentId = agentSettings.agentId;
-    if (!userId || !agentId) return;
-    // Only auto-save if at least one field has a value
-    const hasData = Object.values(memoryProfile).some(v => v.trim() !== '');
-    if (!hasData) return;
-
-    const timer = setTimeout(async () => {
-      try {
-        await agentMemoryService.saveProfile(userId, agentId, memoryProfile);
-        setMemoryProfileSaved(true);
-      } catch (err) {
-        console.error('[Memory] auto-save error:', err);
-      }
-    }, 1500);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [memoryProfile, agentSettings.agentId]);
-
-  // Close custom dropdowns on outside click
-  useEffect(() => {
-    if (!openDropdown) return;
-    const handler = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest('.space-y-1.relative')) {
-        setOpenDropdown(null);
-        setDropdownSearch('');
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [openDropdown]);
-
-  // Save memory profile to DB
-  const saveMemoryProfile = useCallback(async () => {
-    const userId = feedbackUserIdRef.current;
-    const agentId = agentSettings.agentId;
-    if (!userId || !agentId) return;
-
-    // Enforce 18+ age requirement
-    if (memoryProfile.dateOfBirth) {
-      const dob = new Date(memoryProfile.dateOfBirth);
-      const today = new Date();
-      let age = today.getFullYear() - dob.getFullYear();
-      const monthDiff = today.getMonth() - dob.getMonth();
-      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) age--;
-      if (age < 18) {
-        setDobError('You must be at least 18 years old');
-        return;
-      }
-    }
-    setDobError('');
-
-    setMemorySaving(true);
-    try {
-      console.log('[Memory] saveProfile called, userId:', userId, 'agentId:', agentId, 'profile:', JSON.stringify(memoryProfile));
-      await agentMemoryService.saveProfile(userId, agentId, memoryProfile);
-      console.log('[Memory] saveProfile succeeded');
-      setMemoryProfileSaved(true);
-    } catch (err) {
-      console.error('[Memory] saveProfile error:', err);
-    } finally {
-      setMemorySaving(false);
-    }
-  }, [agentSettings.agentId, memoryProfile]);
-
-  // Delete memory profile from DB
-  const deleteMemoryProfile = useCallback(async () => {
-    const userId = feedbackUserIdRef.current;
-    const agentId = agentSettings.agentId;
-    if (!userId || !agentId) return;
-
-    setMemorySaving(true);
-    try {
-      await agentMemoryService.deleteProfile(userId, agentId);
-      memoryLoadedRef.current = false; // prevent auto-save of empty data
-      setMemoryProfile({ name: '', dateOfBirth: '', gender: '', nationality: '', language: '', profession: '', workplace: '', interests: '', hobbies: '' });
-      setMemoryProfileSaved(false);
-      memoryLoadedRef.current = true; // re-enable after state is set
-    } catch { /* ignore */ } finally {
-      setMemorySaving(false);
-    }
-  }, [agentSettings.agentId]);
-
-  // Toggle memory enabled/disabled
-  const toggleMemoryEnabled = useCallback(async (enabled: boolean) => {
-    const userId = feedbackUserIdRef.current;
-    const agentId = agentSettings.agentId;
-    if (!userId || !agentId) return;
-
-    setMemoryEnabled(enabled);
-    try {
-      // Store memory enabled flag in profile
-      await agentMemoryService.toggleEnabled(userId, agentId, enabled, memoryProfile);
-    } catch { /* ignore */ }
-  }, [agentSettings.agentId, memoryProfile]);
-
-  // Clear all agent memories
-  const clearAgentMemories = useCallback(async () => {
-    const userId = feedbackUserIdRef.current;
-    const agentId = agentSettings.agentId;
-    if (!userId || !agentId) return;
-
-    setMemorySaving(true);
-    try {
-      await agentMemoryService.clearAll(userId, agentId);
-      setAgentMemories([]);
-    } catch { /* ignore */ } finally {
-      setMemorySaving(false);
-    }
-  }, [agentSettings.agentId]);
-
-  // Auto-learn from conversation after each assistant response completes
-  const wasThinkingRef = useRef(false);
-  useEffect(() => {
-    if (isThinking) {
-      wasThinkingRef.current = true;
-      return;
-    }
-    // isThinking just went false — a response finished
-    if (!wasThinkingRef.current) return;
-    wasThinkingRef.current = false;
-
-    if (!memoryEnabled) return;
-    const userId = feedbackUserIdRef.current;
-    const agentId = agentSettings.agentId;
-    if (!userId || !agentId) return;
-
-    // Get the last few messages (user + assistant pair) to extract learnings
-    const recentMessages = messages.slice(-4).map(m => ({
-      role: m.sender === 'YOU' ? 'user' : 'assistant',
-      content: m.text,
-    })).filter(m => m.content);
-
-    if (recentMessages.length > 0) {
-      // Fire-and-forget — don't block UI
-      agentMemoryService.learn(userId, agentId, recentMessages, sessionIdRef.current).catch(() => {});
-    }
-  }, [isThinking, memoryEnabled, messages, agentSettings.agentId]);
+  // Unified Memory is hydrated and synced instantaneously via localStorage (mickey_unified_memory_v1).
 
   // Auto-scroll hint for mobile toolbar (runs once)
   useEffect(() => {
@@ -3359,14 +3203,108 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
       {/* Templates Panel - Full Width Inline */}
       {showPromptTemplates && (
-        <div className="toolbar-panel toolbar-panel--templates relative z-40 rounded-t-xl border border-slate-800/90 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[320px] overflow-y-auto custom-scrollbar"
+        <div className="toolbar-panel toolbar-panel--templates relative z-40 rounded-t-xl border border-[#00f0ff]/25 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] max-h-[360px] overflow-y-auto custom-scrollbar"
           style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
           <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
           <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
+
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#94a3b8]">
+              Prompt_Templates <span className="text-[#00f0ff] tabular-nums">({promptTemplates.length + customTemplates.length})</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowAddTemplate((prev) => !prev)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-[10px] bg-[#0c0614] border border-violet-400/45 text-violet-300 hover:border-violet-300 transition-colors"
+            >
+              {showAddTemplate ? <X size={11} /> : <Plus size={11} />}
+              {showAddTemplate ? 'Close' : 'New Template'}
+            </button>
+          </div>
+
+          {showAddTemplate && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newTplLabel.trim() || !newTplPrompt.trim()) return;
+                const next = addCustomTemplate(newTplLabel, newTplPrompt, 'cyan');
+                setCustomTemplates(next);
+                setNewTplLabel('');
+                setNewTplPrompt('');
+                setShowAddTemplate(false);
+              }}
+              className="mb-3 p-2.5 rounded-lg bg-[#04080f] border border-slate-800/90 space-y-2"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  value={newTplLabel}
+                  onChange={(e) => setNewTplLabel(e.target.value)}
+                  placeholder="Label (e.g. Bug Triage)"
+                  className="bg-[#020408] border border-slate-800 rounded-md px-2.5 py-1.5 text-[11px] text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/55 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={newTplPrompt}
+                  onChange={(e) => setNewTplPrompt(e.target.value)}
+                  placeholder="Template prompt text..."
+                  className="sm:col-span-2 bg-[#020408] border border-slate-800 rounded-md px-2.5 py-1.5 text-[11px] text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/55 focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={!newTplLabel.trim() || !newTplPrompt.trim()}
+                  className="flex items-center gap-1 px-3 py-1 rounded font-mono text-[10px] font-semibold bg-[#031018] border border-[#00f0ff]/45 text-[#00f0ff] hover:border-[#00f0ff] disabled:opacity-40"
+                >
+                  <Check size={11} /> Save Template
+                </button>
+              </div>
+            </form>
+          )}
+
+          {customTemplates.length > 0 && (
+            <div className="mb-3">
+              <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-[#00f0ff]/80 mb-1.5">
+                Custom ({customTemplates.length})
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {customTemplates.map((ct) => (
+                  <div
+                    key={ct.id}
+                    className="relative group rounded-lg border border-[#00f0ff]/25 bg-[#031018]/75 hover:border-[#00f0ff]/60 transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => applyTemplate(ct.prompt)}
+                      className="w-full flex flex-col items-center gap-1 p-3 text-center"
+                    >
+                      <Sparkles size={15} strokeWidth={1.65} className="text-[#00f0ff]" />
+                      <span className="text-xs font-medium text-[#e2e8f0] truncate w-full">{ct.label}</span>
+                      <span className="text-[9px] text-[#94a3b8] truncate w-full">{ct.prompt}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCustomTemplates(deleteCustomTemplate(ct.id));
+                      }}
+                      className="absolute top-1 right-1 p-1 rounded text-[#64748b] hover:text-red-400 hover:bg-[#140507] transition-colors"
+                      title="Delete template"
+                    >
+                      <Trash2 size={10} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {promptTemplates.map((t, i) => (
               <button
                 key={i}
+                type="button"
                 onClick={() => applyTemplate(t.prompt)}
                 className="toolbar-panel-card relative flex flex-col items-center gap-1.5 p-3.5 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-violet-400/50 hover:bg-[#0c0614] group text-center"
                 data-tone={t.tone}
@@ -3426,10 +3364,20 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           </div>
 
           {/* Counters Row */}
-          <div className="flex items-center justify-between px-4 pb-3">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] text-[#64748b] uppercase tracking-widest">Est. Tokens</span>
-              <span className="text-sm font-mono font-bold text-[#00f0ff] tabular-nums">{sessionStats.totalTokensUsed.toLocaleString()}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+            <div className="flex items-center gap-4 flex-wrap">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-[#64748b] uppercase tracking-widest">Est. Tokens</span>
+                <span className="text-sm font-mono font-bold text-[#00f0ff] tabular-nums">{sessionStats.totalTokensUsed.toLocaleString()}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-[#64748b] uppercase tracking-wider">Memories</span>
+                <span className="text-sm font-mono font-bold text-fuchsia-300 tabular-nums">{savedMemoryCount}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-[#64748b] uppercase tracking-wider">Sessions</span>
+                <span className="text-sm font-mono font-bold text-[#ffaa00] tabular-nums">{totalSessionsCount}</span>
+              </div>
             </div>
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2">
@@ -3441,7 +3389,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               <div className="flex items-center gap-2">
                 <span className="text-[10px] text-[#64748b] uppercase tracking-wider">Session</span>
                 <span className={`text-sm font-mono font-bold tabular-nums flex items-center gap-1 ${messages.length > 0 ? 'text-[#00ff88]' : 'text-[#64748b]'}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full inline-block ${messages.length > 0 ? 'bg-[#00ff88] animate-pulse' : 'bg-slate-600'}`} />
+                  <span className={`w-1.5 h-1.5 rounded-full inline-block ${messages.length > 0 ? 'bg-[#00ff88]' : 'bg-slate-600'}`} />
                   {messages.length > 0 ? 'Active' : 'Idle'}
                 </span>
               </div>
@@ -3476,355 +3424,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         </div>
       )}
 
-      {/* Memory Panel - Full Width Inline */}
+      {/* Memory Panel - Unified Cross-Session Agent Brain */}
       {showMemoryPanel && (
-        <div className="toolbar-panel toolbar-panel--memory relative z-40 rounded-t-xl border border-slate-800/90 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[480px] overflow-y-auto custom-scrollbar"
-          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
-          {memoryLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 size={20} className="animate-spin text-[#ffaa00]" />
-              <span className="ml-2 text-[#64748b] text-sm">Loading memory...</span>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {/* Tab Switcher */}
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setMemoryTab('intro')}
-                  aria-pressed={memoryTab === 'intro'}
-                  data-tone="amber"
-                  className={`memory-panel-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-[11px] tracking-wider transition-all ${memoryTab === 'intro' ? 'bg-[#120c02] text-[#ffaa00] border border-[#ffaa00]/45' : 'text-[#64748b] hover:text-[#ffaa00] bg-[#04080f] border border-slate-800 hover:border-[#ffaa00]/30'}`}
-                >
-                  <User size={12} />
-                  About Yourself
-                </button>
-                <button
-                  onClick={() => setMemoryTab('agent')}
-                  aria-pressed={memoryTab === 'agent'}
-                  data-tone="violet"
-                  className={`memory-panel-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-[11px] tracking-wider transition-all ${memoryTab === 'agent' ? 'bg-[#0c0614] text-violet-300 border border-violet-400/45' : 'text-[#64748b] hover:text-violet-300 bg-[#04080f] border border-slate-800 hover:border-violet-500/30'}`}
-                >
-                  <Brain size={12} />
-                  Agent Memory
-                </button>
-                <div className="flex-1" />
-                <span className="font-mono text-[10px] text-[#64748b] uppercase tracking-[0.2em]">Memory_Core</span>
-              </div>
-
-              {/* Introduction / About Yourself Tab */}
-              {memoryTab === 'intro' && (
-                <div className="space-y-3">
-                  {/* Personal Info Section */}
-                  <div className="relative rounded-lg border border-slate-800/90 bg-[#04080f] p-3.5 transition-all duration-200 hover:border-[#ffaa00]/40">
-                    <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#ffaa00]/65" aria-hidden="true" />
-                    <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#ffaa00]/45" aria-hidden="true" />
-                    <div className="flex items-center gap-2 mb-4">
-                      <div className="w-6 h-6 rounded-md bg-[#120c02] border border-[#ffaa00]/30 flex items-center justify-center">
-                        <User size={13} className="text-[#ffaa00]" />
-                      </div>
-                      <span className="font-mono text-[11px] font-semibold text-[#e2e8f0] uppercase tracking-[0.18em]">Personal</span>
-                      {memoryProfileSaved && (
-                        <span className="font-mono text-[9px] text-[#00ff88] bg-[#03120c] border border-[#00ff88]/30 px-2 py-0.5 rounded ml-auto flex items-center gap-1"><Check size={8} /> Saved</span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {/* Name */}
-                      <div className="space-y-1">
-                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider">Call me</label>
-                        <input
-                          type="text"
-                          value={memoryProfile.name}
-                          onChange={(e) => setMemoryProfile(prev => ({ ...prev, name: e.target.value }))}
-                          placeholder="Your name or nickname"
-                          className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/55 focus:outline-none transition-all"
-                        />
-                      </div>
-                      {/* Date of Birth - Calendar (18+ only) */}
-                      <div className="space-y-1">
-                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider flex items-center gap-1"><Calendar size={9} /> Date of Birth <span className="text-[#475569] normal-case tracking-normal">(18+)</span></label>
-                        <input
-                          type="date"
-                          value={memoryProfile.dateOfBirth}
-                          max={(() => { const d = new Date(); d.setFullYear(d.getFullYear() - 18); return d.toISOString().split('T')[0]; })()}
-                          onChange={(e) => { setMemoryProfile(prev => ({ ...prev, dateOfBirth: e.target.value })); setDobError(''); }}
-                          className={`w-full bg-[#020408] border rounded-lg px-3 py-2 text-xs text-[#e2e8f0] focus:border-[#ffaa00]/55 focus:outline-none transition-all [color-scheme:dark] ${dobError ? 'border-red-500/60' : 'border-slate-800/90'}`}
-                        />
-                        {dobError && <p className="text-[10px] text-red-400 mt-0.5">{dobError}</p>}
-                      </div>
-                      {/* Gender - Custom Dropdown */}
-                      <div className="space-y-1 relative">
-                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider">Gender</label>
-                        <button
-                          type="button"
-                          onClick={() => { setOpenDropdown(openDropdown === 'gender' ? null : 'gender'); setDropdownSearch(''); }}
-                          aria-expanded={openDropdown === 'gender'}
-                          className={`w-full bg-[#020408] border rounded-lg px-3 py-2 text-xs text-left flex items-center justify-between transition-all cursor-pointer ${openDropdown === 'gender' ? 'border-[#ffaa00]/55' : 'border-slate-800/90 hover:border-slate-700'}`}
-                        >
-                          <span className={memoryProfile.gender ? 'text-[#e2e8f0]' : 'text-[#475569]'}>{memoryProfile.gender || 'Select gender'}</span>
-                          <ChevronDown size={12} className={`text-[#64748b] transition-transform ${openDropdown === 'gender' ? 'rotate-180' : ''}`} />
-                        </button>
-                        {openDropdown === 'gender' && (
-                          <div className="mt-1 bg-[#03060b] border border-slate-800/95 rounded-lg overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.9)] z-50 relative">
-                            <div className="max-h-[140px] overflow-y-auto custom-scrollbar">
-                              {['Male', 'Female', 'Non-binary', 'Prefer not to say'].map(g => (
-                                <button key={g} type="button" onClick={() => { setMemoryProfile(prev => ({ ...prev, gender: g })); setOpenDropdown(null); }}
-                                  className={`w-full text-left px-3 py-2 text-xs transition-colors ${memoryProfile.gender === g ? 'bg-[#120c02] text-[#ffaa00]' : 'text-slate-300 hover:bg-[#031018] hover:text-[#e2e8f0]'}`}
-                                >{g}</button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      {/* Nationality - Custom Dropdown */}
-                      <div className="space-y-1 relative">
-                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider flex items-center gap-1"><MapPin size={9} /> Nationality</label>
-                        <button
-                          type="button"
-                          onClick={() => { setOpenDropdown(openDropdown === 'nationality' ? null : 'nationality'); setDropdownSearch(''); }}
-                          aria-expanded={openDropdown === 'nationality'}
-                          className={`w-full bg-[#020408] border rounded-lg px-3 py-2 text-xs text-left flex items-center justify-between transition-all cursor-pointer ${openDropdown === 'nationality' ? 'border-[#ffaa00]/55' : 'border-slate-800/90 hover:border-slate-700'}`}
-                        >
-                          <span className={memoryProfile.nationality ? 'text-[#e2e8f0]' : 'text-[#475569]'}>{memoryProfile.nationality || 'Select country'}</span>
-                          <ChevronDown size={12} className={`text-[#64748b] transition-transform ${openDropdown === 'nationality' ? 'rotate-180' : ''}`} />
-                        </button>
-                        {openDropdown === 'nationality' && (
-                          <div className="mt-1 bg-[#03060b] border border-slate-800/95 rounded-lg overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.9)] z-50 relative">
-                            <div className="sticky top-0 bg-[#03060b] p-2 border-b border-slate-800/80">
-                              <div className="flex items-center gap-2 bg-[#020408] border border-slate-800 rounded-lg px-2.5 py-1.5">
-                                <Search size={11} className="text-[#64748b] shrink-0" />
-                                <input
-                                  type="text" autoFocus
-                                  value={dropdownSearch}
-                                  onChange={(e) => setDropdownSearch(e.target.value)}
-                                  placeholder="Search countries..."
-                                  className="w-full bg-transparent text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none"
-                                />
-                              </div>
-                            </div>
-                            <div className="max-h-[160px] overflow-y-auto custom-scrollbar">
-                              {['Afghanistan', 'Albania', 'Algeria', 'Andorra', 'Angola', 'Antigua and Barbuda', 'Argentina', 'Armenia', 'Australia', 'Austria', 'Azerbaijan', 'Bahamas', 'Bahrain', 'Bangladesh', 'Barbados', 'Belarus', 'Belgium', 'Belize', 'Benin', 'Bhutan', 'Bolivia', 'Bosnia and Herzegovina', 'Botswana', 'Brazil', 'Brunei', 'Bulgaria', 'Burkina Faso', 'Burundi', 'Cabo Verde', 'Cambodia', 'Cameroon', 'Canada', 'Central African Republic', 'Chad', 'Chile', 'China', 'Colombia', 'Comoros', 'Congo', 'Costa Rica', 'Croatia', 'Cuba', 'Cyprus', 'Czech Republic', 'Denmark', 'Djibouti', 'Dominica', 'Dominican Republic', 'East Timor', 'Ecuador', 'Egypt', 'El Salvador', 'Equatorial Guinea', 'Eritrea', 'Estonia', 'Eswatini', 'Ethiopia', 'Fiji', 'Finland', 'France', 'Gabon', 'Gambia', 'Georgia', 'Germany', 'Ghana', 'Greece', 'Grenada', 'Guatemala', 'Guinea', 'Guinea-Bissau', 'Guyana', 'Haiti', 'Honduras', 'Hungary', 'Iceland', 'India', 'Indonesia', 'Iran', 'Iraq', 'Ireland', 'Israel', 'Italy', 'Ivory Coast', 'Jamaica', 'Japan', 'Jordan', 'Kazakhstan', 'Kenya', 'Kiribati', 'Kosovo', 'Kuwait', 'Kyrgyzstan', 'Laos', 'Latvia', 'Lebanon', 'Lesotho', 'Liberia', 'Libya', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Madagascar', 'Malawi', 'Malaysia', 'Maldives', 'Mali', 'Malta', 'Marshall Islands', 'Mauritania', 'Mauritius', 'Mexico', 'Micronesia', 'Moldova', 'Monaco', 'Mongolia', 'Montenegro', 'Morocco', 'Mozambique', 'Myanmar', 'Namibia', 'Nauru', 'Nepal', 'Netherlands', 'New Zealand', 'Nicaragua', 'Niger', 'Nigeria', 'North Korea', 'North Macedonia', 'Norway', 'Oman', 'Pakistan', 'Palau', 'Palestine', 'Panama', 'Papua New Guinea', 'Paraguay', 'Peru', 'Philippines', 'Poland', 'Portugal', 'Qatar', 'Romania', 'Russia', 'Rwanda', 'Saint Kitts and Nevis', 'Saint Lucia', 'Saint Vincent and the Grenadines', 'Samoa', 'San Marino', 'Sao Tome and Principe', 'Saudi Arabia', 'Senegal', 'Serbia', 'Seychelles', 'Sierra Leone', 'Singapore', 'Slovakia', 'Slovenia', 'Solomon Islands', 'Somalia', 'South Africa', 'South Korea', 'South Sudan', 'Spain', 'Sri Lanka', 'Sudan', 'Suriname', 'Sweden', 'Switzerland', 'Syria', 'Taiwan', 'Tajikistan', 'Tanzania', 'Thailand', 'Togo', 'Tonga', 'Trinidad and Tobago', 'Tunisia', 'Turkey', 'Turkmenistan', 'Tuvalu', 'Uganda', 'Ukraine', 'United Arab Emirates', 'United Kingdom', 'United States', 'Uruguay', 'Uzbekistan', 'Vanuatu', 'Vatican City', 'Venezuela', 'Vietnam', 'Yemen', 'Zambia', 'Zimbabwe']
-                                .filter(c => !dropdownSearch || c.toLowerCase().includes(dropdownSearch.toLowerCase()))
-                                .map(c => (
-                                  <button key={c} type="button" onClick={() => { setMemoryProfile(prev => ({ ...prev, nationality: c })); setOpenDropdown(null); setDropdownSearch(''); }}
-                                    className={`w-full text-left px-3 py-2 text-xs transition-colors ${memoryProfile.nationality === c ? 'bg-[#120c02] text-[#ffaa00]' : 'text-slate-300 hover:bg-[#031018] hover:text-[#e2e8f0]'}`}
-                                  >{c}</button>
-                                ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      {/* Language - Custom Dropdown */}
-                      <div className="space-y-1 relative sm:col-span-2">
-                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider flex items-center gap-1"><Languages size={9} /> Language</label>
-                        <button
-                          type="button"
-                          onClick={() => { setOpenDropdown(openDropdown === 'language' ? null : 'language'); setDropdownSearch(''); }}
-                          aria-expanded={openDropdown === 'language'}
-                          className={`w-full bg-[#020408] border rounded-lg px-3 py-2 text-xs text-left flex items-center justify-between transition-all cursor-pointer ${openDropdown === 'language' ? 'border-[#ffaa00]/55' : 'border-slate-800/90 hover:border-slate-700'}`}
-                        >
-                          <span className={memoryProfile.language ? 'text-[#e2e8f0]' : 'text-[#475569]'}>{memoryProfile.language || 'Select language'}</span>
-                          <ChevronDown size={12} className={`text-[#64748b] transition-transform ${openDropdown === 'language' ? 'rotate-180' : ''}`} />
-                        </button>
-                        {openDropdown === 'language' && (
-                          <div className="mt-1 bg-[#03060b] border border-slate-800/95 rounded-lg overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.9)] z-50 relative">
-                            <div className="sticky top-0 bg-[#03060b] p-2 border-b border-slate-800/80">
-                              <div className="flex items-center gap-2 bg-[#020408] border border-slate-800 rounded-lg px-2.5 py-1.5">
-                                <Search size={11} className="text-[#64748b] shrink-0" />
-                                <input
-                                  type="text" autoFocus
-                                  value={dropdownSearch}
-                                  onChange={(e) => setDropdownSearch(e.target.value)}
-                                  placeholder="Search languages..."
-                                  className="w-full bg-transparent text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none"
-                                />
-                              </div>
-                            </div>
-                            <div className="max-h-[160px] overflow-y-auto custom-scrollbar">
-                              {['English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Russian', 'Japanese', 'Korean', 'Chinese (Mandarin)', 'Chinese (Cantonese)', 'Arabic', 'Hindi', 'Bengali', 'Urdu', 'Turkish', 'Vietnamese', 'Thai', 'Indonesian', 'Malay', 'Filipino', 'Swahili', 'Dutch', 'Polish', 'Romanian', 'Greek', 'Czech', 'Swedish', 'Norwegian', 'Danish', 'Finnish', 'Hungarian', 'Hebrew', 'Persian', 'Ukrainian', 'Tamil', 'Telugu', 'Marathi', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi', 'Sinhala', 'Nepali', 'Burmese', 'Khmer', 'Lao', 'Amharic', 'Somali', 'Hausa', 'Yoruba', 'Igbo', 'Zulu', 'Afrikaans', 'Catalan', 'Basque', 'Welsh', 'Irish', 'Scottish Gaelic', 'Icelandic', 'Estonian', 'Latvian', 'Lithuanian', 'Slovak', 'Slovenian', 'Croatian', 'Serbian', 'Bosnian', 'Macedonian', 'Albanian', 'Georgian', 'Armenian', 'Azerbaijani', 'Kazakh', 'Uzbek', 'Mongolian', 'Tibetan', 'Pashto', 'Kurdish', 'Maltese', 'Luxembourgish', 'Latin', 'Esperanto']
-                                .filter(l => !dropdownSearch || l.toLowerCase().includes(dropdownSearch.toLowerCase()))
-                                .map(l => (
-                                  <button key={l} type="button" onClick={() => { setMemoryProfile(prev => ({ ...prev, language: l })); setOpenDropdown(null); setDropdownSearch(''); }}
-                                    className={`w-full text-left px-3 py-2 text-xs transition-colors ${memoryProfile.language === l ? 'bg-[#120c02] text-[#ffaa00]' : 'text-slate-300 hover:bg-[#031018] hover:text-[#e2e8f0]'}`}
-                                  >{l}</button>
-                                ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Professional Section */}
-                  <div className="relative p-4 rounded-xl bg-[#04080f] border border-slate-800/90 hover:border-violet-400/40 transition-all">
-                    <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-violet-400/65" aria-hidden="true" />
-                    <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-violet-400/45" aria-hidden="true" />
-                    <div className="flex items-center gap-2 mb-4">
-                      <div className="w-6 h-6 rounded-md bg-[#0c0614] border border-violet-400/30 flex items-center justify-center">
-                        <Briefcase size={13} className="text-violet-300" />
-                      </div>
-                      <span className="font-mono text-[11px] font-semibold text-[#e2e8f0] uppercase tracking-[0.18em]">Professional</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {/* Profession */}
-                      <div className="space-y-1">
-                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider">Profession</label>
-                        <input
-                          type="text"
-                          value={memoryProfile.profession}
-                          onChange={(e) => setMemoryProfile(prev => ({ ...prev, profession: e.target.value }))}
-                          placeholder="e.g. Software Engineer"
-                          className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-violet-400/55 focus:outline-none transition-all"
-                        />
-                      </div>
-                      {/* Workplace */}
-                      <div className="space-y-1">
-                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider">Workplace</label>
-                        <input
-                          type="text"
-                          value={memoryProfile.workplace}
-                          onChange={(e) => setMemoryProfile(prev => ({ ...prev, workplace: e.target.value }))}
-                          placeholder="Company or organization"
-                          className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-violet-400/55 focus:outline-none transition-all"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Interests & Hobbies Section */}
-                  <div className="relative p-4 rounded-xl bg-[#04080f] border border-slate-800/90 hover:border-[#00f0ff]/40 transition-all">
-                    <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00f0ff]/65" aria-hidden="true" />
-                    <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#00f0ff]/45" aria-hidden="true" />
-                    <div className="flex items-center gap-2 mb-4">
-                      <div className="w-6 h-6 rounded-md bg-[#031018] border border-[#00f0ff]/30 flex items-center justify-center">
-                        <Heart size={13} className="text-[#00f0ff]" />
-                      </div>
-                      <span className="font-mono text-[11px] font-semibold text-[#e2e8f0] uppercase tracking-[0.18em]">Interests & Hobbies</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {/* Interests */}
-                      <div className="space-y-1">
-                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider flex items-center gap-1"><Heart size={9} /> Interests</label>
-                        <input
-                          type="text"
-                          value={memoryProfile.interests}
-                          onChange={(e) => setMemoryProfile(prev => ({ ...prev, interests: e.target.value }))}
-                          placeholder="e.g. AI, Music, Travel"
-                          className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/55 focus:outline-none transition-all"
-                        />
-                      </div>
-                      {/* Hobbies */}
-                      <div className="space-y-1">
-                        <label className="font-mono text-[10px] text-[#64748b] font-medium uppercase tracking-wider flex items-center gap-1"><Gamepad2 size={9} /> Hobbies</label>
-                        <input
-                          type="text"
-                          value={memoryProfile.hobbies}
-                          onChange={(e) => setMemoryProfile(prev => ({ ...prev, hobbies: e.target.value }))}
-                          placeholder="e.g. Reading, Gaming, Cooking"
-                          className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/55 focus:outline-none transition-all"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Save / Delete Actions */}
-                  <div className="flex items-center gap-2 px-1">
-                    <button
-                      onClick={saveMemoryProfile}
-                      disabled={memorySaving}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-mono text-xs font-medium bg-[#120c02] text-[#ffaa00] border border-[#ffaa00]/40 hover:bg-[#1a1103] hover:border-[#ffaa00]/65 transition-all disabled:opacity-50"
-                    >
-                      {memorySaving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-                      Save Profile
-                    </button>
-                    {memoryProfileSaved && (
-                      <span className="font-mono text-[10px] text-[#00ff88]/85 flex items-center gap-1"><Check size={10} /> Auto-saved</span>
-                    )}
-                    <button
-                      onClick={deleteMemoryProfile}
-                      disabled={memorySaving}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-mono text-xs font-medium text-red-400/90 hover:text-red-300 hover:bg-[#140507] border border-transparent hover:border-red-500/35 transition-all ml-auto disabled:opacity-50"
-                    >
-                      <Trash2 size={13} />
-                      Reset All
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Agent Memory Tab */}
-              {memoryTab === 'agent' && (
-                <div className="space-y-3">
-                  {/* Enable/Disable Toggle */}
-                  <div className="relative flex items-center justify-between p-3 rounded-xl bg-[#04080f] border border-slate-800/90">
-                    <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00ff88]/65" aria-hidden="true" />
-                    <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#00f0ff]/55" aria-hidden="true" />
-                    <div className="flex items-center gap-2">
-                      <Brain size={14} className="text-violet-300" />
-                      <span className="font-mono text-xs font-medium text-[#e2e8f0] uppercase tracking-wider">Agent Memory</span>
-                      <span className="font-mono text-[10px] text-[#64748b]">({agentMemories.length})</span>
-                    </div>
-                    <button
-                      onClick={() => toggleMemoryEnabled(!memoryEnabled)}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono text-[11px] font-medium transition-all ${memoryEnabled ? 'bg-[#03120c] text-[#00ff88] border border-[#00ff88]/45' : 'bg-[#020408] text-[#64748b] border border-slate-800'}`}
-                    >
-                      {memoryEnabled ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
-                      {memoryEnabled ? 'Enabled' : 'Disabled'}
-                    </button>
-                  </div>
-
-                  {/* Memories List */}
-                  <div className="relative rounded-xl bg-[#04080f] border border-slate-800/90 max-h-[220px] overflow-y-auto custom-scrollbar">
-                    {agentMemories.length > 0 ? (
-                      <div className="p-2 space-y-1">
-                        {agentMemories.slice().reverse().map((mem, i) => (
-                          <div key={mem.id || i} className="flex items-start gap-2.5 p-2 rounded-lg border border-transparent hover:border-slate-800 hover:bg-[#03060b] transition-colors group">
-                            <div className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${mem.type === 'user_fact' ? 'bg-[#00f0ff]' :
-                              mem.type === 'user_preference' ? 'bg-violet-400' :
-                                mem.type === 'correction' ? 'bg-[#ffaa00]' :
-                                  mem.type === 'emotional_cue' ? 'bg-pink-400' :
-                                    'bg-slate-500'
-                              }`} />
-                            <div className="flex-1 min-w-0">
-                              <p className="text-[11px] text-[#e2e8f0] leading-relaxed break-words">{mem.content}</p>
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="font-mono text-[9px] text-[#00f0ff]/70 uppercase tracking-wider">{mem.type?.replace(/_/g, ' ')}</span>
-                                {mem.createdAt && (
-                                  <span className="font-mono text-[9px] text-[#64748b]">{new Date(mem.createdAt).toLocaleDateString()}</span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="text-center py-8">
-                        <Brain size={24} className="mx-auto text-violet-400/35 mb-2" />
-                        <p className="font-mono text-xs text-[#64748b]">NO_MEMORIES_STORED</p>
-                        <p className="text-[10px] text-[#475569] mt-1">Chat with the agent to build memory</p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Clear Memories */}
-                  {agentMemories.length > 0 && (
-                    <div className="flex justify-end">
-                      <button
-                        onClick={clearAgentMemories}
-                        disabled={memorySaving}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-[10px] font-medium text-red-400/85 hover:text-red-300 border border-transparent hover:border-red-500/35 hover:bg-[#140507] transition-all disabled:opacity-50"
-                      >
-                        <Trash2 size={11} />
-                        Clear All Memories
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        <UnifiedMemoryPanel
+          memory={unifiedMemory}
+          activeSessionId={activeSessionId || sessionIdRef.current}
+        />
       )}
 
       {/* Universal Input Bar - Deep Obsidian Terminal HUD */}

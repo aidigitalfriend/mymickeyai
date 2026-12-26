@@ -20,6 +20,10 @@ import { getAgentConfig } from '../src/agents';
 import { sendMessage, sendMessageStream, pollVideoStatus, formatConversationHistory, ImageData, extractDocumentText, FileOperation, AgentUIEvent } from './services/chatService';
 import { sessionService } from './services/sessionService';
 import { sessionApiService } from './services/sessionApiService';
+import {
+  extractAndSaveMemoriesFromMessage,
+  upsertMemoryItem,
+} from './services/unifiedMemoryStore';
 
 const SETTINGS_STORAGE_PREFIX = 'mickey_neural_settings_v1:';
 
@@ -578,6 +582,12 @@ const App: React.FC<AppProps> = ({
           } : s
         ));
       } else {
+        // Auto-extract user profile/facts/reminders immediately before calling API so even this turn remembers them
+        try {
+          extractAndSaveMemoriesFromMessage(text, activeSession.id);
+        } catch {
+          // Non-fatal
+        }
         // Use streaming API for text-only requests
         console.log('[Chat] Starting streaming response...');
         const requestSignal = abortControllerRef.current.signal;
@@ -737,6 +747,22 @@ const App: React.FC<AppProps> = ({
                   )
                 } : s
               ));
+            },
+            onMemorySave: (memItem) => {
+              try {
+                upsertMemoryItem({
+                  id: memItem.id,
+                  category: memItem.category,
+                  key: memItem.key,
+                  value: memItem.value,
+                  sourceSessionId: memItem.sourceSessionId || activeSession.id,
+                  pinned: memItem.pinned,
+                  createdAt: memItem.createdAt,
+                  updatedAt: memItem.updatedAt,
+                });
+              } catch {
+                // Non-fatal
+              }
             },
             onComplete: (fullText: string, provider: string, meta) => {
               console.log(`[My Mickey AI] Streaming complete from: ${provider}`);
@@ -1899,6 +1925,8 @@ const App: React.FC<AppProps> = ({
               }
             }}
             pinnedMessageIds={(activeSession.settings as any)?.pinnedMessageIds || []}
+            activeSessionId={activeSession.id}
+            totalSessionsCount={sessions.length}
           />
           <SettingsPanel
             settings={activeSession.settings}
