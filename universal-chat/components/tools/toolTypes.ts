@@ -11,6 +11,10 @@ import {
   Network,
   CreditCard,
   Fingerprint,
+  ScanEye,
+  ShieldQuestion,
+  MailSearch,
+  TrendingUp,
 } from 'lucide-react';
 
 export type ToolId =
@@ -24,9 +28,13 @@ export type ToolId =
   | 'ip-info'
   | 'ip-netblocks'
   | 'bin-checker'
-  | 'device-fingerprint';
+  | 'device-fingerprint'
+  | 'shodan'
+  | 'breach-check'
+  | 'email-finder'
+  | 'market-intel';
 
-export type ToolCategory = 'SECURITY' | 'NETWORK' | 'UTILITY';
+export type ToolCategory = 'SECURITY' | 'NETWORK' | 'OSINT' | 'FINANCE' | 'UTILITY';
 export type ToolAccent = 'cyan' | 'emerald' | 'violet' | 'amber' | 'red';
 
 export interface ToolMeta {
@@ -38,7 +46,7 @@ export interface ToolMeta {
   accent: ToolAccent;
   routePath: string;
   apiEndpoint?: string;
-  liveMode: 'LIVE_BROWSER' | 'LIVE_DOH' | 'API_PREVIEW';
+  liveMode: 'LIVE_BROWSER' | 'LIVE_DOH' | 'LIVE_API';
   liveLabel: string;
   description: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
@@ -53,8 +61,8 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     accent: 'red',
     routePath: '/tools/threat-intelligence',
     apiEndpoint: '/api/tools/threat-intelligence',
-    liveMode: 'API_PREVIEW',
-    liveLabel: 'API / LIVE',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
     description:
       'Real-time domain & IP risk radar — detects phishing, malware, spam, and botnet footprints with a 0–100 threat index.',
     icon: ShieldAlert,
@@ -80,8 +88,8 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     accent: 'cyan',
     routePath: '/tools/speed-test',
     apiEndpoint: '/api/tools/speed-test',
-    liveMode: 'API_PREVIEW',
-    liveLabel: 'API / LIVE',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
     description:
       'Multi-stage bandwidth telemetry — measures download, upload, ping, and jitter with live stability grading.',
     icon: Gauge,
@@ -94,8 +102,8 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     accent: 'cyan',
     routePath: '/tools/ping-test',
     apiEndpoint: '/api/tools/ping-test',
-    liveMode: 'API_PREVIEW',
-    liveLabel: 'API / LIVE',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
     description:
       'Instant host reachability & round-trip analyzer — tracks min/avg/max latency and packet loss to diagnose routing lags.',
     icon: Activity,
@@ -108,8 +116,8 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     accent: 'amber',
     routePath: '/tools/port-scanner',
     apiEndpoint: '/api/tools/port-scanner',
-    liveMode: 'API_PREVIEW',
-    liveLabel: 'API / LIVE',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
     description:
       'Service exposure & firewall auditor — maps open, closed, and filtered TCP ports with mapped protocol names.',
     icon: Radar,
@@ -135,8 +143,8 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     accent: 'amber',
     routePath: '/tools/ip-blacklist',
     apiEndpoint: '/api/tools/ip-blacklist',
-    liveMode: 'API_PREVIEW',
-    liveLabel: 'API / LIVE',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
     description:
       'DNSBL reputation scanner — checks IPs against major spam & abuse lists to protect email deliverability and trust.',
     icon: ShieldBan,
@@ -149,8 +157,8 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     accent: 'emerald',
     routePath: '/tools/ip-info',
     apiEndpoint: '/api/tools/ip-info',
-    liveMode: 'API_PREVIEW',
-    liveLabel: 'API / LIVE',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
     description:
       'Deep IP intelligence dossier — maps geolocation, ISP/ASN routing, VPN/Proxy/Tor flags, abuse contacts, and raw JSON.',
     icon: Globe,
@@ -163,8 +171,8 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     accent: 'violet',
     routePath: '/tools/ip-netblocks',
     apiEndpoint: '/api/tools/ip-netblocks',
-    liveMode: 'API_PREVIEW',
-    liveLabel: 'API / LIVE',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
     description:
       'CIDR & ownership mapper — uncovers IP ranges, netblock sizes, ASN routes, org IDs, abuse contacts, and allocation dates.',
     icon: Network,
@@ -178,8 +186,8 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     accent: 'amber',
     routePath: '/tools/bin-checker',
     apiEndpoint: '/api/tools/bin-lookup',
-    liveMode: 'API_PREVIEW',
-    liveLabel: 'API / LIVE',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
     description:
       'Instant payment card BIN/IIN decoder — identifies issuing bank, card network, type, tier, and country with Luhn validation.',
     icon: CreditCard,
@@ -198,6 +206,62 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     description:
       'Deep browser privacy scanner — inspects WebRTC IP leaks, Canvas/WebGL fingerprints, DNS masking clues, and exit node signals.',
     icon: Fingerprint,
+  },
+  {
+    id: 'shodan',
+    name: 'Shodan Recon',
+    shortName: 'SHODAN',
+    category: 'SECURITY',
+    accent: 'red',
+    routePath: '/tools/shodan',
+    apiEndpoint: '/api/tools/shodan',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
+    description:
+      'Deep host reconnaissance — uncovers exposed ports, service banners, OS clues, org info, and known CVEs via Shodan.',
+    icon: ScanEye,
+  },
+  {
+    id: 'breach-check',
+    name: 'Breach Checker',
+    shortName: 'BREACH CHECK',
+    category: 'SECURITY',
+    accent: 'amber',
+    routePath: '/tools/breach-check',
+    apiEndpoint: '/api/tools/breach-check',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
+    description:
+      'Dark-web exposure radar — checks if an email or domain appeared in known data breaches via Have I Been Pwned.',
+    icon: ShieldQuestion,
+  },
+  {
+    id: 'email-finder',
+    name: 'Email Finder & Verifier',
+    shortName: 'EMAIL INTEL',
+    category: 'OSINT',
+    accent: 'violet',
+    routePath: '/tools/email-finder',
+    apiEndpoint: '/api/tools/email-finder',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
+    description:
+      'Domain contact & deliverability scanner — discovers public domain emails and verifies mailbox status via Hunter.io.',
+    icon: MailSearch,
+  },
+  {
+    id: 'market-intel',
+    name: 'Market Intel',
+    shortName: 'MARKET INTEL',
+    category: 'FINANCE',
+    accent: 'emerald',
+    routePath: '/tools/market-intel',
+    apiEndpoint: '/api/tools/market-intel',
+    liveMode: 'LIVE_API',
+    liveLabel: 'LIVE API',
+    description:
+      'Live ticker telemetry — fetches real-time stock, forex, and crypto quotes and trends via Alpha Vantage.',
+    icon: TrendingUp,
   },
 ];
 
@@ -306,15 +370,6 @@ export function isValidHostOrIp(val: string): boolean {
   return isValidDomain(cleaned) || isValidIp(cleaned);
 }
 
-export function hashString(input: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return Math.abs(h >>> 0);
-}
-
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -327,33 +382,84 @@ export function downloadTextFile(filename: string, content: string, mime = 'text
   URL.revokeObjectURL(url);
 }
 
-export async function safeApiPost<T>(endpoint: string, payload: Record<string, unknown>): Promise<T | null> {
+export type ApiErrorStatus = 'MISSING_ENV' | 'UNAVAILABLE' | 'LIVE_API_ERROR';
+
+export type ApiCallResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: ApiErrorStatus; error: string; missingEnv?: string[]; httpStatus?: number };
+
+async function parseApiError(res: Response): Promise<{ ok: false; status: ApiErrorStatus; error: string; missingEnv?: string[]; httpStatus: number }> {
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5500);
+    const body = (await res.json()) as {
+      status?: string;
+      error?: string;
+      message?: string;
+      missingEnv?: string[];
+    };
+    const rawStatus = body.status;
+    const status: ApiErrorStatus =
+      rawStatus === 'MISSING_ENV'
+        ? 'MISSING_ENV'
+        : rawStatus === 'UNAVAILABLE'
+          ? 'UNAVAILABLE'
+          : 'LIVE_API_ERROR';
+    return {
+      ok: false,
+      status,
+      error: body.error || body.message || `Request failed with HTTP ${res.status}.`,
+      missingEnv: Array.isArray(body.missingEnv) ? body.missingEnv : undefined,
+      httpStatus: res.status,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: res.status === 503 || res.status === 502 ? 'UNAVAILABLE' : 'LIVE_API_ERROR',
+      error: `Request failed with HTTP ${res.status}.`,
+      httpStatus: res.status,
+    };
+  }
+}
+
+export async function apiPost<T>(endpoint: string, payload: Record<string, unknown>, timeoutMs = 15000): Promise<ApiCallResult<T>> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
+    if (!res.ok) return await parseApiError(res);
+    return { ok: true, data: (await res.json()) as T };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    return {
+      ok: false,
+      status: 'UNAVAILABLE',
+      error: isAbort ? 'Request timed out waiting for the live endpoint.' : 'Unable to reach the live endpoint.',
+    };
+  } finally {
     window.clearTimeout(timer);
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
   }
 }
 
-export async function safeApiGet<T>(endpoint: string): Promise<T | null> {
+export async function apiGet<T>(endpoint: string, timeoutMs = 15000): Promise<ApiCallResult<T>> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5500);
     const res = await fetch(endpoint, { signal: controller.signal });
+    if (!res.ok) return await parseApiError(res);
+    return { ok: true, data: (await res.json()) as T };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    return {
+      ok: false,
+      status: 'UNAVAILABLE',
+      error: isAbort ? 'Request timed out waiting for the live endpoint.' : 'Unable to reach the live endpoint.',
+    };
+  } finally {
     window.clearTimeout(timer);
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
   }
 }
+

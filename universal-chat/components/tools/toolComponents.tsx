@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Copy, Check, Download } from 'lucide-react';
-import { type ToolAccent, TOOL_ACCENT_STYLES, downloadTextFile } from './toolTypes';
+import { Copy, Check, Download, AlertTriangle, RefreshCw, Loader2 } from 'lucide-react';
+import { type ToolAccent, type ApiErrorStatus, TOOL_ACCENT_STYLES, downloadTextFile } from './toolTypes';
 
 interface HudCardProps {
   accent?: ToolAccent;
@@ -83,7 +83,7 @@ export const DownloadButton: React.FC<DownloadButtonProps> = ({
 );
 
 interface SourceNoticeProps {
-  mode: 'live' | 'preview' | 'missing_env' | 'unavailable';
+  mode: 'live' | 'missing_env' | 'unavailable';
   label: string;
   detail?: string;
 }
@@ -106,6 +106,80 @@ export const DataSourceStrip: React.FC<SourceNoticeProps> = ({ mode, label, deta
     {detail && <span className="text-[#94a3b8] text-[9.5px]">{detail}</span>}
   </div>
 );
+
+interface ApiErrorCardProps {
+  status: ApiErrorStatus;
+  message: string;
+  missingEnv?: string[];
+  onRetry?: () => void;
+  loading?: boolean;
+  endpoint?: string;
+}
+
+export const ApiErrorCard: React.FC<ApiErrorCardProps> = ({
+  status,
+  message,
+  missingEnv,
+  onRetry,
+  loading = false,
+  endpoint,
+}) => {
+  const isMissing = status === 'MISSING_ENV';
+  return (
+    <div
+      className={`rounded-xl border p-4 sm:p-5 space-y-3 bg-[#04080f]/95 ${
+        isMissing ? 'border-[#ffaa00]/45' : 'border-red-500/45'
+      }`}
+      role="alert"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <AlertTriangle
+            size={16}
+            className={`shrink-0 mt-0.5 ${isMissing ? 'text-[#ffaa00]' : 'text-red-400'}`}
+          />
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`text-[10px] font-bold uppercase tracking-[0.16em] ${
+                  isMissing ? 'text-[#ffaa00]' : 'text-red-400'
+                }`}
+              >
+                {status}
+              </span>
+              {endpoint && <span className="text-[9.5px] text-[#64748b]">{endpoint}</span>}
+            </div>
+            <p className="text-xs text-[#cbd5e1] leading-relaxed">{message}</p>
+          </div>
+        </div>
+        {onRetry && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={onRetry}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#020408] border border-slate-700 text-[10px] font-bold uppercase tracking-wider text-[#e2e8f0] hover:border-[#00f0ff]/60 hover:text-[#00f0ff] disabled:opacity-50 transition-colors shrink-0"
+          >
+            {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+            <span>Retry</span>
+          </button>
+        )}
+      </div>
+      {missingEnv && missingEnv.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80 text-[10px]">
+          <span className="text-[#64748b]">Required Cloudflare bindings:</span>
+          {missingEnv.map((key) => (
+            <code
+              key={key}
+              className="px-2 py-0.5 rounded bg-[#120c02] border border-[#ffaa00]/40 text-[#ffaa00]"
+            >
+              {key}
+            </code>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface RadialGaugeProps {
   value: number;

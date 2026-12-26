@@ -10,13 +10,15 @@ import {
   Clock,
   Wand2,
 } from 'lucide-react';
-import {
-  labApiPost,
-  generateCyberPreviewArt,
-  generateSynthWavUrl,
-  downloadBlobOrUrl,
-} from './labTypes';
-import { HudCard, DataSourceStrip } from '../tools/toolComponents';
+import { labApiPost, downloadBlobOrUrl } from './labTypes';
+import type { ApiErrorStatus } from '../tools/toolTypes';
+import { HudCard, DataSourceStrip, ApiErrorCard } from '../tools/toolComponents';
+
+interface LabFailureState {
+  status: ApiErrorStatus;
+  message: string;
+  missingEnv?: string[];
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. AI Image Playground (/lab/image-playground)
@@ -44,8 +46,8 @@ interface GeneratedArtItem {
   prompt: string;
   style: string;
   url: string;
+  provider?: string;
   createdAt: string;
-  mode: 'live' | 'preview';
 }
 
 export const ImagePlaygroundLab: React.FC = () => {
@@ -53,43 +55,42 @@ export const ImagePlaygroundLab: React.FC = () => {
   const [style, setStyle] = useState<string>('Digital Art');
   const [loading, setLoading] = useState(false);
   const [shared, setShared] = useState(false);
+  const [apiError, setApiError] = useState<LabFailureState | null>(null);
   const [current, setCurrent] = useState<GeneratedArtItem | null>(null);
   const [history, setHistory] = useState<GeneratedArtItem[]>([]);
-
-  useEffect(() => {
-    const initialUrl = generateCyberPreviewArt(IMAGE_EXAMPLES[0], 'Digital Art');
-    const first: GeneratedArtItem = {
-      id: 'init-art',
-      prompt: IMAGE_EXAMPLES[0],
-      style: 'Digital Art',
-      url: initialUrl,
-      createdAt: 'Preview ready',
-      mode: 'preview',
-    };
-    setCurrent(first);
-    setHistory([first]);
-  }, []);
 
   const handleGenerate = async (overridePrompt?: string) => {
     const cleanPrompt = (overridePrompt ?? prompt).trim();
     if (!cleanPrompt) return;
     setPrompt(cleanPrompt);
+    setApiError(null);
     setLoading(true);
 
-    const apiResp = await labApiPost<{ imageUrl?: string; mode?: 'live' | 'preview' }>('/api/lab/image-generation', {
-      prompt: cleanPrompt,
+    const resp = await labApiPost<{ imageUrl?: string; provider?: string }>('/api/lab/image-generation', {
+      prompt: `${cleanPrompt} (style: ${style})`,
       style,
     });
-    await new Promise((r) => window.setTimeout(r, 650));
+    if (!resp.ok) {
+      setApiError({ status: resp.status, message: resp.error, missingEnv: resp.missingEnv });
+      setLoading(false);
+      return;
+    }
+    if (!resp.data.imageUrl) {
+      setApiError({
+        status: 'LIVE_API_ERROR',
+        message: 'Live image endpoint responded without an image URL.',
+      });
+      setLoading(false);
+      return;
+    }
 
-    const url = apiResp?.imageUrl || generateCyberPreviewArt(cleanPrompt, style);
     const item: GeneratedArtItem = {
       id: `art-${Date.now()}`,
       prompt: cleanPrompt,
       style,
-      url,
+      url: resp.data.imageUrl,
+      provider: resp.data.provider,
       createdAt: new Date().toTimeString().slice(0, 8),
-      mode: apiResp?.mode === 'live' && apiResp.imageUrl ? 'live' : 'preview',
     };
     setCurrent(item);
     setHistory((prev) => [item, ...prev].slice(0, 8));
@@ -99,13 +100,27 @@ export const ImagePlaygroundLab: React.FC = () => {
   return (
     <div className="space-y-5">
       <DataSourceStrip
-        mode={current?.mode === 'live' ? 'live' : 'preview'}
+        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
-          current?.mode === 'live'
-            ? 'Live AI image generation active'
-            : 'MISSING_ENV — configure OPENAI_API_KEY in Cloudflare env vars for live image generation'
+          apiError
+            ? apiError.status === 'MISSING_ENV'
+              ? 'OPENAI_API_KEY not configured on Cloudflare'
+              : 'Image generation endpoint unavailable'
+            : 'Live OpenAI image generation endpoint'
         }
+        detail="/api/lab/image-generation"
       />
+
+      {apiError && (
+        <ApiErrorCard
+          status={apiError.status}
+          message={apiError.message}
+          missingEnv={apiError.missingEnv}
+          endpoint="/api/lab/image-generation"
+          loading={loading}
+          onRetry={() => handleGenerate()}
+        />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
         <HudCard accent="violet" className="lg:col-span-2 p-5 space-y-4">
@@ -126,7 +141,7 @@ export const ImagePlaygroundLab: React.FC = () => {
                 <button
                   key={i}
                   type="button"
-                  onClick={() => handleGenerate(ex)}
+                  onClick={() => setPrompt(ex)}
                   className="px-2 py-1 rounded bg-[#020408] border border-slate-800/90 text-[9.5px] text-[#94a3b8] hover:text-fuchsia-300 hover:border-fuchsia-400/45 transition-colors text-left truncate max-w-full"
                 >
                   {ex.slice(0, 32)}…
@@ -163,29 +178,36 @@ export const ImagePlaygroundLab: React.FC = () => {
 
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || !prompt.trim()}
             onClick={() => handleGenerate()}
             className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#140614] border border-fuchsia-400/60 text-fuchsia-200 text-xs font-bold uppercase tracking-wider hover:border-fuchsia-300 hover:shadow-[0_0_22px_rgba(244,114,182,0.28)] transition-all disabled:opacity-50"
           >
             {loading ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
-            {loading ? 'Rendering Canvas...' : 'Generate Artwork'}
+            {loading ? 'Rendering Image...' : 'Generate Artwork'}
           </button>
         </HudCard>
 
         <HudCard accent="cyan" className="lg:col-span-3 p-5 space-y-4">
           <div className="relative aspect-[3/2] rounded-xl bg-[#020408] border border-slate-800/90 overflow-hidden flex items-center justify-center">
-            {current && (
+            {current ? (
               <img
                 src={current.url}
                 alt={current.prompt}
                 className={`w-full h-full object-cover transition-opacity duration-300 ${loading ? 'opacity-30' : 'opacity-100'}`}
               />
-            )}
+            ) : !loading ? (
+              <div className="text-center p-6 space-y-2.5">
+                <Sparkles size={28} className="mx-auto text-fuchsia-300/60" />
+                <p className="text-xs text-[#94a3b8]">
+                  Enter a prompt and click Generate Artwork to call the live image model.
+                </p>
+              </div>
+            ) : null}
             {loading && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#020408]/60 backdrop-blur-sm">
                 <Loader2 size={28} className="animate-spin text-fuchsia-400" />
                 <div className="text-xs font-bold uppercase tracking-[0.2em] text-fuchsia-200">
-                  Scanning neural canvas...
+                  Generating live image...
                 </div>
               </div>
             )}
@@ -196,7 +218,9 @@ export const ImagePlaygroundLab: React.FC = () => {
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-[#e2e8f0] truncate">{current.prompt}</div>
                 <div className="text-[10px] text-[#94a3b8] mt-0.5">
-                  {current.style} · {current.createdAt}
+                  {current.style}
+                  {current.provider ? ` · ${current.provider}` : ''}
+                  {` · ${current.createdAt}`}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -217,7 +241,7 @@ export const ImagePlaygroundLab: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#020408] border border-slate-800 text-[#94a3b8] text-[10px] font-bold uppercase tracking-wider hover:text-[#00f0ff] hover:border-[#00f0ff]/45"
                 >
                   {shared ? <Check size={13} className="text-[#00ff88]" /> : <Share2 size={13} />}
-                  {shared ? 'Copied' : 'Share'}
+                  {shared ? 'Copied' : 'Copy Prompt'}
                 </button>
               </div>
             </div>
@@ -225,33 +249,34 @@ export const ImagePlaygroundLab: React.FC = () => {
         </HudCard>
       </div>
 
-      {/* Prompt History Strip */}
-      <HudCard accent="violet" className="p-4 space-y-3">
-        <div className="flex items-center gap-2 text-[11px] font-bold text-[#e2e8f0]">
-          <Clock size={13} className="text-violet-300" />
-          Prompt History ({history.length})
-        </div>
-        <div className="flex gap-3 overflow-x-auto pb-1 custom-scrollbar">
-          {history.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setCurrent(item);
-                setPrompt(item.prompt);
-                setStyle(item.style);
-              }}
-              className="shrink-0 w-44 rounded-lg bg-[#020408] border border-slate-800/90 hover:border-fuchsia-400/55 overflow-hidden text-left transition-colors"
-            >
-              <img src={item.url} alt={item.prompt} className="w-full h-24 object-cover" />
-              <div className="p-2">
-                <div className="text-[10px] text-[#e2e8f0] truncate">{item.prompt}</div>
-                <div className="text-[9px] text-fuchsia-300 mt-0.5">{item.style}</div>
-              </div>
-            </button>
-          ))}
-        </div>
-      </HudCard>
+      {history.length > 0 && (
+        <HudCard accent="violet" className="p-4 space-y-3">
+          <div className="flex items-center gap-2 text-[11px] font-bold text-[#e2e8f0]">
+            <Clock size={13} className="text-violet-300" />
+            Session Prompt History ({history.length})
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-1 custom-scrollbar">
+            {history.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setCurrent(item);
+                  setPrompt(item.prompt);
+                  setStyle(item.style);
+                }}
+                className="shrink-0 w-44 rounded-lg bg-[#020408] border border-slate-800/90 hover:border-fuchsia-400/55 overflow-hidden text-left transition-colors"
+              >
+                <img src={item.url} alt={item.prompt} className="w-full h-24 object-cover" />
+                <div className="p-2">
+                  <div className="text-[10px] text-[#e2e8f0] truncate">{item.prompt}</div>
+                  <div className="text-[9px] text-fuchsia-300 mt-0.5">{item.style}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </HudCard>
+      )}
     </div>
   );
 };
@@ -269,7 +294,6 @@ interface TrackItem {
   mood: string;
   durationSec: number;
   audioUrl: string;
-  mode: 'live' | 'preview';
 }
 
 export const MusicGeneratorLab: React.FC = () => {
@@ -279,6 +303,7 @@ export const MusicGeneratorLab: React.FC = () => {
   const [duration, setDuration] = useState<number>(30);
   const [loading, setLoading] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [apiError, setApiError] = useState<LabFailureState | null>(null);
   const [track, setTrack] = useState<TrackItem | null>(null);
   const prevUrlRef = useRef<string | null>(null);
 
@@ -291,28 +316,40 @@ export const MusicGeneratorLab: React.FC = () => {
   }, []);
 
   const handleCompose = async () => {
-    const cleanPrompt = prompt.trim() || `${mood} ${genre} cyber soundtrack`;
+    const cleanPrompt = prompt.trim();
+    if (!cleanPrompt) return;
+    setApiError(null);
     setLoading(true);
-    const apiResp = await labApiPost<{ audioUrl?: string; title?: string; mode?: 'live' | 'preview' }>(
+    const resp = await labApiPost<{ audioUrl?: string; title?: string }>(
       '/api/lab/music-generation',
       { prompt: cleanPrompt, genre, mood, duration }
     );
-    await new Promise((r) => window.setTimeout(r, 550));
+    if (!resp.ok) {
+      setApiError({ status: resp.status, message: resp.error, missingEnv: resp.missingEnv });
+      setLoading(false);
+      return;
+    }
+    if (!resp.data.audioUrl) {
+      setApiError({
+        status: 'LIVE_API_ERROR',
+        message: 'Live music endpoint responded without an audio URL.',
+      });
+      setLoading(false);
+      return;
+    }
 
     if (prevUrlRef.current && prevUrlRef.current.startsWith('blob:')) {
       URL.revokeObjectURL(prevUrlRef.current);
     }
-    const audioUrl = apiResp?.audioUrl || generateSynthWavUrl(genre, mood, duration);
-    prevUrlRef.current = audioUrl;
+    prevUrlRef.current = resp.data.audioUrl;
 
     setTrack({
-      title: apiResp?.title || `${mood} ${genre} Session`,
+      title: resp.data.title || `${mood} ${genre} Track`,
       prompt: cleanPrompt,
       genre,
       mood,
       durationSec: duration,
-      audioUrl,
-      mode: apiResp?.mode === 'live' && apiResp.audioUrl ? 'live' : 'preview',
+      audioUrl: resp.data.audioUrl,
     });
     setIsPlaying(false);
     setLoading(false);
@@ -321,13 +358,25 @@ export const MusicGeneratorLab: React.FC = () => {
   return (
     <div className="space-y-5">
       <DataSourceStrip
-        mode={track?.mode === 'live' ? 'live' : 'preview'}
+        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : track ? 'live' : 'missing_env'}
         label={
-          track?.mode === 'live'
+          track
             ? 'Live AI music composition active'
-            : 'MISSING_ENV — configure MUSIC_API_KEY in Cloudflare env vars for live studio audio generation'
+            : 'MUSIC_API_KEY required in Cloudflare env vars for live audio generation'
         }
+        detail="/api/lab/music-generation"
       />
+
+      {apiError && (
+        <ApiErrorCard
+          status={apiError.status}
+          message={apiError.message}
+          missingEnv={apiError.missingEnv}
+          endpoint="/api/lab/music-generation"
+          loading={loading}
+          onRetry={handleCompose}
+        />
+      )}
 
       <HudCard accent="cyan" className="p-5 space-y-5">
         <div className="space-y-2">
@@ -403,12 +452,12 @@ export const MusicGeneratorLab: React.FC = () => {
 
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || !prompt.trim()}
             onClick={handleCompose}
             className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#031018] border border-[#00f0ff]/60 text-[#00f0ff] text-xs font-bold uppercase tracking-wider hover:border-[#00f0ff] hover:shadow-[0_0_20px_rgba(0,240,255,0.22)] disabled:opacity-50 whitespace-nowrap"
           >
             {loading ? <Loader2 size={15} className="animate-spin" /> : <Music2 size={15} />}
-            {loading ? 'Synthesizing...' : 'Compose Track'}
+            {loading ? 'Composing...' : 'Compose Track'}
           </button>
         </div>
       </HudCard>
@@ -432,11 +481,10 @@ export const MusicGeneratorLab: React.FC = () => {
               onClick={() => downloadBlobOrUrl(`mymickey-${track.genre.toLowerCase()}.wav`, track.audioUrl)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#03120c] border border-[#00ff88]/45 text-[#00ff88] text-[10px] font-bold uppercase tracking-wider hover:border-[#00ff88]"
             >
-              <Download size={13} /> Download WAV
+              <Download size={13} /> Download Audio
             </button>
           </div>
 
-          {/* Animated Equalizer */}
           <div className="flex items-end justify-center gap-1.5 h-16 px-4 py-3 rounded-lg bg-[#020408] border border-slate-800/90" aria-hidden="true">
             {Array.from({ length: 24 }, (_, i) => {
               const peak = 28 + ((i * 37) % 62);

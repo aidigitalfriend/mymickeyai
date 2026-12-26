@@ -1,9 +1,9 @@
 /**
  * ttsService — Text-to-Speech via ElevenLabs
- * Wraps POST /api/tts endpoint
+ * Wraps POST /api/voice/tts endpoint (/api/tts alias supported)
  */
 
-const API_BASE = '/api/tts';
+const API_BASE = '/api/voice/tts';
 
 export const ttsService = {
     /** Generate speech audio from text */

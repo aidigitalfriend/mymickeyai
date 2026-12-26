@@ -9,7 +9,6 @@ import {
   Loader2,
   Search,
   Lock,
-  Fingerprint,
   Cpu,
   Monitor,
   Wifi,
@@ -20,8 +19,14 @@ import {
   AlertTriangle,
   XCircle,
 } from 'lucide-react';
-import { hashString, safeApiGet, safeApiPost, isValidIp } from './toolTypes';
-import { HudCard, CopyButton, DownloadButton, DataSourceStrip, RadialGauge } from './toolComponents';
+import { apiGet, apiPost, isValidIp, type ApiErrorStatus } from './toolTypes';
+import { HudCard, CopyButton, DownloadButton, DataSourceStrip, ApiErrorCard, RadialGauge } from './toolComponents';
+
+interface ToolFailureState {
+  status: ApiErrorStatus;
+  message: string;
+  missingEnv?: string[];
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 10. Card BIN Checker (/tools/bin-checker)
@@ -40,17 +45,7 @@ interface BinLookupResult {
   country: string;
   countryCode: string;
   currency: string;
-  mode: 'live' | 'preview';
-}
-
-function detectCardNetwork(digits: string): CardNetwork {
-  if (/^4/.test(digits)) return 'Visa';
-  if (/^(5[1-5]|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720)/.test(digits)) return 'Mastercard';
-  if (/^3[47]/.test(digits)) return 'Amex';
-  if (/^(6011|65|64[4-9])/.test(digits)) return 'Discover';
-  if (/^(352[89]|35[3-8]\d)/.test(digits)) return 'JCB';
-  if (/^62/.test(digits)) return 'UnionPay';
-  return 'Unknown';
+  mode: 'live';
 }
 
 function validateLuhn(digits: string): boolean {
@@ -69,57 +64,6 @@ function validateLuhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-function buildMaskedDisplay(bin: string, totalLen: number): string {
-  const padded = totalLen >= 13 ? bin + '•'.repeat(Math.max(0, totalLen - bin.length)) : `${bin}${'•'.repeat(Math.max(0, 16 - bin.length))}`;
-  return padded.replace(/(.{4})/g, '$1 ').trim();
-}
-
-const KNOWN_BINS: Record<string, Omit<BinLookupResult, 'bin' | 'maskedDisplay' | 'mode'>> = {
-  '424242': { network: 'Visa', type: 'Credit', tier: 'Classic', issuer: 'Stripe Test Issuing Bank', country: 'United States', countryCode: 'US', currency: 'USD' },
-  '457173': { network: 'Visa', type: 'Debit', tier: 'Dankort Co-Brand', issuer: 'Jyske Bank A/S', country: 'Denmark', countryCode: 'DK', currency: 'DKK' },
-  '555555': { network: 'Mastercard', type: 'Credit', tier: 'Platinum', issuer: 'Test Mastercard Financial', country: 'United States', countryCode: 'US', currency: 'USD' },
-  '378282': { network: 'Amex', type: 'Credit', tier: 'Business Gold', issuer: 'American Express', country: 'United States', countryCode: 'US', currency: 'USD' },
-  '601111': { network: 'Discover', type: 'Credit', tier: 'Classic', issuer: 'Discover Financial Services', country: 'United States', countryCode: 'US', currency: 'USD' },
-  '353011': { network: 'JCB', type: 'Credit', tier: 'Standard', issuer: 'JCB Co., Ltd.', country: 'Japan', countryCode: 'JP', currency: 'JPY' },
-  '620000': { network: 'UnionPay', type: 'Debit', tier: 'Classic', issuer: 'China UnionPay Demo Bank', country: 'China', countryCode: 'CN', currency: 'CNY' },
-};
-
-function buildBinFallback(bin: string, originalLength: number): BinLookupResult {
-  const known = KNOWN_BINS[bin.slice(0, 6)];
-  if (known) {
-    return {
-      bin,
-      maskedDisplay: buildMaskedDisplay(bin, originalLength),
-      ...known,
-      mode: 'preview',
-    };
-  }
-  const h = hashString(bin);
-  const network = detectCardNetwork(bin);
-  const types: BinLookupResult['type'][] = ['Credit', 'Debit', 'Prepaid'];
-  const tiers = ['Classic', 'Gold', 'Platinum', 'Signature', 'Business'];
-  const issuers = ['Global Commerce Bank', 'Meridian National Bank', 'Horizon Issuing Corp', 'Pacific Trust Financial'];
-  const countries = [
-    { name: 'United States', code: 'US', currency: 'USD' },
-    { name: 'United Kingdom', code: 'GB', currency: 'GBP' },
-    { name: 'Canada', code: 'CA', currency: 'CAD' },
-    { name: 'Germany', code: 'DE', currency: 'EUR' },
-  ];
-  const c = countries[h % countries.length];
-  return {
-    bin,
-    maskedDisplay: buildMaskedDisplay(bin, originalLength),
-    network,
-    type: types[h % types.length],
-    tier: tiers[h % tiers.length],
-    issuer: issuers[h % issuers.length],
-    country: c.name,
-    countryCode: c.code,
-    currency: c.currency,
-    mode: 'preview',
-  };
-}
-
 const NETWORK_BADGE: Record<CardNetwork, string> = {
   Visa: 'bg-[#031018] border-[#00f0ff]/45 text-[#00f0ff]',
   Mastercard: 'bg-[#140804] border-orange-500/45 text-orange-400',
@@ -135,7 +79,8 @@ export const BinCheckerTool: React.FC = () => {
   const [luhnStatus, setLuhnStatus] = useState<'valid' | 'invalid' | 'bin-only'>('bin-only');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<BinLookupResult>(() => buildBinFallback('424242', 6));
+  const [apiError, setApiError] = useState<ToolFailureState | null>(null);
+  const [result, setResult] = useState<BinLookupResult | null>(null);
 
   const handleLookup = useCallback(async (overrideInput?: string) => {
     const source = overrideInput ?? rawInput;
@@ -145,6 +90,7 @@ export const BinCheckerTool: React.FC = () => {
       return;
     }
     setError('');
+    setApiError(null);
     // Compute Luhn in-memory ONLY, then immediately discard digits beyond first 8
     const bin = digitsOnly.slice(0, digitsOnly.length >= 8 ? 8 : 6);
     const originalLen = digitsOnly.length;
@@ -157,26 +103,31 @@ export const BinCheckerTool: React.FC = () => {
     setRawInput(bin);
 
     setLoading(true);
-    const apiData = await safeApiPost<BinLookupResult>('/api/tools/bin-lookup', { bin });
-    const resolved =
-      apiData && apiData.bin && apiData.issuer
-        ? { ...apiData, maskedDisplay: buildMaskedDisplay(bin, originalLen) }
-        : buildBinFallback(bin, originalLen);
-    setResult(resolved);
+    const resp = await apiPost<BinLookupResult>('/api/tools/bin-lookup', { bin });
+    if (!resp.ok) {
+      setResult(null);
+      setApiError({ status: resp.status, message: resp.error, missingEnv: resp.missingEnv });
+      setLoading(false);
+      return;
+    }
+    setResult(resp.data);
     setLoading(false);
   }, [rawInput]);
 
-  const jsonExport = JSON.stringify({ ...result, luhnStatus }, null, 2);
+  const jsonExport = result ? JSON.stringify({ ...result, luhnStatus }, null, 2) : '';
 
   return (
     <div className="space-y-5">
       <DataSourceStrip
-        mode={result.mode}
+        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
-          result.mode === 'live'
-            ? 'Live BIN/IIN lookup active'
-            : 'MISSING_ENV — configure BINLIST_API_KEY in Cloudflare env vars for live issuer lookups'
+          apiError
+            ? apiError.status === 'MISSING_ENV'
+              ? 'BINLIST_API_KEY not configured on Cloudflare'
+              : 'BIN/IIN lookup unavailable'
+            : 'Live Binlist issuer lookup with client-side Luhn check'
         }
+        detail="/api/tools/bin-lookup"
       />
 
       <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#031018]/80 border border-[#00f0ff]/35 text-[10.5px] text-[#cbd5e1]">
@@ -202,10 +153,7 @@ export const BinCheckerTool: React.FC = () => {
               autoComplete="off"
               maxLength={23}
               value={rawInput}
-              onChange={(e) => {
-                // Keep digits and spaces only; avoid keeping excessive input
-                setRawInput(e.target.value.replace(/[^\d\s]/g, '').slice(0, 23));
-              }}
+              onChange={(e) => setRawInput(e.target.value.replace(/[^\d\s]/g, '').slice(0, 23))}
               placeholder="Enter 6–8 digit BIN (e.g., 424242) or test number"
               className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] tabular-nums tracking-wider focus:border-[#ffaa00]/60 focus:outline-none"
             />
@@ -227,7 +175,6 @@ export const BinCheckerTool: React.FC = () => {
             { label: 'Mastercard 555555', val: '555555' },
             { label: 'Amex 378282', val: '378282' },
             { label: 'Discover 601111', val: '601111' },
-            { label: 'JCB 353011', val: '353011' },
           ].map((item) => (
             <button
               key={item.val}
@@ -245,96 +192,116 @@ export const BinCheckerTool: React.FC = () => {
         {error && <p className="text-[11px] text-red-400">{error}</p>}
       </HudCard>
 
-      {/* Masked Card Preview Banner */}
-      <HudCard accent="amber" className="p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="text-[10px] text-[#64748b] uppercase tracking-[0.18em]">Masked IIN / BIN Prefix</div>
-          <div className="text-xl sm:text-2xl font-bold text-[#e2e8f0] tracking-[0.18em] tabular-nums">
-            {result.maskedDisplay}
-          </div>
-          <div className="text-[10px] text-[#94a3b8]">Prefix queried: <span className="text-[#ffaa00] font-bold">{result.bin}</span></div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold uppercase tracking-widest ${NETWORK_BADGE[result.network]}`}>
-            {result.network}
-          </span>
-          <CopyButton value={jsonExport} label="Copy JSON" compact />
-          <DownloadButton filename={`bin-${result.bin}.json`} content={jsonExport} mime="application/json" label="Export" />
-        </div>
-      </HudCard>
+      {apiError && (
+        <ApiErrorCard
+          status={apiError.status}
+          message={apiError.message}
+          missingEnv={apiError.missingEnv}
+          endpoint="/api/tools/bin-lookup"
+          loading={loading}
+          onRetry={() => handleLookup()}
+        />
+      )}
 
-      {/* Smoked-Glass Dossier Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <HudCard accent="cyan" className="p-4 space-y-2">
-          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#00f0ff]">
-            <Building2 size={14} /> Bank / Issuer
-          </div>
-          <div className="text-sm font-bold text-[#e2e8f0]">{result.issuer}</div>
-          <div className="text-[10px] text-[#64748b]">BIN Range: {result.bin}xx</div>
+      {!result && !loading && !apiError && (
+        <HudCard accent="amber" className="p-8 text-center space-y-3">
+          <CreditCard size={28} className="mx-auto text-[#ffaa00]/70" />
+          <p className="text-xs text-[#cbd5e1]">Enter a 6–8 digit BIN prefix above to run a live issuer lookup.</p>
         </HudCard>
+      )}
 
-        <HudCard accent="violet" className="p-4 space-y-2">
-          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-violet-300">
-            <CreditCard size={14} /> Card Type
-          </div>
-          <div className="text-sm font-bold text-[#e2e8f0]">{result.type}</div>
-          <div className="text-[10px] text-[#64748b]">Network: {result.network}</div>
-        </HudCard>
-
-        <HudCard accent="amber" className="p-4 space-y-2">
-          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#ffaa00]">
-            <Award size={14} /> Level / Tier
-          </div>
-          <div className="text-sm font-bold text-[#e2e8f0]">{result.tier}</div>
-          <div className="text-[10px] text-[#64748b]">Issuer product tier</div>
-        </HudCard>
-
-        <HudCard accent="emerald" className="p-4 space-y-2">
-          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#00ff88]">
-            <Globe size={14} /> Country & Currency
-          </div>
-          <div className="text-sm font-bold text-[#e2e8f0]">
-            {result.country} ({result.countryCode})
-          </div>
-          <div className="text-[10px] text-[#94a3b8]">Settlement currency: {result.currency}</div>
-        </HudCard>
-
-        <HudCard
-          accent={luhnStatus === 'valid' ? 'emerald' : luhnStatus === 'invalid' ? 'red' : 'cyan'}
-          className="p-4 space-y-2 sm:col-span-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1]">
-              {luhnStatus === 'valid' ? (
-                <ShieldCheck size={14} className="text-[#00ff88]" />
-              ) : luhnStatus === 'invalid' ? (
-                <ShieldAlert size={14} className="text-red-400" />
-              ) : (
-                <Lock size={14} className="text-[#00f0ff]" />
-              )}
-              Luhn Format Status (Client-Side Only)
+      {result && (
+        <>
+          <HudCard accent="amber" className="p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="text-[10px] text-[#64748b] uppercase tracking-[0.18em]">Masked IIN / BIN Prefix</div>
+              <div className="text-xl sm:text-2xl font-bold text-[#e2e8f0] tracking-[0.18em] tabular-nums">
+                {result.maskedDisplay}
+              </div>
+              <div className="text-[10px] text-[#94a3b8]">Prefix queried: <span className="text-[#ffaa00] font-bold">{result.bin}</span></div>
             </div>
-            <span
-              className={`text-[10px] font-bold uppercase tracking-wider ${
-                luhnStatus === 'valid'
-                  ? 'text-[#00ff88]'
-                  : luhnStatus === 'invalid'
-                    ? 'text-red-400'
-                    : 'text-[#00f0ff]'
-              }`}
+            <div className="flex flex-wrap items-center gap-3">
+              <span className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold uppercase tracking-widest ${NETWORK_BADGE[result.network]}`}>
+                {result.network}
+              </span>
+              <CopyButton value={jsonExport} label="Copy JSON" compact />
+              <DownloadButton filename={`bin-${result.bin}.json`} content={jsonExport} mime="application/json" label="Export" />
+            </div>
+          </HudCard>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <HudCard accent="cyan" className="p-4 space-y-2">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#00f0ff]">
+                <Building2 size={14} /> Bank / Issuer
+              </div>
+              <div className="text-sm font-bold text-[#e2e8f0]">{result.issuer}</div>
+              <div className="text-[10px] text-[#64748b]">BIN Range: {result.bin}xx</div>
+            </HudCard>
+
+            <HudCard accent="violet" className="p-4 space-y-2">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-violet-300">
+                <CreditCard size={14} /> Card Type
+              </div>
+              <div className="text-sm font-bold text-[#e2e8f0]">{result.type}</div>
+              <div className="text-[10px] text-[#64748b]">Network: {result.network}</div>
+            </HudCard>
+
+            <HudCard accent="amber" className="p-4 space-y-2">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#ffaa00]">
+                <Award size={14} /> Level / Tier
+              </div>
+              <div className="text-sm font-bold text-[#e2e8f0]">{result.tier}</div>
+              <div className="text-[10px] text-[#64748b]">Issuer product tier</div>
+            </HudCard>
+
+            <HudCard accent="emerald" className="p-4 space-y-2">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#00ff88]">
+                <Globe size={14} /> Country & Currency
+              </div>
+              <div className="text-sm font-bold text-[#e2e8f0]">
+                {result.country} ({result.countryCode})
+              </div>
+              <div className="text-[10px] text-[#94a3b8]">Settlement currency: {result.currency}</div>
+            </HudCard>
+
+            <HudCard
+              accent={luhnStatus === 'valid' ? 'emerald' : luhnStatus === 'invalid' ? 'red' : 'cyan'}
+              className="p-4 space-y-2 sm:col-span-2"
             >
-              {luhnStatus === 'valid' ? 'VALID CHECKSUM' : luhnStatus === 'invalid' ? 'INVALID CHECKSUM' : 'BIN-ONLY PREFIX'}
-            </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1]">
+                  {luhnStatus === 'valid' ? (
+                    <ShieldCheck size={14} className="text-[#00ff88]" />
+                  ) : luhnStatus === 'invalid' ? (
+                    <ShieldAlert size={14} className="text-red-400" />
+                  ) : (
+                    <Lock size={14} className="text-[#00f0ff]" />
+                  )}
+                  Luhn Format Status (Client-Side Only)
+                </div>
+                <span
+                  className={`text-[10px] font-bold uppercase tracking-wider ${
+                    luhnStatus === 'valid'
+                      ? 'text-[#00ff88]'
+                      : luhnStatus === 'invalid'
+                        ? 'text-red-400'
+                        : 'text-[#00f0ff]'
+                  }`}
+                >
+                  {luhnStatus === 'valid' ? 'VALID CHECKSUM' : luhnStatus === 'invalid' ? 'INVALID CHECKSUM' : 'BIN-ONLY PREFIX'}
+                </span>
+              </div>
+              <p className="text-[10.5px] text-[#94a3b8] leading-relaxed">
+                {luhnStatus === 'valid'
+                  ? 'Passed local mod-10 Luhn checksum verification before trailing digits were discarded.'
+                  : luhnStatus === 'invalid'
+                    ? 'Failed local mod-10 Luhn checksum verification. Trailing digits were discarded immediately.'
+                    : 'Showing issuer lookup for the 6–8 digit BIN prefix. Paste a 13–19 digit test number to run the local Luhn checksum validator.'}
+              </p>
+            </HudCard>
           </div>
-          <p className="text-[10.5px] text-[#94a3b8] leading-relaxed">
-            {luhnStatus === 'valid'
-              ? 'Passed local mod-10 Luhn checksum verification before trailing digits were discarded.'
-              : luhnStatus === 'invalid'
-                ? 'Failed local mod-10 Luhn checksum verification. Trailing digits were discarded immediately.'
-                : 'Showing issuer lookup for the 6–8 digit BIN prefix. Paste a 13–19 digit test number to run the local Luhn checksum validator.'}
-          </p>
-        </HudCard>
-      </div>
+        </>
+      )}
     </div>
   );
 };
@@ -354,7 +321,7 @@ interface LeakEnrichment {
   dnsStatus: 'Masked / Secure' | 'Standard Resolver' | 'Unverified';
   isp: string;
   country: string;
-  mode: 'live' | 'preview';
+  mode: 'live';
 }
 
 interface FingerprintReport {
@@ -376,7 +343,7 @@ interface FingerprintReport {
   touchPoints: number;
   platformHint: string;
   exposureScore: number;
-  leak: LeakEnrichment;
+  leak: LeakEnrichment | null;
   scannedAt: string;
 }
 
@@ -388,7 +355,7 @@ async function sha256Hex(text: string): Promise<string> {
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
   }
-  return hashString(text).toString(16).padStart(16, '0');
+  return 'crypto-unavailable';
 }
 
 function captureCanvasSignature(): string {
@@ -494,24 +461,14 @@ function captureAudioInfo(): { rate: string; state: string } {
   }
 }
 
-const DEFAULT_LEAK: LeakEnrichment = {
-  publicIp: 'Preview / Local Node',
-  vpn: false,
-  proxy: false,
-  tor: false,
-  hosting: false,
-  dnsStatus: 'Unverified',
-  isp: 'Configure IPINFO_TOKEN for live exit node check',
-  country: '—',
-  mode: 'preview',
-};
-
 export const DeviceFingerprintTool: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [report, setReport] = useState<FingerprintReport | null>(null);
+  const [leakError, setLeakError] = useState<ToolFailureState | null>(null);
 
   const runAudit = useCallback(async () => {
     setLoading(true);
+    setLeakError(null);
     const canvasSig = captureCanvasSignature();
     const webgl = captureWebglInfo();
     const audio = captureAudioInfo();
@@ -519,8 +476,12 @@ export const DeviceFingerprintTool: React.FC = () => {
       sha256Hex(canvasSig),
       sha256Hex(webgl.sig),
       runWebRtcLeakCheck(),
-      safeApiGet<LeakEnrichment>('/api/tools/leak-check'),
+      apiGet<LeakEnrichment>('/api/tools/leak-check'),
     ]);
+
+    if (!leakResp.ok) {
+      setLeakError({ status: leakResp.status, message: leakResp.error, missingEnv: leakResp.missingEnv });
+    }
 
     const nav = navigator as Navigator & {
       deviceMemory?: number;
@@ -558,7 +519,7 @@ export const DeviceFingerprintTool: React.FC = () => {
       touchPoints: navigator.maxTouchPoints || 0,
       platformHint,
       exposureScore: exposure,
-      leak: leakResp && leakResp.publicIp ? leakResp : DEFAULT_LEAK,
+      leak: leakResp.ok ? leakResp.data : null,
       scannedAt: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
     });
     setLoading(false);
@@ -582,7 +543,7 @@ export const DeviceFingerprintTool: React.FC = () => {
       <DataSourceStrip
         mode="live"
         label="Live in-browser WebRTC, Canvas/WebGL SHA-256 & hardware audit"
-        detail={report?.leak.mode === 'live' ? 'Server exit-node feed live' : 'Exit-node flags MISSING_ENV until IPINFO_TOKEN is set'}
+        detail={report?.leak ? 'Server exit-node feed live' : leakError ? `Exit-node ${leakError.status}` : 'Checking exit node...'}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -663,26 +624,39 @@ export const DeviceFingerprintTool: React.FC = () => {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800/75 text-[10.5px]">
-                <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85">
-                  <div className="text-[#64748b] text-[9.5px] uppercase">DNS Masking & Exit Node</div>
-                  <div className="text-[#e2e8f0] font-bold mt-1">{report.leak.publicIp}</div>
-                  <div className="text-[10px] text-[#94a3b8] mt-0.5">{report.leak.isp}</div>
-                </div>
-                <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85 flex items-center justify-between">
-                  <div>
-                    <div className="text-[#64748b] text-[9.5px] uppercase">Exit Flags</div>
-                    <div className="text-[10px] text-[#cbd5e1] mt-1">
-                      VPN: <strong className={report.leak.vpn ? 'text-[#ffaa00]' : 'text-[#00ff88]'}>{report.leak.vpn ? 'YES' : 'NO'}</strong>
-                      {' · '}
-                      Tor: <strong className={report.leak.tor ? 'text-red-400' : 'text-[#00ff88]'}>{report.leak.tor ? 'YES' : 'NO'}</strong>
-                      {' · '}
-                      Proxy: <strong className={report.leak.proxy ? 'text-[#ffaa00]' : 'text-[#00ff88]'}>{report.leak.proxy ? 'YES' : 'NO'}</strong>
-                    </div>
+              {report.leak ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800/75 text-[10.5px]">
+                  <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85">
+                    <div className="text-[#64748b] text-[9.5px] uppercase">Exit Node IP</div>
+                    <div className="text-[#e2e8f0] font-bold mt-1">{report.leak.publicIp}</div>
+                    <div className="text-[10px] text-[#94a3b8] mt-0.5">{report.leak.isp}</div>
                   </div>
-                  <span className="text-[9.5px] text-[#64748b]">{report.leak.mode === 'live' ? 'LIVE' : 'MISSING_ENV'}</span>
+                  <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85 flex items-center justify-between">
+                    <div>
+                      <div className="text-[#64748b] text-[9.5px] uppercase">Exit Flags</div>
+                      <div className="text-[10px] text-[#cbd5e1] mt-1">
+                        VPN: <strong className={report.leak.vpn ? 'text-[#ffaa00]' : 'text-[#00ff88]'}>{report.leak.vpn ? 'YES' : 'NO'}</strong>
+                        {' · '}
+                        Tor: <strong className={report.leak.tor ? 'text-red-400' : 'text-[#00ff88]'}>{report.leak.tor ? 'YES' : 'NO'}</strong>
+                        {' · '}
+                        Proxy: <strong className={report.leak.proxy ? 'text-[#ffaa00]' : 'text-[#00ff88]'}>{report.leak.proxy ? 'YES' : 'NO'}</strong>
+                      </div>
+                    </div>
+                    <span className="text-[9.5px] text-[#00ff88]">LIVE</span>
+                  </div>
                 </div>
-              </div>
+              ) : leakError ? (
+                <div className="pt-2 border-t border-slate-800/75">
+                  <ApiErrorCard
+                    status={leakError.status}
+                    message={leakError.message}
+                    missingEnv={leakError.missingEnv}
+                    endpoint="/api/tools/leak-check"
+                    loading={loading}
+                    onRetry={runAudit}
+                  />
+                </div>
+              ) : null}
             </HudCard>
           </div>
 
@@ -727,14 +701,16 @@ export const DeviceFingerprintTool: React.FC = () => {
                 <div className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Touch Points</span><span className="text-[#e2e8f0] tabular-nums">{report.touchPoints}</span></div>
                 <div className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]"><Monitor size={10} className="inline mr-1" />UA Client Hint</span><span className="text-[#cbd5e1] truncate block" title={report.platformHint}>{report.platformHint}</span></div>
               </div>
-              <div className="text-[10px] text-[#64748b] pt-1 border-t border-slate-800/75 flex items-center gap-1.5">
-                {report.leak.dnsStatus === 'Masked / Secure' ? (
-                  <CheckCircle2 size={12} className="text-[#00ff88]" />
-                ) : (
-                  <XCircle size={12} className="text-[#64748b]" />
-                )}
-                DNS Masking Status: <span className="text-[#cbd5e1]">{report.leak.dnsStatus}</span> · Country: {report.leak.country}
-              </div>
+              {report.leak && (
+                <div className="text-[10px] text-[#64748b] pt-1 border-t border-slate-800/75 flex items-center gap-1.5">
+                  {report.leak.dnsStatus === 'Masked / Secure' ? (
+                    <CheckCircle2 size={12} className="text-[#00ff88]" />
+                  ) : (
+                    <XCircle size={12} className="text-[#64748b]" />
+                  )}
+                  DNS Masking Status: <span className="text-[#cbd5e1]">{report.leak.dnsStatus}</span> · Country: {report.leak.country}
+                </div>
+              )}
             </HudCard>
           </div>
         </>

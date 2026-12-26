@@ -17,12 +17,18 @@ import {
 } from './tools/NetworkTools';
 import { NotepadTool } from './tools/NotepadTool';
 import { BinCheckerTool, DeviceFingerprintTool } from './tools/PrivacyFintechTools';
+import {
+  ShodanReconTool,
+  BreachCheckerTool,
+  EmailFinderTool,
+  MarketIntelTool,
+} from './tools/ProPlusTools';
 
 interface ToolsHubProps {
   onCloseAll?: () => void;
 }
 
-const TOOL_CATEGORIES: Array<'ALL' | ToolCategory> = ['ALL', 'SECURITY', 'NETWORK', 'UTILITY'];
+const TOOL_CATEGORIES: Array<'ALL' | ToolCategory> = ['ALL', 'SECURITY', 'NETWORK', 'OSINT', 'FINANCE', 'UTILITY'];
 
 function renderToolBody(id: ToolId) {
   switch (id) {
@@ -48,6 +54,14 @@ function renderToolBody(id: ToolId) {
       return <BinCheckerTool />;
     case 'device-fingerprint':
       return <DeviceFingerprintTool />;
+    case 'shodan':
+      return <ShodanReconTool />;
+    case 'breach-check':
+      return <BreachCheckerTool />;
+    case 'email-finder':
+      return <EmailFinderTool />;
+    case 'market-intel':
+      return <MarketIntelTool />;
   }
 }
 
@@ -133,7 +147,7 @@ const CircularToolGauge: React.FC<{ tool: ToolMeta; onSelect: (id: ToolId) => vo
         <div className="flex items-center justify-center gap-2 text-[9px] font-bold uppercase tracking-[0.16em]">
           <span className={style.text}>{tool.badgeLabel || tool.category}</span>
           <span className="text-slate-700" aria-hidden="true">·</span>
-          <span className={tool.liveMode === 'API_PREVIEW' ? 'text-[#ffaa00]/90' : 'text-[#00ff88]/90'}>
+          <span className={tool.liveMode === 'LIVE_API' ? 'text-[#00f0ff]/90' : 'text-[#00ff88]/90'}>
             {tool.liveLabel}
           </span>
         </div>

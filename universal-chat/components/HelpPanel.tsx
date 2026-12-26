@@ -44,7 +44,11 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [ticketRef, setTicketRef] = useState('BUG-0000');
+  const [submitStatus, setSubmitStatus] = useState<'idle' | 'MISSING_ENV' | 'UNAVAILABLE' | 'LIVE_API_ERROR'>('idle');
+  const [missingEnvKeys, setMissingEnvKeys] = useState<string[]>([]);
+  const [ticketRef, setTicketRef] = useState('');
+  const [lastBugPayload, setLastBugPayload] = useState<BugReportPayload | null>(null);
+  const [panelHealth, setPanelHealth] = useState<'CHECKING' | 'ONLINE' | 'NO_KEY' | 'OFFLINE'>('CHECKING');
 
   const [emailCopied, setEmailCopied] = useState(false);
   const previousUrlRef = useRef<string | null>(null);
@@ -57,6 +61,34 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
       if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const controller = new AbortController();
+    setPanelHealth('CHECKING');
+    fetch('/api/health', { signal: controller.signal, cache: 'no-store' })
+      .then(async (res) => {
+        if (!active) return;
+        if (!res.ok) {
+          setPanelHealth('OFFLINE');
+          return;
+        }
+        const data = (await res.json()) as {
+          status?: string;
+          envStatus?: { OPENAI_API_KEY?: boolean; GEMINI_API_KEY?: boolean };
+        };
+        const hasAiKey = Boolean(data.envStatus?.OPENAI_API_KEY || data.envStatus?.GEMINI_API_KEY);
+        setPanelHealth(hasAiKey ? 'ONLINE' : data.status === 'MISSING_ENV' ? 'NO_KEY' : 'OFFLINE');
+      })
+      .catch(() => {
+        if (active) setPanelHealth('OFFLINE');
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [isOpen]);
 
   const restorePreviousUrl = useCallback(() => {
     if (typeof window === 'undefined' || previousUrlRef.current === null) return;
@@ -224,25 +256,60 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
     setBugImages((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Mock/dev submission flow routed to support@mymickey.ai (no backend email wiring required yet)
+  // Real submission routed to /api/support/bug-report (Cloudflare env bindings)
   const handleSubmitBug = async (payload: BugReportPayload) => {
     if (!payload.title.trim() || !payload.description.trim()) {
+      setSubmitStatus('LIVE_API_ERROR');
       setSubmitError('Please fill in the required bug title and description.');
+      setMissingEnvKeys([]);
       return;
     }
 
+    setLastBugPayload(payload);
     setIsSubmitting(true);
     setSubmitError('');
+    setSubmitStatus('idle');
+    setMissingEnvKeys([]);
 
     try {
-      const ref = `BUG-${Math.floor(1000 + Math.random() * 9000)}`;
-      await new Promise((resolve) => window.setTimeout(resolve, 650));
-      setTicketRef(ref);
-      setSubmitSuccess(true);
-      setBugDescription('');
-      setBugImages([]);
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 12000);
+      const res = await fetch('/api/support/bug-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        status?: string;
+        ticketId?: string;
+        error?: string;
+        missingEnv?: string[];
+      };
+
+      if (res.ok && data.ticketId) {
+        setTicketRef(data.ticketId);
+        setSubmitSuccess(true);
+        setBugDescription('');
+        setBugImages([]);
+        setLastBugPayload(null);
+      } else if (data.status === 'MISSING_ENV' || (res.status === 503 && Array.isArray(data.missingEnv))) {
+        setSubmitStatus('MISSING_ENV');
+        setMissingEnvKeys(Array.isArray(data.missingEnv) ? data.missingEnv : ['RESEND_API_KEY', 'SUPPORT_WEBHOOK_URL']);
+        setSubmitError(data.error || 'Support dispatch environment variables are not configured.');
+      } else if (data.status === 'UNAVAILABLE' || res.status === 502 || res.status === 503) {
+        setSubmitStatus('UNAVAILABLE');
+        setSubmitError(data.error || 'Support dispatch service is currently unavailable.');
+      } else {
+        setSubmitStatus('LIVE_API_ERROR');
+        setSubmitError(data.error || `Request failed with status ${res.status}.`);
+      }
     } catch {
-      setSubmitError('Failed to submit. Please try again.');
+      setSubmitStatus('UNAVAILABLE');
+      setSubmitError('Unable to reach /api/support/bug-report. Check your connection and retry.');
     } finally {
       setIsSubmitting(false);
     }
@@ -342,9 +409,18 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
             isSubmitting={isSubmitting}
             submitSuccess={submitSuccess}
             submitError={submitError}
+            submitStatus={submitStatus}
+            missingEnvKeys={missingEnvKeys}
             ticketRef={ticketRef}
             onSubmit={handleSubmitBug}
-            onResetSuccess={() => setSubmitSuccess(false)}
+            onRetry={lastBugPayload ? () => handleSubmitBug(lastBugPayload) : undefined}
+            onResetSuccess={() => {
+              setSubmitSuccess(false);
+              setTicketRef('');
+              setSubmitError('');
+              setSubmitStatus('idle');
+              setMissingEnvKeys([]);
+            }}
           />
         )}
         {renderedView === 'support' && <LiveSupportView userEmail={userEmail} />}
@@ -414,7 +490,21 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
                 HELP_CENTER
               </h2>
               <p className="text-[8px] text-[#64748b] uppercase tracking-[0.22em] mt-0.5">
-                SUPPORT: <span className="text-[#00ff88]">ONLINE</span> // v2.4.9
+                API:{' '}
+                <span
+                  className={
+                    panelHealth === 'ONLINE'
+                      ? 'text-[#00ff88]'
+                      : panelHealth === 'NO_KEY'
+                        ? 'text-[#ffaa00]'
+                        : panelHealth === 'OFFLINE'
+                          ? 'text-red-400'
+                          : 'text-[#00f0ff]'
+                  }
+                >
+                  {panelHealth}
+                </span>{' '}
+                // HELP
               </p>
             </div>
           </div>
@@ -519,11 +609,36 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
           <div className="flex items-center justify-between pt-1.5 border-t border-slate-800/75">
             <div className="flex items-center gap-1.5 text-[8px] text-[#64748b] uppercase tracking-[0.2em]">
               <span
-                className="hp-motion w-1.5 h-1.5 rounded-full bg-[#00ff88] shadow-[0_0_6px_#00ff88] animate-pulse"
+                className={`hp-motion w-1.5 h-1.5 rounded-full ${
+                  panelHealth === 'ONLINE'
+                    ? 'bg-[#00ff88] shadow-[0_0_6px_#00ff88] animate-pulse'
+                    : panelHealth === 'NO_KEY'
+                      ? 'bg-[#ffaa00] shadow-[0_0_6px_#ffaa00]'
+                      : 'bg-red-500'
+                }`}
                 aria-hidden="true"
               />
-              <Activity size={11} className="hp-motion text-[#00ff88] animate-pulse" />
-              <span className="hp-motion text-[#00ff88]/85">SYS: STABLE</span>
+              <Activity
+                size={11}
+                className={`hp-motion ${
+                  panelHealth === 'ONLINE'
+                    ? 'text-[#00ff88] animate-pulse'
+                    : panelHealth === 'NO_KEY'
+                      ? 'text-[#ffaa00]'
+                      : 'text-red-400'
+                }`}
+              />
+              <span
+                className={
+                  panelHealth === 'ONLINE'
+                    ? 'text-[#00ff88]/85'
+                    : panelHealth === 'NO_KEY'
+                      ? 'text-[#ffaa00]/85'
+                      : 'text-red-400/85'
+                }
+              >
+                SYS: {panelHealth}
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <div className="flex gap-[3px] items-end h-3">

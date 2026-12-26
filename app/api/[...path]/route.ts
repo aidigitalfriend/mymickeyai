@@ -568,6 +568,70 @@ async function runLiveWebSearch(env: EnvMap, query: string, maxResults = 4): Pro
   };
 }
 
+interface NewsArticleItem {
+  title: string;
+  url: string;
+  source: string;
+  description: string;
+  publishedAt: string;
+}
+
+type NewsSignalsResult =
+  | { ok: true; articles: NewsArticleItem[] }
+  | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
+
+async function fetchNewsSignals(env: EnvMap, query: string, maxResults = 5): Promise<NewsSignalsResult> {
+  const safeQuery = query.slice(0, 200).trim();
+  if (!safeQuery) return { ok: false, status: 'UNAVAILABLE', error: 'A news query is required.' };
+  const newsKey = getEnv(env, 'NEWS_API_KEY');
+  if (!newsKey) {
+    return {
+      ok: false,
+      status: 'MISSING_ENV',
+      missingEnv: ['NEWS_API_KEY'],
+      error: 'NEWS_API_KEY is not configured in Cloudflare Dashboard.',
+    };
+  }
+  const pageSize = Math.max(1, Math.min(10, Math.floor(maxResults)));
+  try {
+    const res = await fetch(
+      `https://newsapi.org/v2/everything?q=${encodeURIComponent(safeQuery)}&pageSize=${pageSize}&sortBy=publishedAt&language=en`,
+      {
+        headers: { 'X-Api-Key': newsKey, Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!res.ok) {
+      return { ok: false, status: 'UNAVAILABLE', error: `NewsAPI responded with status ${res.status}.` };
+    }
+    const data = (await res.json()) as {
+      articles?: Array<{
+        title?: string;
+        url?: string;
+        description?: string;
+        publishedAt?: string;
+        source?: { name?: string };
+      }>;
+    };
+    const articles = (data.articles || [])
+      .filter(a => typeof a.url === 'string' && /^https?:\/\//i.test(a.url) && a.title && a.title !== '[Removed]')
+      .slice(0, pageSize)
+      .map(a => ({
+        title: String(a.title || 'Headline').slice(0, 140),
+        url: a.url!,
+        source: String(a.source?.name || 'News').slice(0, 60),
+        description: String(a.description || '').slice(0, 200),
+        publishedAt: String(a.publishedAt || ''),
+      }));
+    if (articles.length === 0) {
+      return { ok: false, status: 'UNAVAILABLE', error: 'NewsAPI returned no matching articles.' };
+    }
+    return { ok: true, articles };
+  } catch {
+    return { ok: false, status: 'UNAVAILABLE', error: 'NewsAPI request failed.' };
+  }
+}
+
 type ImageResult =
   | { ok: true; url: string; provider: 'openai' }
   | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
@@ -649,27 +713,68 @@ async function handleChat(request: Request, env: EnvMap, body: Record<string, un
       async send => {
         if (mode === 'web-search' || mode === 'deep-search') {
           send({ type: 'research_stage', stage: 'querying' });
-          const searchResult = await runLiveWebSearch(env, userPrompt, mode === 'deep-search' ? 6 : 4);
-          if (!searchResult.ok) {
-            const dataMode = searchResult.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
-            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: searchResult.status });
+          const maxCount = mode === 'deep-search' ? 6 : 4;
+          const [searchResult, newsResult] = await Promise.all([
+            runLiveWebSearch(env, userPrompt, maxCount),
+            getEnv(env, 'NEWS_API_KEY')
+              ? fetchNewsSignals(env, userPrompt, mode === 'deep-search' ? 5 : 3)
+              : Promise.resolve(null),
+          ]);
+
+          const mergedSources: SearchSourceItem[] = [];
+          const seenUrls = new Set<string>();
+          if (searchResult.ok) {
+            for (const s of searchResult.sources) {
+              if (!seenUrls.has(s.url)) {
+                seenUrls.add(s.url);
+                mergedSources.push(s);
+              }
+            }
+          }
+          const newsArticles = newsResult && newsResult.ok ? newsResult.articles : [];
+          for (const a of newsArticles) {
+            if (!seenUrls.has(a.url)) {
+              seenUrls.add(a.url);
+              let domain = a.source;
+              try { domain = new URL(a.url).hostname.replace(/^www\./, ''); } catch { domain = a.source; }
+              mergedSources.push({
+                title: `[News] ${a.title}`.slice(0, 120),
+                url: a.url,
+                snippet: a.description,
+                domain,
+              });
+            }
+          }
+
+          if (mergedSources.length === 0) {
+            const isMissing =
+              !searchResult.ok &&
+              searchResult.status === 'MISSING_ENV' &&
+              (!newsResult || (!newsResult.ok && newsResult.status === 'MISSING_ENV'));
+            const dataMode = isMissing ? 'missing_env' : 'unavailable';
+            const statusCode = isMissing ? 'MISSING_ENV' : 'UNAVAILABLE';
+            const errMsg = !searchResult.ok ? searchResult.error : 'UNAVAILABLE: Search providers returned no results.';
+            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: statusCode });
             send({ type: 'sources', sources: [] });
             send({ type: 'research_stage', stage: 'done' });
-            send({ [streamField]: searchResult.error });
+            send({ [streamField]: errMsg });
             return;
           }
 
           if (mode === 'deep-search') send({ type: 'research_stage', stage: 'analyzing' });
-          send({ type: 'sources', sources: searchResult.sources });
+          send({ type: 'sources', sources: mergedSources });
+          if (newsArticles.length > 0) {
+            send({ type: 'news_signals', articles: newsArticles });
+          }
           if (mode === 'deep-search') send({ type: 'research_stage', stage: 'synthesizing' });
 
-          const context = searchResult.sources
+          const context = mergedSources
             .map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`)
             .join('\n');
           const promptPrefix =
             mode === 'deep-search'
               ? 'Write a structured Deep Research brief with Executive Summary, Key Findings, and Recommendations citing [1..N]:'
-              : 'Answer using the web sources below and cite source numbers like [1]:';
+              : 'Answer using the web and news sources below and cite source numbers like [1]:';
 
           const upstream = await callUpstreamChat(
             env,
@@ -917,7 +1022,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     });
   }
 
-  if (path === '/api/health' || path === '/api/status') {
+  if (path === '/api/health' || path === '/api/status' || path === '/api/stats') {
     const since = Date.now() - 24 * 60 * 60 * 1000;
     const recent = memoryStore.metrics.filter(m => m.createdAt >= since);
     const totalRequests = recent.length;
@@ -927,21 +1032,90 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
       : 0;
     const geminiKey = Boolean(getEnv(env, 'GEMINI_API_KEY'));
     const openaiKey = Boolean(getEnv(env, 'OPENAI_API_KEY'));
+    const newRelicKey = getEnv(env, 'NEW_RELIC_API_KEY');
     const provider = geminiKey ? 'gemini' : openaiKey ? 'openai' : 'unconfigured';
+
+    let newRelic: {
+      configured: boolean;
+      status: 'LIVE' | 'MISSING_ENV' | 'UNAVAILABLE';
+      applicationsCount?: number;
+      healthCounts?: Record<string, number>;
+      error?: string;
+    } = { configured: false, status: 'MISSING_ENV' };
+
+    if (newRelicKey) {
+      if (path === '/api/stats' && url.searchParams.get('includeNewRelic') !== 'false') {
+        try {
+          const nrRes = await fetch('https://api.newrelic.com/v2/applications.json', {
+            headers: { 'Api-Key': newRelicKey, Accept: 'application/json' },
+            signal: AbortSignal.timeout(4000),
+          });
+          if (nrRes.ok) {
+            const nrData = (await nrRes.json()) as {
+              applications?: Array<{ health_status?: string }>;
+            };
+            const apps = Array.isArray(nrData.applications) ? nrData.applications : [];
+            const healthCounts: Record<string, number> = {};
+            for (const app of apps) {
+              const hs = String(app.health_status || 'unknown').toLowerCase();
+              healthCounts[hs] = (healthCounts[hs] || 0) + 1;
+            }
+            newRelic = {
+              configured: true,
+              status: 'LIVE',
+              applicationsCount: apps.length,
+              healthCounts,
+            };
+          } else {
+            newRelic = {
+              configured: true,
+              status: 'UNAVAILABLE',
+              error: `New Relic API responded with status ${nrRes.status}.`,
+            };
+          }
+        } catch {
+          newRelic = {
+            configured: true,
+            status: 'UNAVAILABLE',
+            error: 'Unable to reach New Relic telemetry API.',
+          };
+        }
+      } else {
+        newRelic = { configured: true, status: 'LIVE' };
+      }
+    }
+
     return json({
       success: true,
       status: geminiKey || openaiKey ? 'ok' : 'MISSING_ENV',
       envStatus: {
         OPENAI_API_KEY: openaiKey,
         GEMINI_API_KEY: geminiKey,
+        ELEVENLABS_API_KEY: Boolean(getEnv(env, 'ELEVENLABS_API_KEY')),
+        RUNWAY_API_KEY: Boolean(getEnv(env, 'RUNWAY_API_KEY')),
+        LUMA_API_KEY: Boolean(getEnv(env, 'LUMA_API_KEY')),
+        FAL_KEY: Boolean(getEnv(env, 'FAL_KEY')),
+        VIRUSTOTAL_API_KEY: Boolean(getEnv(env, 'VIRUSTOTAL_API_KEY')),
+        SHODAN_API_KEY: Boolean(getEnv(env, 'SHODAN_API_KEY')),
+        ABUSEIPDB_API_KEY: Boolean(getEnv(env, 'ABUSEIPDB_API_KEY')),
+        HIBP_API_KEY: Boolean(getEnv(env, 'HIBP_API_KEY')),
+        HUNTER_API_KEY: Boolean(getEnv(env, 'HUNTER_API_KEY')),
+        IPGEOLOCATION_API_KEY: Boolean(getEnv(env, 'IPGEOLOCATION_API_KEY')),
+        BINLIST_API_KEY: Boolean(getEnv(env, 'BINLIST_API_KEY')),
+        NEWS_API_KEY: Boolean(getEnv(env, 'NEWS_API_KEY')),
+        ALPHA_VANTAGE_API_KEY: Boolean(getEnv(env, 'ALPHA_VANTAGE_API_KEY')),
+        NASA_API_KEY: Boolean(getEnv(env, 'NASA_API_KEY')),
+        GOOGLE_MAPS_API_KEY: Boolean(getEnv(env, 'GOOGLE_MAPS_API_KEY')),
+        NEW_RELIC_API_KEY: Boolean(newRelicKey),
         TAVILY_API_KEY: Boolean(getEnv(env, 'TAVILY_API_KEY')),
         BRAVE_SEARCH_API_KEY: Boolean(getEnv(env, 'BRAVE_SEARCH_API_KEY')),
         SERPER_API_KEY: Boolean(getEnv(env, 'SERPER_API_KEY')),
-        VIRUSTOTAL_API_KEY: Boolean(getEnv(env, 'VIRUSTOTAL_API_KEY')),
-        ABUSEIPDB_API_KEY: Boolean(getEnv(env, 'ABUSEIPDB_API_KEY')),
         IPINFO_TOKEN: Boolean(getEnv(env, 'IPINFO_TOKEN')),
-        BINLIST_API_KEY: Boolean(getEnv(env, 'BINLIST_API_KEY')),
+        WHOISXML_API_KEY: Boolean(getEnv(env, 'WHOISXML_API_KEY')),
         VIDEO_API_KEY: Boolean(getEnv(env, 'VIDEO_API_KEY')),
+        MUSIC_API_KEY: Boolean(getEnv(env, 'MUSIC_API_KEY')),
+        RESEND_API_KEY: Boolean(getEnv(env, 'RESEND_API_KEY')),
+        SUPPORT_WEBHOOK_URL: Boolean(getEnv(env, 'SUPPORT_WEBHOOK_URL')),
       },
       provider,
       uptime: Math.floor((Date.now() - SERVER_STARTED_AT) / 1000),
@@ -950,6 +1124,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
         errorRate: totalRequests ? Math.round(((100 * errorCount) / totalRequests) * 100) / 100 : 0,
         totalRequests,
       },
+      newRelic,
     });
   }
 
@@ -1068,15 +1243,166 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     return safeHttpsPreview(url.searchParams.get('url'));
   }
 
-  // Support bug report
-  if (path === '/api/support/bug-report' && request.method === 'POST') {
+  // Support bug report & contact routes (routed to support@mymickey.ai via Cloudflare env bindings)
+  if ((path === '/api/support/bug-report' || path === '/api/support/contact') && request.method === 'POST') {
     const body = await readJson(request);
-    const ticketId = crypto.randomUUID();
-    return handleArtifact(brain, `bug-${ticketId}`, null, null, 'PUT', {
-      ...body,
-      ticketId,
-      createdAt: new Date().toISOString(),
-    });
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const isBug = path === '/api/support/bug-report';
+
+    const cleanStr = (val: unknown, max: number): string =>
+      typeof val === 'string' ? val.trim().slice(0, max) : '';
+
+    let subjectLine = '';
+    let plainText = '';
+    let replyTo = '';
+
+    if (isBug) {
+      const title = cleanStr(body.title, 120);
+      const description = cleanStr(body.description, 2000);
+      const category = cleanStr(body.category, 80) || 'General';
+      const severity = cleanStr(body.severity, 24) || 'Medium';
+      const location = cleanStr(body.location, 80) || 'App';
+      const steps = cleanStr(body.stepsToReproduce, 1500);
+      const expected = cleanStr(body.expectedBehavior, 1500);
+      const contactEmail = cleanStr(body.contactEmail, 160);
+      const attachmentCount = Number.isFinite(Number(body.attachmentCount)) ? Math.max(0, Math.min(5, Math.floor(Number(body.attachmentCount)))) : 0;
+
+      if (title.length < 4 || description.length < 10) {
+        return json({ error: 'Bug title (4+ chars) and description (10+ chars) are required.' }, 400);
+      }
+      if (contactEmail && !emailRe.test(contactEmail)) {
+        return json({ error: 'Please provide a valid follow-up email address.' }, 400);
+      }
+      replyTo = contactEmail;
+      subjectLine = `[BUG:${severity}] ${title}`;
+      const diag = body.diagnostics && typeof body.diagnostics === 'object' ? (body.diagnostics as Record<string, unknown>) : {};
+      plainText = [
+        `Type: Bug Report`,
+        `Severity: ${severity}`,
+        `Category: ${category}`,
+        `Location: ${location}`,
+        `Follow-up Email: ${contactEmail || 'Not provided'}`,
+        `Attachments: ${attachmentCount}`,
+        ``,
+        `Description:`,
+        description,
+        steps ? `\nSteps to Reproduce:\n${steps}` : '',
+        expected ? `\nExpected Behavior:\n${expected}` : '',
+        `\nDiagnostics:`,
+        `Browser: ${cleanStr(diag.browser, 120) || 'Unknown'}`,
+        `Viewport: ${cleanStr(diag.viewport, 60) || 'Unknown'}`,
+        `OS: ${cleanStr(diag.os, 80) || 'Unknown'}`,
+        `URL: ${cleanStr(diag.url, 300) || '/bug'}`,
+        `Timestamp: ${cleanStr(diag.timestamp, 60) || new Date().toISOString()}`,
+      ].filter(Boolean).join('\n');
+    } else {
+      const fullName = cleanStr(body.fullName, 120);
+      const email = cleanStr(body.email, 160);
+      const requestType = cleanStr(body.requestType, 80) || 'General Inquiry';
+      const priority = cleanStr(body.priority, 24) || 'Normal';
+      const subject = cleanStr(body.subject, 160);
+      const message = cleanStr(body.message, 2000);
+      const attachmentName = cleanStr(body.attachmentName, 200);
+
+      if (!fullName || !emailRe.test(email) || subject.length < 2 || message.length < 10) {
+        return json({ error: 'Full name, valid email, subject, and message (10+ chars) are required.' }, 400);
+      }
+      replyTo = email;
+      subjectLine = `[SUPPORT:${priority}] ${subject}`;
+      plainText = [
+        `Type: Support Request`,
+        `From: ${fullName} <${email}>`,
+        `Request Type: ${requestType}`,
+        `Priority: ${priority}`,
+        attachmentName ? `Attachment: ${attachmentName}` : '',
+        ``,
+        `Message:`,
+        message,
+      ].filter(Boolean).join('\n');
+    }
+
+    const recipient = getEnv(env, 'SUPPORT_TO_EMAIL') || 'support@mymickey.ai';
+    const fromAddress = getEnv(env, 'SUPPORT_FROM_EMAIL') || 'My Mickey AI <support@mymickey.ai>';
+    const resendKey = getEnv(env, 'RESEND_API_KEY');
+    const webhookUrl = getEnv(env, 'SUPPORT_WEBHOOK_URL');
+
+    if (!resendKey && !webhookUrl) {
+      return missingEnvResponse(
+        ['RESEND_API_KEY', 'SUPPORT_WEBHOOK_URL'],
+        'Support dispatch requires RESEND_API_KEY or SUPPORT_WEBHOOK_URL configured in Cloudflare Dashboard.'
+      );
+    }
+
+    const ticketId = `${isBug ? 'BUG' : 'SUP'}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const createdAt = new Date().toISOString();
+
+    if (webhookUrl) {
+      let safeWebhook = false;
+      try {
+        const parsed = new URL(webhookUrl);
+        const host = parsed.hostname.toLowerCase();
+        const isPrivate =
+          host === 'localhost' ||
+          host === '127.0.0.1' ||
+          host === '::1' ||
+          host.startsWith('10.') ||
+          host.startsWith('192.168.') ||
+          host.startsWith('169.254.') ||
+          /^172\.(1[6-9]|2\d|3[0-1])\./.test(host);
+        safeWebhook = (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !isPrivate;
+      } catch {
+        safeWebhook = false;
+      }
+      if (!safeWebhook) {
+        return unavailableResponse('Configured SUPPORT_WEBHOOK_URL is invalid or blocked.', 503);
+      }
+      try {
+        const upstream = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ticketId,
+            kind: isBug ? 'bug-report' : 'support-contact',
+            to: recipient,
+            replyTo: replyTo || undefined,
+            subject: subjectLine,
+            text: plainText,
+            createdAt,
+          }),
+        });
+        if (!upstream.ok) {
+          return unavailableResponse(`Support webhook returned status ${upstream.status}.`, 502);
+        }
+        return json({ success: true, status: 'SENT', ticketId, recipient, channel: 'webhook', createdAt });
+      } catch {
+        return unavailableResponse('Unable to reach SUPPORT_WEBHOOK_URL.', 502);
+      }
+    }
+
+    try {
+      const resendBody: Record<string, unknown> = {
+        from: fromAddress,
+        to: [recipient],
+        subject: `[${ticketId}] ${subjectLine}`,
+        text: plainText,
+      };
+      if (replyTo) resendBody.reply_to = replyTo;
+
+      const upstream = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${resendKey}`,
+        },
+        body: JSON.stringify(resendBody),
+      });
+      if (!upstream.ok) {
+        return unavailableResponse(`Email provider responded with status ${upstream.status}.`, 502);
+      }
+      return json({ success: true, status: 'SENT', ticketId, recipient, channel: 'resend', createdAt });
+    } catch {
+      return unavailableResponse('Unable to reach email dispatch provider.', 502);
+    }
   }
 
   // AI chat endpoints (Gemini & OpenAI via Cloudflare env bindings)
@@ -1133,52 +1459,94 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     return json({ mode: 'live', status: 'LIVE', token, wsUrl: `${wsBaseUrl}/realtime?model=${encodeURIComponent(model)}` });
   }
 
-  // OpenAI TTS endpoint
-  if (path === '/api/tts' && request.method === 'POST') {
-    const openaiKey = getEnv(env, 'OPENAI_API_KEY');
-    if (!openaiKey) {
-      return missingEnvResponse(['OPENAI_API_KEY'], 'OPENAI_API_KEY is required for server TTS.');
+  // ElevenLabs real-time TTS endpoint (/api/voice/tts & /api/tts alias)
+  if ((path === '/api/voice/tts' || path === '/api/tts') && request.method === 'POST') {
+    const elevenLabsKey = getEnv(env, 'ELEVENLABS_API_KEY');
+    if (!elevenLabsKey) {
+      return missingEnvResponse(
+        ['ELEVENLABS_API_KEY'],
+        'ELEVENLABS_API_KEY is required for live ElevenLabs voice synthesis.',
+      );
     }
     const body = await readJson(request);
     const text = typeof body.text === 'string' ? body.text.trim().slice(0, 5000) : '';
     if (!text) return json({ error: 'Text is required.' }, 400);
-    const upstream = await fetch(`${envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/audio/speech`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
-      body: JSON.stringify({ model: 'gpt-4o-mini-tts', input: text, voice: 'alloy', response_format: 'mp3' }),
-    });
-    if (!upstream.ok || !upstream.body) {
-      return unavailableResponse(`TTS provider returned status ${upstream.status}.`, 502);
+    const rawVoiceId = typeof body.voiceId === 'string' ? body.voiceId.trim() : '';
+    const defaultVoiceId = '21m00Tcm4TlvDq8ikWAM';
+    if (rawVoiceId && !/^[a-zA-Z0-9_-]{4,64}$/.test(rawVoiceId)) {
+      return json({ error: 'Invalid voiceId format.' }, 400);
     }
-    return new Response(upstream.body, {
-      headers: {
-        'Content-Type': upstream.headers.get('content-type') || 'audio/mpeg',
-        'Cache-Control': 'private, no-store',
-      },
-    });
+    const voiceId = rawVoiceId || defaultVoiceId;
+    try {
+      const upstream = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'audio/mpeg',
+          'xi-api-key': elevenLabsKey,
+        },
+        body: JSON.stringify({
+          text,
+          model_id: 'eleven_multilingual_v2',
+          voice_settings: { stability: 0.45, similarity_boost: 0.75 },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!upstream.ok || !upstream.body) {
+        return unavailableResponse(`ElevenLabs TTS returned status ${upstream.status}.`, 502);
+      }
+      return new Response(upstream.body, {
+        headers: {
+          'Content-Type': upstream.headers.get('content-type') || 'audio/mpeg',
+          'Cache-Control': 'private, no-store',
+        },
+      });
+    } catch {
+      return unavailableResponse('ElevenLabs voice synthesis request failed.', 502);
+    }
   }
 
-  // Per-agent web search endpoint
+  // Per-agent web search endpoint (merges optional NEWS_API_KEY headlines)
   if (/^\/api\/agent\/[^/]+\/search$/.test(path) && request.method === 'POST') {
     const body = await readJson(request);
     const query = typeof body.query === 'string' ? body.query : typeof body.message === 'string' ? body.message : '';
-    const searchResult = await runLiveWebSearch(env, query, 5);
-    if (!searchResult.ok) {
-      return searchResult.status === 'MISSING_ENV'
-        ? missingEnvResponse(searchResult.missingEnv || [], searchResult.error)
-        : unavailableResponse(searchResult.error, 502);
+    const [searchResult, newsResult] = await Promise.all([
+      runLiveWebSearch(env, query, 5),
+      getEnv(env, 'NEWS_API_KEY') ? fetchNewsSignals(env, query, 4) : Promise.resolve(null),
+    ]);
+    const newsArticles = newsResult && newsResult.ok ? newsResult.articles : [];
+    const combinedSources: SearchSourceItem[] = [];
+    const seen = new Set<string>();
+    if (searchResult.ok) {
+      for (const s of searchResult.sources) {
+        if (!seen.has(s.url)) { seen.add(s.url); combinedSources.push(s); }
+      }
     }
-    const context = searchResult.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join('\n');
+    for (const a of newsArticles) {
+      if (!seen.has(a.url)) {
+        seen.add(a.url);
+        let domain = a.source;
+        try { domain = new URL(a.url).hostname.replace(/^www\./, ''); } catch { domain = a.source; }
+        combinedSources.push({ title: `[News] ${a.title}`.slice(0, 120), url: a.url, snippet: a.description, domain });
+      }
+    }
+    if (combinedSources.length === 0) {
+      return !searchResult.ok && searchResult.status === 'MISSING_ENV'
+        ? missingEnvResponse(searchResult.missingEnv || [], searchResult.error)
+        : unavailableResponse(!searchResult.ok ? searchResult.error : 'No search results found.', 502);
+    }
+    const context = combinedSources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join('\n');
     const summaryRes = await callUpstreamChat(
       env,
-      [{ role: 'user', content: `Summarize these web results for "${query}" with [1..N] citations:\n\n${context}` }],
+      [{ role: 'user', content: `Summarize these web and news results for "${query}" with [1..N] citations:\n\n${context}` }],
       { maxTokens: 600, temperature: 0.4 },
     );
     return json({
       success: true,
       status: 'LIVE',
-      provider: searchResult.provider,
-      sources: searchResult.sources,
+      provider: searchResult.ok ? searchResult.provider : 'newsapi',
+      sources: combinedSources,
+      newsSignals: newsArticles,
       summary: summaryRes.ok ? summaryRes.text : null,
       aiStatus: summaryRes.ok ? 'LIVE' : summaryRes.status,
     });
@@ -1567,22 +1935,56 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
 
     if (path === '/api/tools/threat-intelligence' && request.method === 'POST') {
       const body = await readJson(request);
-      const target = cleanTarget(body.target);
-      if (!isHostOrIp(target)) {
-        return json({ error: 'A valid domain or IP address is required.' }, 400);
+      const rawInput = typeof body.target === 'string' ? body.target.trim().slice(0, 2048) : '';
+      const isUrlInput = /^https?:\/\//i.test(rawInput);
+      let target = '';
+      let targetType: 'URL' | 'Domain' | 'IP' = 'Domain';
+      let vtEndpoint = '';
+
+      if (isUrlInput) {
+        let parsed: URL;
+        try {
+          parsed = new URL(rawInput);
+        } catch {
+          return json({ error: 'A valid http(s) URL, domain, or public IP address is required.' }, 400);
+        }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          return json({ error: 'Only http:// and https:// URLs are supported.' }, 400);
+        }
+        const host = parsed.hostname.toLowerCase();
+        if (host === 'localhost' || (isIp(host) && !isPublicIp(host)) || !isHostOrIp(host)) {
+          return json({ error: 'URL host must be a valid public domain or IP address.' }, 400);
+        }
+        target = parsed.toString();
+        targetType = 'URL';
+        const urlBytes = TEXT_ENCODER.encode(target);
+        let binary = '';
+        for (let i = 0; i < urlBytes.length; i++) binary += String.fromCharCode(urlBytes[i]);
+        const urlId = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        vtEndpoint = `https://www.virustotal.com/api/v3/urls/${urlId}`;
+      } else {
+        target = cleanTarget(rawInput);
+        if (!isHostOrIp(target)) {
+          return json({ error: 'A valid domain, public IP address, or http(s) URL is required.' }, 400);
+        }
+        if (isIp(target) && !isPublicIp(target)) {
+          return json({ error: 'Only public IP addresses can be scanned.' }, 400);
+        }
+        targetType = isIp(target) ? 'IP' : 'Domain';
+        vtEndpoint = isIp(target)
+          ? `https://www.virustotal.com/api/v3/ip_addresses/${encodeURIComponent(target)}`
+          : `https://www.virustotal.com/api/v3/domains/${encodeURIComponent(target)}`;
       }
-      if (isIp(target) && !isPublicIp(target)) {
-        return json({ error: 'Only public IP addresses can be scanned.' }, 400);
-      }
+
       const vtKey = getEnv(env, 'VIRUSTOTAL_API_KEY');
       if (!vtKey) {
         return missingEnvResponse(['VIRUSTOTAL_API_KEY'], 'VIRUSTOTAL_API_KEY is required for threat intelligence lookups.');
       }
       try {
-        const endpoint = isIp(target)
-          ? `https://www.virustotal.com/api/v3/ip_addresses/${encodeURIComponent(target)}`
-          : `https://www.virustotal.com/api/v3/domains/${encodeURIComponent(target)}`;
-        const upstream = await fetch(endpoint, { headers: { 'x-apikey': vtKey } });
+        const upstream = await fetch(vtEndpoint, {
+          headers: { 'x-apikey': vtKey },
+          signal: AbortSignal.timeout(10000),
+        });
         if (!upstream.ok) {
           return unavailableResponse(`VirusTotal API responded with status ${upstream.status}.`, 502);
         }
@@ -1597,7 +1999,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
         const severity = riskScore >= 80 ? 'Critical' : riskScore >= 60 ? 'High' : riskScore >= 35 ? 'Moderate' : riskScore >= 15 ? 'Low' : 'Clean';
         return json({
           target,
-          targetType: isIp(target) ? 'IP' : 'Domain',
+          targetType,
           riskScore,
           severity,
           reputation: malicious > 0 ? 'Flagged by VirusTotal security engines.' : 'Verified clean across VirusTotal engines.',
@@ -1624,51 +2026,99 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
       const ip = typeof body.ip === 'string' ? body.ip.trim().slice(0, 45) : '';
       if (!isIp(ip)) return json({ error: 'A valid IP address is required.' }, 400);
       if (!isPublicIp(ip)) return json({ error: 'Only public IP addresses can be looked up.' }, 400);
-      const ipinfoToken = getEnv(env, 'IPINFO_TOKEN');
-      if (!ipinfoToken) {
-        return missingEnvResponse(['IPINFO_TOKEN'], 'IPINFO_TOKEN is required for IP intelligence lookups.');
-      }
-      try {
-        const upstream = await fetch(`https://ipinfo.io/${encodeURIComponent(ip)}/json?token=${encodeURIComponent(ipinfoToken)}`);
-        if (!upstream.ok) {
-          return unavailableResponse(`IPinfo API responded with status ${upstream.status}.`, 502);
+
+      const ipGeoKey = getEnv(env, 'IPGEOLOCATION_API_KEY');
+      if (ipGeoKey) {
+        try {
+          const upstream = await fetch(
+            `https://api.ipgeolocation.io/ipgeo?apiKey=${encodeURIComponent(ipGeoKey)}&ip=${encodeURIComponent(ip)}&include=security`,
+            { signal: AbortSignal.timeout(9000) },
+          );
+          if (!upstream.ok) {
+            return unavailableResponse(`ipgeolocation.io API responded with status ${upstream.status}.`, 502);
+          }
+          const d = (await upstream.json()) as Record<string, any>;
+          const sec = d.security || {};
+          const threatScore = Number(sec.threat_score || 0);
+          return json({
+            ip: d.ip || ip,
+            version: ip.includes(':') ? 'IPv6' : 'IPv4',
+            city: d.city || 'Unknown',
+            region: d.state_prov || d.district || 'Unknown',
+            country: d.country_name || 'Unknown',
+            countryCode: d.country_code2 || 'XX',
+            postal: d.zipcode || '—',
+            timezone: d.time_zone?.name || 'UTC',
+            latitude: Number(d.latitude) || 0,
+            longitude: Number(d.longitude) || 0,
+            isp: d.isp || 'Unknown',
+            org: d.organization || d.isp || 'Unknown',
+            asn: d.asn || '—',
+            domain: d.hostname || '—',
+            security: {
+              vpn: Boolean(sec.is_vpn),
+              proxy: Boolean(sec.is_proxy),
+              tor: Boolean(sec.is_tor),
+              hosting: Boolean(sec.is_cloud_provider),
+              threatLevel: sec.is_tor || threatScore >= 60 ? 'High' : sec.is_proxy || sec.is_vpn || threatScore >= 25 ? 'Medium' : 'Low',
+            },
+            abuse: {
+              name: d.organization || 'Network Abuse',
+              email: '—',
+              phone: '—',
+              network: d.asn || '—',
+            },
+            source: 'ipgeolocation.io',
+            mode: 'live',
+            status: 'LIVE',
+          });
+        } catch {
+          return unavailableResponse('ipgeolocation.io request failed.', 502);
         }
-        const d = (await upstream.json()) as Record<string, any>;
-        const [latStr, lonStr] = String(d.loc || '0,0').split(',');
+      }
+
+      // Honest Cloudflare edge fallback strictly for caller's own public IP
+      const callerIp = request.headers.get('cf-connecting-ip')?.trim() || '';
+      if (cf && callerIp && callerIp === ip) {
         return json({
-          ip: d.ip || ip,
+          ip,
           version: ip.includes(':') ? 'IPv6' : 'IPv4',
-          city: d.city || 'Unknown',
-          region: d.region || 'Unknown',
-          country: d.country || 'Unknown',
-          countryCode: d.country || 'XX',
-          postal: d.postal || '—',
-          timezone: d.timezone || 'UTC',
-          latitude: Number(latStr) || 0,
-          longitude: Number(lonStr) || 0,
-          isp: String(d.org || 'Unknown').replace(/^AS\d+\s+/, ''),
-          org: d.org || 'Unknown',
-          asn: String(d.org || '').match(/^AS\d+/)?.[0] || '—',
-          domain: d.hostname || '—',
+          city: cf.city || 'Unknown',
+          region: cf.region || cf.regionCode || 'Unknown',
+          country: cf.country || 'Unknown',
+          countryCode: cf.country || 'XX',
+          postal: '—',
+          timezone: cf.timezone || 'UTC',
+          latitude: 0,
+          longitude: 0,
+          isp: cf.asOrganization || 'Unknown',
+          org: cf.asOrganization || 'Unknown',
+          asn: cf.asn ? `AS${cf.asn}` : '—',
+          domain: '—',
           security: {
-            vpn: Boolean(d.privacy?.vpn),
-            proxy: Boolean(d.privacy?.proxy),
-            tor: Boolean(d.privacy?.tor),
-            hosting: Boolean(d.privacy?.hosting),
-            threatLevel: d.privacy?.tor ? 'High' : d.privacy?.proxy || d.privacy?.vpn ? 'Medium' : 'Low',
+            vpn: false,
+            proxy: false,
+            tor: false,
+            hosting: false,
+            threatLevel: 'Low',
           },
           abuse: {
-            name: d.abuse?.name || 'Network Abuse',
-            email: d.abuse?.email || 'abuse@unknown',
-            phone: d.abuse?.phone || '—',
-            network: d.abuse?.network || '—',
+            name: 'Unavailable in edge metadata fallback',
+            email: '—',
+            phone: '—',
+            network: cf.asn ? `AS${cf.asn}` : '—',
           },
+          source: 'cloudflare-cf',
+          edgeFallback: true,
           mode: 'live',
           status: 'LIVE',
         });
-      } catch {
-        return unavailableResponse('IPinfo request failed.', 502);
       }
+
+      return missingEnvResponse(
+        ['IPGEOLOCATION_API_KEY'],
+        'IPGEOLOCATION_API_KEY is required for full IP geolocation & security intelligence lookups.',
+      );
     }
 
     if (path === '/api/tools/ip-blacklist' && request.method === 'POST') {
@@ -1823,6 +2273,408 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
         return unavailableResponse('IPinfo leak check failed.', 502);
       }
     }
+    if (path === '/api/tools/shodan' && request.method === 'POST') {
+      const body = await readJson(request);
+      const target = cleanTarget(body.target);
+      if (!isHostOrIp(target)) {
+        return json({ error: 'A valid domain or public IP address is required.' }, 400);
+      }
+      if (isIp(target) && !isPublicIp(target)) {
+        return json({ error: 'Only public IP addresses can be scanned.' }, 400);
+      }
+      const shodanKey = getEnv(env, 'SHODAN_API_KEY');
+      if (!shodanKey) {
+        return missingEnvResponse(['SHODAN_API_KEY'], 'SHODAN_API_KEY is required for live Shodan host reconnaissance.');
+      }
+      try {
+        let resolvedIp = target;
+        if (!isIp(target)) {
+          const dnsRes = await fetch(
+            `https://api.shodan.io/dns/resolve?hostnames=${encodeURIComponent(target)}&key=${encodeURIComponent(shodanKey)}`,
+            { signal: AbortSignal.timeout(8000) },
+          );
+          if (!dnsRes.ok) {
+            return unavailableResponse(`Shodan DNS resolve responded with status ${dnsRes.status}.`, 502);
+          }
+          const dnsJson = (await dnsRes.json()) as Record<string, string | null>;
+          const mapped = dnsJson[target];
+          if (!mapped || !isPublicIp(mapped)) {
+            return unavailableResponse(`Could not resolve "${target}" to a public IP via Shodan.`, 404);
+          }
+          resolvedIp = mapped;
+        }
+        const hostRes = await fetch(
+          `https://api.shodan.io/shodan/host/${encodeURIComponent(resolvedIp)}?key=${encodeURIComponent(shodanKey)}`,
+          { signal: AbortSignal.timeout(10000) },
+        );
+        if (hostRes.status === 404) {
+          return unavailableResponse(`No Shodan telemetry indexed yet for ${resolvedIp}.`, 404);
+        }
+        if (!hostRes.ok) {
+          return unavailableResponse(`Shodan host API responded with status ${hostRes.status}.`, 502);
+        }
+        const d = (await hostRes.json()) as Record<string, any>;
+        const services = (Array.isArray(d.data) ? d.data : []).slice(0, 20).map((s: Record<string, any>) => ({
+          port: Number(s.port || 0),
+          transport: String(s.transport || 'tcp'),
+          product: typeof s.product === 'string' ? s.product.slice(0, 80) : '',
+          version: typeof s.version === 'string' ? s.version.slice(0, 40) : '',
+          banner: typeof s.data === 'string' ? s.data.trim().slice(0, 240) : '',
+        }));
+        return json({
+          target,
+          ip: String(d.ip_str || resolvedIp),
+          hostnames: Array.isArray(d.hostnames) ? d.hostnames.slice(0, 12) : [],
+          os: d.os || 'Unknown',
+          org: d.org || 'Unknown',
+          isp: d.isp || 'Unknown',
+          asn: d.asn || '—',
+          country: d.country_name || 'Unknown',
+          city: d.city || 'Unknown',
+          lastUpdate: d.last_update || null,
+          ports: Array.isArray(d.ports) ? d.ports.slice(0, 64) : [],
+          vulns: Array.isArray(d.vulns) ? d.vulns.slice(0, 40) : [],
+          services,
+          mode: 'live',
+          status: 'LIVE',
+        });
+      } catch {
+        return unavailableResponse('Shodan reconnaissance request failed.', 502);
+      }
+    }
+
+    if (path === '/api/tools/breach-check' && request.method === 'POST') {
+      const body = await readJson(request);
+      const rawQuery = typeof body.query === 'string' ? body.query.trim().toLowerCase().slice(0, 254) : '';
+      const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+      const isEmail = emailRe.test(rawQuery);
+      const domainTarget = isEmail ? '' : cleanTarget(rawQuery);
+      const isDomain = !isEmail && validDomainRe.test(domainTarget);
+      if (!isEmail && !isDomain) {
+        return json({ error: 'Enter a valid email address or domain name.' }, 400);
+      }
+      const hibpKey = getEnv(env, 'HIBP_API_KEY');
+      if (!hibpKey) {
+        return missingEnvResponse(['HIBP_API_KEY'], 'HIBP_API_KEY is required for Have I Been Pwned breach checks.');
+      }
+      try {
+        const endpoint = isEmail
+          ? `https://haveibeenpwned.com/api/v3/breachedaccount/${encodeURIComponent(rawQuery)}?truncateResponse=false`
+          : `https://haveibeenpwned.com/api/v3/breaches?domain=${encodeURIComponent(domainTarget)}`;
+        const upstream = await fetch(endpoint, {
+          headers: {
+            'hibp-api-key': hibpKey,
+            'user-agent': 'MyMickeyAI-BreachCheck',
+            Accept: 'application/json',
+          },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (upstream.status === 404) {
+          return json({
+            query: isEmail ? rawQuery : domainTarget,
+            queryType: isEmail ? 'email' : 'domain',
+            breached: false,
+            breachCount: 0,
+            breaches: [],
+            checkedAt: new Date().toISOString(),
+            mode: 'live',
+            status: 'LIVE',
+          });
+        }
+        if (!upstream.ok) {
+          return unavailableResponse(`Have I Been Pwned API responded with status ${upstream.status}.`, 502);
+        }
+        const items = (await upstream.json()) as Array<Record<string, any>>;
+        const breaches = (Array.isArray(items) ? items : []).slice(0, 40).map((b) => ({
+          name: String(b.Name || ''),
+          title: String(b.Title || b.Name || ''),
+          domain: String(b.Domain || ''),
+          breachDate: String(b.BreachDate || ''),
+          pwnCount: Number(b.PwnCount || 0),
+          isVerified: Boolean(b.IsVerified),
+          isSensitive: Boolean(b.IsSensitive),
+          dataClasses: Array.isArray(b.DataClasses) ? b.DataClasses.slice(0, 12) : [],
+          description: String(b.Description || '').replace(/<[^>]*>/g, '').slice(0, 300),
+        }));
+        return json({
+          query: isEmail ? rawQuery : domainTarget,
+          queryType: isEmail ? 'email' : 'domain',
+          breached: breaches.length > 0,
+          breachCount: breaches.length,
+          breaches,
+          checkedAt: new Date().toISOString(),
+          mode: 'live',
+          status: 'LIVE',
+        });
+      } catch {
+        return unavailableResponse('Have I Been Pwned request failed.', 502);
+      }
+    }
+
+    if (path === '/api/tools/email-finder' && request.method === 'POST') {
+      const body = await readJson(request);
+      const mode = body.mode === 'verify' ? 'verify' : 'domain';
+      const hunterKey = getEnv(env, 'HUNTER_API_KEY');
+      if (!hunterKey) {
+        return missingEnvResponse(['HUNTER_API_KEY'], 'HUNTER_API_KEY is required for Hunter.io email discovery & verification.');
+      }
+      if (mode === 'verify') {
+        const email = typeof body.target === 'string' ? body.target.trim().toLowerCase().slice(0, 254) : '';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+          return json({ error: 'A valid email address is required for verification.' }, 400);
+        }
+        try {
+          const upstream = await fetch(
+            `https://api.hunter.io/v2/email-verifier?email=${encodeURIComponent(email)}&api_key=${encodeURIComponent(hunterKey)}`,
+            { signal: AbortSignal.timeout(10000) },
+          );
+          if (!upstream.ok) {
+            return unavailableResponse(`Hunter.io verifier responded with status ${upstream.status}.`, 502);
+          }
+          const payload = (await upstream.json()) as { data?: Record<string, any> };
+          const d = payload.data || {};
+          return json({
+            mode: 'live',
+            operation: 'verify',
+            status: 'LIVE',
+            verification: {
+              email: String(d.email || email),
+              status: String(d.status || 'unknown'),
+              result: String(d.result || 'unknown'),
+              score: Number(d.score || 0),
+              regexp: Boolean(d.regexp),
+              gibberish: Boolean(d.gibberish),
+              disposable: Boolean(d.disposable),
+              webmail: Boolean(d.webmail),
+              mxRecords: Boolean(d.mx_records),
+              smtpServer: Boolean(d.smtp_server),
+              smtpCheck: Boolean(d.smtp_check),
+              acceptAll: Boolean(d.accept_all),
+              block: Boolean(d.block),
+            },
+          });
+        } catch {
+          return unavailableResponse('Hunter.io email verification failed.', 502);
+        }
+      }
+
+      const domain = cleanTarget(body.target);
+      if (!validDomainRe.test(domain)) {
+        return json({ error: 'A valid domain name (e.g., stripe.com) is required.' }, 400);
+      }
+      try {
+        const upstream = await fetch(
+          `https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}&limit=20&api_key=${encodeURIComponent(hunterKey)}`,
+          { signal: AbortSignal.timeout(10000) },
+        );
+        if (!upstream.ok) {
+          return unavailableResponse(`Hunter.io domain search responded with status ${upstream.status}.`, 502);
+        }
+        const payload = (await upstream.json()) as { data?: Record<string, any> };
+        const d = payload.data || {};
+        const emails = (Array.isArray(d.emails) ? d.emails : []).slice(0, 20).map((e: Record<string, any>) => ({
+          value: String(e.value || ''),
+          type: String(e.type || 'generic'),
+          confidence: Number(e.confidence || 0),
+          firstName: typeof e.first_name === 'string' ? e.first_name : '',
+          lastName: typeof e.last_name === 'string' ? e.last_name : '',
+          position: typeof e.position === 'string' ? e.position : '',
+          department: typeof e.department === 'string' ? e.department : '',
+          verificationStatus: String(e.verification?.status || 'unverified'),
+        }));
+        return json({
+          mode: 'live',
+          operation: 'domain',
+          status: 'LIVE',
+          domain: String(d.domain || domain),
+          organization: String(d.organization || ''),
+          pattern: typeof d.pattern === 'string' ? d.pattern : null,
+          disposable: Boolean(d.disposable),
+          webmail: Boolean(d.webmail),
+          emails,
+        });
+      } catch {
+        return unavailableResponse('Hunter.io domain search failed.', 502);
+      }
+    }
+
+    if (path === '/api/tools/market-intel' && request.method === 'POST') {
+      const body = await readJson(request);
+      const assetType = body.assetType === 'forex' ? 'forex' : body.assetType === 'crypto' ? 'crypto' : 'stock';
+      const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase().slice(0, 12) : '';
+      const quoteCurrency = typeof body.quoteCurrency === 'string' && body.quoteCurrency.trim()
+        ? body.quoteCurrency.trim().toUpperCase().slice(0, 8)
+        : 'USD';
+      const symRe = /^[A-Z0-9.\-]{1,12}$/;
+      if (!symRe.test(symbol) || !symRe.test(quoteCurrency)) {
+        return json({ error: 'Enter valid ticker or currency symbols (e.g., AAPL, NVDA, BTC, EUR).' }, 400);
+      }
+      const avKey = getEnv(env, 'ALPHA_VANTAGE_API_KEY');
+      if (!avKey) {
+        return missingEnvResponse(['ALPHA_VANTAGE_API_KEY'], 'ALPHA_VANTAGE_API_KEY is required for live market telemetry.');
+      }
+      try {
+        if (assetType === 'stock') {
+          const upstream = await fetch(
+            `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(symbol)}&apikey=${encodeURIComponent(avKey)}`,
+            { signal: AbortSignal.timeout(10000) },
+          );
+          if (!upstream.ok) {
+            return unavailableResponse(`Alpha Vantage responded with status ${upstream.status}.`, 502);
+          }
+          const d = (await upstream.json()) as Record<string, any>;
+          if (d['Error Message'] || d.Note || d.Information) {
+            return unavailableResponse(String(d['Error Message'] || d.Note || d.Information), d.Note ? 429 : 502);
+          }
+          const q = d['Global Quote'] || {};
+          if (!q['05. price']) {
+            return unavailableResponse(`No quote data returned for symbol "${symbol}".`, 404);
+          }
+          return json({
+            assetType: 'stock',
+            symbol: String(q['01. symbol'] || symbol),
+            price: Number(q['05. price']),
+            open: Number(q['02. open'] || 0),
+            high: Number(q['03. high'] || 0),
+            low: Number(q['04. low'] || 0),
+            previousClose: Number(q['08. previous close'] || 0),
+            change: Number(q['09. change'] || 0),
+            changePercent: String(q['10. change percent'] || '0%'),
+            volume: Number(q['06. volume'] || 0),
+            latestTradingDay: String(q['07. latest trading day'] || ''),
+            currency: 'USD',
+            mode: 'live',
+            status: 'LIVE',
+          });
+        }
+        const upstream = await fetch(
+          `https://www.alphavantage.co/query?function=CURRENCY_EXCHANGE_RATE&from_currency=${encodeURIComponent(symbol)}&to_currency=${encodeURIComponent(quoteCurrency)}&apikey=${encodeURIComponent(avKey)}`,
+          { signal: AbortSignal.timeout(10000) },
+        );
+        if (!upstream.ok) {
+          return unavailableResponse(`Alpha Vantage responded with status ${upstream.status}.`, 502);
+        }
+        const d = (await upstream.json()) as Record<string, any>;
+        if (d['Error Message'] || d.Note || d.Information) {
+          return unavailableResponse(String(d['Error Message'] || d.Note || d.Information), d.Note ? 429 : 502);
+        }
+        const rate = d['Realtime Currency Exchange Rate'] || {};
+        if (!rate['5. Exchange Rate']) {
+          return unavailableResponse(`No exchange rate returned for ${symbol}/${quoteCurrency}.`, 404);
+        }
+        return json({
+          assetType,
+          symbol: String(rate['1. From_Currency Code'] || symbol),
+          fromName: String(rate['2. From_Currency Name'] || symbol),
+          currency: String(rate['3. To_Currency Code'] || quoteCurrency),
+          toName: String(rate['4. To_Currency Name'] || quoteCurrency),
+          price: Number(rate['5. Exchange Rate']),
+          bid: Number(rate['8. Bid Price'] || 0),
+          ask: Number(rate['9. Ask Price'] || 0),
+          lastRefreshed: String(rate['6. Last Refreshed'] || ''),
+          timezone: String(rate['7. Time Zone'] || 'UTC'),
+          mode: 'live',
+          status: 'LIVE',
+        });
+      } catch {
+        return unavailableResponse('Alpha Vantage market lookup failed.', 502);
+      }
+    }
+  }
+
+  // NASA Space Explorer endpoint (GET or POST /api/lab/nasa)
+  if (path === '/api/lab/nasa' && (request.method === 'GET' || request.method === 'POST')) {
+    const body = request.method === 'POST' ? await readJson(request) : {};
+    const rawFeed = String(url.searchParams.get('feed') || body.feed || 'apod').toLowerCase();
+    const feed: 'apod' | 'neo' | 'mars' = rawFeed === 'neo' ? 'neo' : rawFeed === 'mars' ? 'mars' : 'apod';
+    const nasaKey = getEnv(env, 'NASA_API_KEY');
+    if (!nasaKey) {
+      return missingEnvResponse(['NASA_API_KEY'], 'NASA_API_KEY is required for live NASA cosmic telemetry.');
+    }
+    const safeHttps = (val: unknown): string =>
+      typeof val === 'string' && /^https?:\/\//i.test(val) ? val : '';
+    try {
+      if (feed === 'apod') {
+        const res = await fetch(
+          `https://api.nasa.gov/planetary/apod?api_key=${encodeURIComponent(nasaKey)}`,
+          { signal: AbortSignal.timeout(10000) },
+        );
+        if (!res.ok) return unavailableResponse(`NASA APOD API responded with status ${res.status}.`, 502);
+        const d = (await res.json()) as Record<string, any>;
+        return json({
+          feed: 'apod',
+          mode: 'live',
+          status: 'LIVE',
+          apod: {
+            title: String(d.title || 'Astronomy Picture of the Day'),
+            date: String(d.date || ''),
+            explanation: String(d.explanation || ''),
+            mediaType: String(d.media_type || 'image'),
+            url: safeHttps(d.url),
+            hdurl: safeHttps(d.hdurl),
+            copyright: typeof d.copyright === 'string' ? d.copyright : undefined,
+          },
+        });
+      }
+      if (feed === 'neo') {
+        const today = new Date().toISOString().slice(0, 10);
+        const res = await fetch(
+          `https://api.nasa.gov/neo/rest/v1/feed?start_date=${today}&end_date=${today}&api_key=${encodeURIComponent(nasaKey)}`,
+          { signal: AbortSignal.timeout(10000) },
+        );
+        if (!res.ok) return unavailableResponse(`NASA NeoWs API responded with status ${res.status}.`, 502);
+        const d = (await res.json()) as Record<string, any>;
+        const dayList = (d.near_earth_objects?.[today] || []) as Array<Record<string, any>>;
+        const asteroids = dayList.slice(0, 15).map((a) => {
+          const approach = a.close_approach_data?.[0] || {};
+          return {
+            id: String(a.id || ''),
+            name: String(a.name || ''),
+            hazardous: Boolean(a.is_potentially_hazardous_asteroid),
+            diameterMinM: Math.round(Number(a.estimated_diameter?.meters?.estimated_diameter_min || 0)),
+            diameterMaxM: Math.round(Number(a.estimated_diameter?.meters?.estimated_diameter_max || 0)),
+            velocityKmh: Math.round(Number(approach.relative_velocity?.kilometers_per_hour || 0)),
+            missDistanceKm: Math.round(Number(approach.miss_distance?.kilometers || 0)),
+            closeApproachDate: String(approach.close_approach_date_full || today),
+            nasaUrl: safeHttps(a.nasa_jpl_url),
+          };
+        });
+        return json({
+          feed: 'neo',
+          mode: 'live',
+          status: 'LIVE',
+          date: today,
+          elementCount: Number(d.element_count || asteroids.length),
+          asteroids,
+        });
+      }
+      const res = await fetch(
+        `https://api.nasa.gov/mars-photos/api/v1/rovers/curiosity/latest_photos?api_key=${encodeURIComponent(nasaKey)}`,
+        { signal: AbortSignal.timeout(10000) },
+      );
+      if (!res.ok) return unavailableResponse(`NASA Mars Rover API responded with status ${res.status}.`, 502);
+      const d = (await res.json()) as { latest_photos?: Array<Record<string, any>> };
+      const photos = (Array.isArray(d.latest_photos) ? d.latest_photos : [])
+        .map((p) => ({
+          id: Number(p.id || 0),
+          sol: Number(p.sol || 0),
+          earthDate: String(p.earth_date || ''),
+          imgSrc: safeHttps(p.img_src),
+          cameraName: String(p.camera?.full_name || p.camera?.name || 'Rover Camera'),
+          roverName: String(p.rover?.name || 'Curiosity'),
+          roverStatus: String(p.rover?.status || 'active'),
+        }))
+        .filter((p) => Boolean(p.imgSrc))
+        .slice(0, 12);
+      return json({
+        feed: 'mars',
+        mode: 'live',
+        status: 'LIVE',
+        photos,
+      });
+    } catch {
+      return unavailableResponse('NASA cosmic telemetry request failed.', 502);
+    }
   }
 
   // AI Lab endpoints (/api/lab/*) — real upstream providers or honest MISSING_ENV / UNAVAILABLE
@@ -1853,20 +2705,31 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
       const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 200) : '';
       const timeframe = typeof body.timeframe === 'string' ? body.timeframe.trim().slice(0, 32) : '3 Years';
       if (!topic) return json({ error: 'A forecast topic is required.' }, 400);
+      const newsRes = getEnv(env, 'NEWS_API_KEY') ? await fetchNewsSignals(env, topic, 4) : null;
+      const newsSignals = newsRes && newsRes.ok ? newsRes.articles : [];
+      const newsContext = newsSignals.length > 0
+        ? `\n\nRecent news signals:\n${newsSignals.map((a) => `- ${a.title} (${a.source})`).join('\n')}`
+        : '';
       const res = await callUpstreamChat(
         env,
         [
-          { role: 'system', content: 'Return a concise 1-sentence headline forecast only.' },
-          { role: 'user', content: `Forecast "${topic}" over ${timeframe}.` },
+          { role: 'system', content: 'Return a concise 1-sentence headline forecast grounded in current signals when provided.' },
+          { role: 'user', content: `Forecast "${topic}" over ${timeframe}.${newsContext}` },
         ],
-        { maxTokens: 120, temperature: 0.6 },
+        { maxTokens: 140, temperature: 0.6 },
       );
       if (!res.ok) {
         return res.status === 'MISSING_ENV'
           ? missingEnvResponse(res.missingEnv || ['OPENAI_API_KEY', 'GEMINI_API_KEY'], res.error)
           : unavailableResponse(res.error, 502);
       }
-      return json({ mode: 'live', status: 'LIVE', headline: res.text.trim(), provider: res.provider });
+      return json({
+        mode: 'live',
+        status: 'LIVE',
+        headline: res.text.trim(),
+        provider: res.provider,
+        newsSignals,
+      });
     }
 
     if (path === '/api/lab/dream-analysis') {

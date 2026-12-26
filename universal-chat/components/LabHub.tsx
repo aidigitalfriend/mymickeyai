@@ -16,12 +16,13 @@ import {
   EmotionVisualizerLab,
 } from './lab/OracleMindLabViews';
 import { DebateArenaLab, BattleArenaLab } from './lab/ArenaLabViews';
+import { SpaceExplorerLab } from './lab/SpaceExplorerLab';
 
 interface LabHubProps {
   onCloseAll?: () => void;
 }
 
-const LAB_CATEGORIES: Array<'ALL' | LabCategory> = ['ALL', 'CREATIVE', 'ARENA', 'ORACLE', 'MIND'];
+const LAB_CATEGORIES: Array<'ALL' | LabCategory> = ['ALL', 'CREATIVE', 'ARENA', 'ORACLE', 'MIND', 'SCIENCE'];
 
 function renderLabBody(id: LabId) {
   switch (id) {
@@ -39,6 +40,8 @@ function renderLabBody(id: LabId) {
       return <BattleArenaLab />;
     case 'music-generation':
       return <MusicGeneratorLab />;
+    case 'space-explorer':
+      return <SpaceExplorerLab />;
   }
 }
 
@@ -122,10 +125,7 @@ const CircularLabGauge: React.FC<{ lab: LabMeta; onSelect: (id: LabId) => void }
         <div className="flex items-center justify-center gap-2 text-[9px] font-bold uppercase tracking-[0.16em]">
           <span className={style.text}>{lab.category}</span>
           <span className="text-slate-700" aria-hidden="true">·</span>
-          <span className="inline-flex items-center gap-1 text-[#00ff88]/90">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#00ff88] lab-motion animate-pulse" aria-hidden="true" />
-            {lab.activeUsers}
-          </span>
+          <span className="text-[#00f0ff]/90">LIVE API</span>
         </div>
         <h3 className="text-xs sm:text-sm font-bold text-[#e2e8f0] tracking-[0.06em] group-hover:text-white transition-colors">
           {lab.name}
@@ -392,8 +392,8 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
             {/* Footer */}
             <footer className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-2.5 border-t border-slate-800/85 bg-[#020408] shrink-0 text-[9.5px] text-[#64748b]">
               <div className="flex items-center gap-2">
-                <Activity size={11} className="text-[#00ff88]" />
-                <span>{activeMeta.category} · {activeMeta.activeUsers}</span>
+                <Activity size={11} className="text-[#00f0ff]" />
+                <span>{activeMeta.category} · LIVE API</span>
               </div>
               <div className="flex items-center gap-2">
                 <span>My Mickey AI Lab</span>
