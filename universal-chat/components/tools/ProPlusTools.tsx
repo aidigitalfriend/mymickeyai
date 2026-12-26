@@ -93,14 +93,12 @@ export const ShodanReconTool: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'SHODAN_API_KEY not configured on Cloudflare'
-              : 'Shodan reconnaissance feed unavailable'
+            ? 'Host reconnaissance is temporarily unavailable'
             : result
-              ? 'Live Shodan host telemetry active'
-              : 'Live Shodan host reconnaissance endpoint ready'
+              ? 'Live host reconnaissance feed active'
+              : 'Live host reconnaissance ready'
         }
-        detail="/api/tools/shodan"
+        detail="Security Tool"
       />
 
       <HudCard accent="red" className="p-5 space-y-4">
@@ -161,7 +159,7 @@ export const ShodanReconTool: React.FC = () => {
         <HudCard accent="red" className="p-8 text-center space-y-3">
           <Radar size={28} className="mx-auto text-red-400/70" />
           <p className="text-xs text-[#cbd5e1]">
-            Enter a public IP or domain to inspect exposed ports, service banners, OS clues, and known CVEs via Shodan.
+            Enter a public IP or domain to inspect exposed ports, service banners, OS clues, and known CVEs.
           </p>
         </HudCard>
       )}
@@ -321,14 +319,12 @@ export const BreachCheckerTool: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'HIBP_API_KEY not configured on Cloudflare'
-              : 'Breach intelligence feed unavailable'
+            ? 'Breach intelligence check is temporarily unavailable'
             : result
-              ? 'Live Have I Been Pwned telemetry active'
-              : 'Live Have I Been Pwned endpoint ready'
+              ? 'Live breach intelligence feed active'
+              : 'Live breach intelligence check ready'
         }
-        detail="/api/tools/breach-check"
+        detail="Security Tool"
       />
 
       <HudCard accent="amber" className="p-5 space-y-4">
@@ -376,7 +372,7 @@ export const BreachCheckerTool: React.FC = () => {
         <HudCard accent="amber" className="p-8 text-center space-y-3">
           <ShieldAlert size={28} className="mx-auto text-[#ffaa00]/70" />
           <p className="text-xs text-[#cbd5e1]">
-            Check whether an email address or domain appeared in known public data breaches via Have I Been Pwned.
+            Check whether an email address or domain appeared in known public data breaches.
           </p>
         </HudCard>
       )}
@@ -395,7 +391,7 @@ export const BreachCheckerTool: React.FC = () => {
                 <p className={`text-[11px] mt-0.5 ${result.breached ? 'text-red-300' : 'text-[#00ff88]'}`}>
                   {result.breached
                     ? `${result.breachCount} known breach record${result.breachCount === 1 ? '' : 's'} detected`
-                    : 'No public breaches found in Have I Been Pwned'}
+                    : 'No public breaches found for this query'}
                 </p>
               </div>
             </div>
@@ -523,12 +519,10 @@ export const EmailFinderTool: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'HUNTER_API_KEY not configured on Cloudflare'
-              : 'Hunter.io lookup unavailable'
-            : 'Live Hunter.io domain contact & deliverability scanner'
+            ? 'Email discovery & verification is temporarily unavailable'
+            : 'Live domain contact & deliverability scanner'
         }
-        detail="/api/tools/email-finder"
+        detail="Lookup Tool"
       />
 
       <HudCard accent="violet" className="p-5 space-y-4">
@@ -602,7 +596,7 @@ export const EmailFinderTool: React.FC = () => {
         <HudCard accent="violet" className="p-8 text-center space-y-3">
           <MailSearch size={28} className="mx-auto text-violet-300/70" />
           <p className="text-xs text-[#cbd5e1]">
-            Discover public domain contacts or verify individual mailbox deliverability via Hunter.io.
+            Discover public domain contacts or verify individual mailbox deliverability.
           </p>
         </HudCard>
       )}
@@ -745,12 +739,10 @@ export const MarketIntelTool: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'ALPHA_VANTAGE_API_KEY not configured on Cloudflare'
-              : 'Market data feed unavailable'
-            : 'Live Alpha Vantage stock, forex & crypto telemetry'
+            ? 'Market data feed is temporarily unavailable'
+            : 'Live stock, forex & crypto telemetry'
         }
-        detail="/api/tools/market-intel"
+        detail="Market Tool"
       />
 
       <HudCard accent="emerald" className="p-5 space-y-4">
@@ -852,7 +844,7 @@ export const MarketIntelTool: React.FC = () => {
         <HudCard accent="emerald" className="p-8 text-center space-y-3">
           <Globe size={28} className="mx-auto text-[#00ff88]/70" />
           <p className="text-xs text-[#cbd5e1]">
-            Fetch real-time equity quotes, forex pairs, and crypto exchange rates directly from Alpha Vantage.
+            Fetch real-time equity quotes, forex pairs, and crypto exchange rates.
           </p>
         </HudCard>
       )}

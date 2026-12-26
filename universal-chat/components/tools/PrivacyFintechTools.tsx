@@ -122,12 +122,10 @@ export const BinCheckerTool: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'BINLIST_API_KEY not configured on Cloudflare'
-              : 'BIN/IIN lookup unavailable'
-            : 'Live Binlist issuer lookup with client-side Luhn check'
+            ? 'BIN/IIN lookup is temporarily unavailable'
+            : 'Live issuer lookup with client-side Luhn check'
         }
-        detail="/api/tools/bin-lookup"
+        detail="Privacy Tool"
       />
 
       <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#031018]/80 border border-[#00f0ff]/35 text-[10.5px] text-[#cbd5e1]">

@@ -115,14 +115,12 @@ export const ThreatIntelligenceTool: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'VIRUSTOTAL_API_KEY not configured on Cloudflare'
-              : 'Threat intelligence feed unavailable'
+            ? 'Threat intelligence lookup is temporarily unavailable'
             : result
-              ? 'Live VirusTotal threat intelligence feed active'
-              : 'Live VirusTotal threat intelligence endpoint ready'
+              ? 'Live threat intelligence feed active'
+              : 'Live threat intelligence lookup ready'
         }
-        detail="/api/tools/threat-intelligence"
+        detail="Security Tool"
       />
 
       <HudCard accent="red" className="p-5 space-y-4">
@@ -184,7 +182,7 @@ export const ThreatIntelligenceTool: React.FC = () => {
         <HudCard accent="red" className="p-8 text-center space-y-3">
           <ShieldAlert size={28} className="mx-auto text-red-400/70" />
           <p className="text-xs text-[#cbd5e1]">
-            Enter a domain, public IP, or full http(s) URL above to query live VirusTotal threat telemetry.
+            Enter a domain, public IP, or full http(s) URL above to run a live threat intelligence check.
           </p>
         </HudCard>
       )}
@@ -957,12 +955,10 @@ export const IpBlacklistTool: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'ABUSEIPDB_API_KEY not configured on Cloudflare'
-              : 'AbuseIPDB lookup unavailable'
-            : 'Live AbuseIPDB IP reputation check'
+            ? 'IP reputation check is temporarily unavailable'
+            : 'Live IP reputation check'
         }
-        detail="/api/tools/ip-blacklist"
+        detail="Security Tool"
       />
 
       <HudCard accent="amber" className="p-5 space-y-4">

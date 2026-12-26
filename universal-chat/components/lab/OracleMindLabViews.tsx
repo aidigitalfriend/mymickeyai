@@ -98,12 +98,10 @@ export const FuturePredictorLab: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'OPENAI_API_KEY or GEMINI_API_KEY required on Cloudflare'
-              : 'Forecast endpoint unavailable'
-            : 'Live OpenAI / Gemini Forecast Engine'
+            ? 'Forecast engine is temporarily unavailable'
+            : 'Mickey AI Forecast Engine'
         }
-        detail="/api/lab/future-prediction"
+        detail="Live analysis"
       />
 
       <HudCard accent="cyan" className="p-5 space-y-4">
@@ -307,12 +305,10 @@ export const DreamInterpreterLab: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'OPENAI_API_KEY or GEMINI_API_KEY required on Cloudflare'
-              : 'Dream decoder endpoint unavailable'
-            : 'Live OpenAI / Gemini Dream Decoder'
+            ? 'Dream decoder is temporarily unavailable'
+            : 'Mickey AI Dream Decoder'
         }
-        detail="/api/lab/dream-analysis"
+        detail="Live analysis"
       />
 
       <HudCard accent="violet" className="p-5 space-y-4 bg-[#080410]/95">
@@ -499,12 +495,10 @@ export const EmotionVisualizerLab: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'OPENAI_API_KEY or GEMINI_API_KEY required on Cloudflare'
-              : 'Emotion analyzer endpoint unavailable'
-            : 'Live OpenAI / Gemini Sentiment Analysis'
+            ? 'Sentiment analysis is temporarily unavailable'
+            : 'Mickey AI Sentiment Analysis'
         }
-        detail="/api/lab/emotion-visualizer"
+        detail="Live analysis"
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -981,33 +981,48 @@ const LinkPreviewCard: React.FC<{
 };
 
 type MessageErrorInfo = {
-  code: 'MISSING_ENV' | 'UNAVAILABLE' | 'LIVE_API_ERROR';
+  code: string;
   tone: 'amber' | 'red';
   detail: string;
 };
+
+function sanitizeFriendlyChatError(raw: string, fallback: string): string {
+  const cleaned = raw.replace(/^(?:MISSING_ENV:|UNAVAILABLE:|LIVE_API_ERROR:|❌\s*Error:)\s*/i, '').trim();
+  if (!cleaned) return fallback;
+  if (/OPENAI|GEMINI|CLAUDE|ANTHROPIC|RUNWAY|LUMA|FAL_KEY|API_KEY|Cloudflare|MISSING_ENV|LIVE_API_ERROR|HTTP\s+\d|status\s+\d|upstream|provider/i.test(cleaned)) {
+    return fallback;
+  }
+  return cleaned;
+}
 
 function getMessageErrorInfo(msg: Message): MessageErrorInfo | null {
   if (msg.sender !== 'AGENT') return null;
   const trimmed = msg.text.trim();
   if (msg.dataMode === 'missing_env' || trimmed.startsWith('MISSING_ENV:')) {
     return {
-      code: 'MISSING_ENV',
+      code: 'Service Unavailable',
       tone: 'amber',
-      detail: trimmed.replace(/^MISSING_ENV:\s*/i, '') || 'Required Cloudflare environment variable is not configured.',
+      detail: 'This feature is temporarily unavailable. Please try again shortly.',
     };
   }
   if (msg.dataMode === 'unavailable' || trimmed.startsWith('UNAVAILABLE:')) {
     return {
-      code: 'UNAVAILABLE',
+      code: 'Temporarily Unavailable',
       tone: 'red',
-      detail: trimmed.replace(/^UNAVAILABLE:\s*/i, '') || 'Upstream provider is currently unavailable.',
+      detail: sanitizeFriendlyChatError(
+        trimmed,
+        'This feature is temporarily unavailable. Please try again shortly.',
+      ),
     };
   }
   if (trimmed.startsWith('❌ Error:') || trimmed.startsWith('LIVE_API_ERROR:')) {
     return {
-      code: 'LIVE_API_ERROR',
+      code: 'Request Issue',
       tone: 'red',
-      detail: trimmed.replace(/^(?:❌\s*Error:|LIVE_API_ERROR:)\s*/i, '') || 'Request failed.',
+      detail: sanitizeFriendlyChatError(
+        trimmed,
+        'Something went wrong while processing your request. Please try again in a moment.',
+      ),
     };
   }
   return null;

@@ -103,12 +103,10 @@ export const ImagePlaygroundLab: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'OPENAI_API_KEY not configured on Cloudflare'
-              : 'Image generation endpoint unavailable'
-            : 'Live OpenAI image generation endpoint'
+            ? 'Image generation is temporarily unavailable'
+            : 'Mickey AI Image Studio'
         }
-        detail="/api/lab/image-generation"
+        detail="Live creation"
       />
 
       {apiError && (
@@ -362,9 +360,9 @@ export const MusicGeneratorLab: React.FC = () => {
         label={
           track
             ? 'Live AI music composition active'
-            : 'MUSIC_API_KEY required in Cloudflare env vars for live audio generation'
+            : 'Music generation is temporarily unavailable'
         }
-        detail="/api/lab/music-generation"
+        detail="Mickey AI Studio"
       />
 
       {apiError && (

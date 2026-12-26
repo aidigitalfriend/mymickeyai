@@ -218,7 +218,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     liveMode: 'LIVE_API',
     liveLabel: 'LIVE API',
     description:
-      'Deep host reconnaissance — uncovers exposed ports, service banners, OS clues, org info, and known CVEs via Shodan.',
+      'Deep host reconnaissance — uncovers exposed ports, service banners, OS clues, org info, and known CVEs.',
     icon: ScanEye,
   },
   {
@@ -232,7 +232,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     liveMode: 'LIVE_API',
     liveLabel: 'LIVE API',
     description:
-      'Dark-web exposure radar — checks if an email or domain appeared in known data breaches via Have I Been Pwned.',
+      'Dark-web exposure radar — checks if an email or domain appeared in known data breaches.',
     icon: ShieldQuestion,
   },
   {
@@ -246,7 +246,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     liveMode: 'LIVE_API',
     liveLabel: 'LIVE API',
     description:
-      'Domain contact & deliverability scanner — discovers public domain emails and verifies mailbox status via Hunter.io.',
+      'Domain contact & deliverability scanner — discovers public domain emails and verifies mailbox status.',
     icon: MailSearch,
   },
   {
@@ -260,7 +260,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     liveMode: 'LIVE_API',
     liveLabel: 'LIVE API',
     description:
-      'Live ticker telemetry — fetches real-time stock, forex, and crypto quotes and trends via Alpha Vantage.',
+      'Live ticker telemetry — fetches real-time stock, forex, and crypto quotes and trends.',
     icon: TrendingUp,
   },
 ];

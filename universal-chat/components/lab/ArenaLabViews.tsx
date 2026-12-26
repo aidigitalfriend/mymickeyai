@@ -101,12 +101,10 @@ export const DebateArenaLab: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'Requires both GEMINI_API_KEY and OPENAI_API_KEY'
-              : 'Debate Arena endpoint unavailable'
-            : 'Live Gemini (Nova PRO) vs OpenAI (Blaze CON) Debate Arena'
+            ? 'Debate Arena is temporarily unavailable'
+            : 'Live Nova PRO vs Blaze CON Debate Arena'
         }
-        detail="/api/lab/debate-arena"
+        detail="Mickey AI Arena"
       />
 
       <HudCard accent="amber" className="p-5 space-y-3.5">
@@ -121,7 +119,7 @@ export const DebateArenaLab: React.FC = () => {
             value={topicInput}
             onChange={(e) => setTopicInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && startDebate()}
-            placeholder="Propose a topic for Nova (Gemini) vs Blaze (OpenAI)..."
+            placeholder="Propose a topic for Nova vs Blaze..."
             maxLength={180}
             className="flex-1 bg-[#020408] border border-slate-800/90 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
           />
@@ -165,7 +163,7 @@ export const DebateArenaLab: React.FC = () => {
         <HudCard accent="amber" className="p-8 text-center space-y-3">
           <Scale size={28} className="mx-auto text-[#ffaa00]/70" />
           <p className="text-xs text-[#cbd5e1]">
-            Enter a debate topic or pick a preset above to run a live Gemini vs OpenAI clash.
+            Enter a debate topic or pick a preset above to run a live head-to-head debate.
           </p>
         </HudCard>
       )}
@@ -183,7 +181,7 @@ export const DebateArenaLab: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold text-[#00f0ff] uppercase tracking-[0.12em]">Nova · PRO</span>
-                    <span className="block text-[9.5px] text-[#64748b]">Gemini</span>
+                    <span className="block text-[9.5px] text-[#64748b]">Mickey Pro</span>
                   </div>
                   <span className="text-[9.5px] text-[#94a3b8] inline-flex items-center gap-1 tabular-nums">
                     <Clock size={11} />
@@ -214,7 +212,7 @@ export const DebateArenaLab: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold text-[#ffaa00] uppercase tracking-[0.12em]">Blaze · CON</span>
-                    <span className="block text-[9.5px] text-[#64748b]">OpenAI</span>
+                    <span className="block text-[9.5px] text-[#64748b]">Mickey Standard</span>
                   </div>
                   <span className="text-[9.5px] text-[#94a3b8] inline-flex items-center gap-1 tabular-nums">
                     <Clock size={11} />
@@ -254,15 +252,15 @@ type BattleTab = 'battle' | 'agents' | 'history';
 interface Fighter {
   id: 'alpha' | 'quantum' | 'nova' | 'pulse';
   name: string;
-  provider: 'OpenAI' | 'Gemini';
+  provider: 'Mickey Standard' | 'Mickey Pro';
   color: string;
 }
 
 const FIGHTERS: Fighter[] = [
-  { id: 'alpha', name: 'Alpha', provider: 'OpenAI', color: '#00ff88' },
-  { id: 'quantum', name: 'Quantum', provider: 'Gemini', color: '#00f0ff' },
-  { id: 'nova', name: 'Nova', provider: 'Gemini', color: '#a78bfa' },
-  { id: 'pulse', name: 'Pulse', provider: 'OpenAI', color: '#ffaa00' },
+  { id: 'alpha', name: 'Alpha', provider: 'Mickey Standard', color: '#00ff88' },
+  { id: 'quantum', name: 'Quantum', provider: 'Mickey Pro', color: '#00f0ff' },
+  { id: 'nova', name: 'Nova', provider: 'Mickey Pro', color: '#a78bfa' },
+  { id: 'pulse', name: 'Pulse', provider: 'Mickey Standard', color: '#ffaa00' },
 ];
 
 interface BattleRecord {
@@ -351,12 +349,10 @@ export const BattleArenaLab: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'Requires both GEMINI_API_KEY and OPENAI_API_KEY'
-              : 'Battle Arena endpoint unavailable'
-            : 'Live OpenAI vs Gemini Head-to-Head Showdown'
+            ? 'Battle Arena is temporarily unavailable'
+            : 'Live Head-to-Head Showdown'
         }
-        detail="/api/lab/battle-arena"
+        detail="Mickey AI Arena"
       />
 
       <div className="flex flex-wrap gap-1.5">
@@ -398,7 +394,7 @@ export const BattleArenaLab: React.FC = () => {
                   </span>
                 ))}
               </div>
-              <span className="text-[10px] text-[#94a3b8] uppercase tracking-wider">OpenAI &amp; Gemini Roster</span>
+              <span className="text-[10px] text-[#94a3b8] uppercase tracking-wider">Mickey AI Roster</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -481,7 +477,7 @@ export const BattleArenaLab: React.FC = () => {
             <HudCard accent="amber" className="p-8 text-center space-y-3">
               <Swords size={28} className="mx-auto text-[#ffaa00]/70" />
               <p className="text-xs text-[#cbd5e1]">
-                Enter a challenge prompt above to launch a live OpenAI vs Gemini round.
+                Enter a challenge prompt above to launch a live head-to-head round.
               </p>
             </HudCard>
           )}
@@ -497,7 +493,7 @@ export const BattleArenaLab: React.FC = () => {
                 return (
                   <HudCard
                     key={f.id}
-                    accent={f.provider === 'Gemini' ? 'cyan' : 'emerald'}
+                    accent={f.provider === 'Mickey Pro' ? 'cyan' : 'emerald'}
                     className={`p-5 flex flex-col justify-between gap-4 ${isWinner ? 'ring-1 ring-[#00ff88]/70' : ''}`}
                   >
                     <div className="space-y-2.5">
@@ -537,10 +533,10 @@ export const BattleArenaLab: React.FC = () => {
       {tab === 'agents' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {FIGHTERS.map((f) => (
-            <HudCard key={f.id} accent={f.provider === 'Gemini' ? 'cyan' : 'emerald'} className="p-5 space-y-1.5">
+            <HudCard key={f.id} accent={f.provider === 'Mickey Pro' ? 'cyan' : 'emerald'} className="p-5 space-y-1.5">
               <h4 className="text-sm font-bold uppercase tracking-[0.1em]" style={{ color: f.color }}>{f.name}</h4>
-              <p className="text-[11px] text-[#94a3b8]">Provider: {f.provider}</p>
-              <p className="text-[10px] text-[#64748b]">Uses the active Cloudflare model configured for {f.provider}.</p>
+              <p className="text-[11px] text-[#94a3b8]">Tier: {f.provider}</p>
+              <p className="text-[10px] text-[#64748b]">Powered by Mickey AI ({f.provider}).</p>
             </HudCard>
           ))}
         </div>

@@ -9,26 +9,26 @@ import { AGENT_PERSONAS, type AgentPersonaDefinition } from '../src/agents';
 export const PROVIDER_CONFIG = [
   {
     id: 'gemini',
-    name: 'Google Gemini',
+    name: 'Mickey Pro',
     icon: '✨',
     models: [
-      { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
-      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }
+      { id: 'gemini-2.5-flash', name: 'Mickey Fast' },
+      { id: 'gemini-2.5-pro', name: 'Mickey Deep' }
     ],
     defaultModel: 'gemini-2.5-flash',
-    description: 'Powered by Google Gemini API',
+    description: 'High-speed reasoning & multimodal engine',
     status: 'active'
   },
   {
     id: 'openai',
-    name: 'OpenAI',
+    name: 'Mickey Standard',
     icon: '🧠',
     models: [
-      { id: 'gpt-4o-mini', name: 'GPT-4o mini' },
-      { id: 'gpt-4o', name: 'GPT-4o' }
+      { id: 'gpt-4o-mini', name: 'Mickey Core' },
+      { id: 'gpt-4o', name: 'Mickey Studio' }
     ],
     defaultModel: 'gpt-4o-mini',
-    description: 'Powered by OpenAI API',
+    description: 'Balanced conversational & creative engine',
     status: 'active'
   }
 ];

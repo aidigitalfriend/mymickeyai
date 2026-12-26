@@ -88,12 +88,10 @@ export const SpaceExplorerLab: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'NASA_API_KEY not configured on Cloudflare'
-              : 'NASA cosmic telemetry unavailable'
-            : 'Live NASA APOD, NeoWs Asteroid & Mars Rover Feeds'
+            ? 'Space telemetry is temporarily unavailable'
+            : 'Live APOD, Asteroid & Mars Rover Feeds'
         }
-        detail="/api/lab/nasa"
+        detail="Space Explorer"
       />
 
       <HudCard accent="cyan" className="p-5 space-y-4">

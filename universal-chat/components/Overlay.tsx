@@ -259,8 +259,8 @@ function createVisitorSections(
     {
       id: 'public-address',
       label: 'PUBLIC ADDRESS',
-      value: edge?.ip || (edgeError ? 'LIVE_API_ERROR' : 'UNAVAILABLE'),
-      detail: edge?.ipVersion || (edgeError ? edgeError : 'No edge IP header detected'),
+      value: edge?.ip || 'UNAVAILABLE',
+      detail: edge?.ipVersion || 'Network details unavailable',
       tone: 'cyan',
       Icon: Network,
     },
@@ -284,10 +284,10 @@ function createVisitorSections(
     {
       id: 'geo-location',
       label: 'GEO LOCATION',
-      value: location || (edgeError ? 'LIVE_API_ERROR' : 'UNAVAILABLE'),
+      value: location || 'UNAVAILABLE',
       detail:
         [edge?.regionCode, edge?.countryCode, edge?.timezone].filter(Boolean).join(' · ') ||
-        (edgeError ? 'Edge lookup failed' : 'Cloudflare geo headers not present'),
+        'Location details unavailable',
       flag: countryFlag(edge?.countryCode ?? null),
       tone: 'green',
       Icon: MapPin,
@@ -315,8 +315,8 @@ function createVisitorSections(
     {
       id: 'carrier-network',
       label: 'CARRIER / NETWORK',
-      value: edge?.isp || (edgeError ? 'LIVE_API_ERROR' : 'UNAVAILABLE'),
-      detail: edge?.asn ? `AS${edge.asn}` : edgeError ? 'ISP/ASN fetch failed' : 'ASN not exposed',
+      value: edge?.isp || 'UNAVAILABLE',
+      detail: edge?.asn ? `AS${edge.asn}` : 'Network details unavailable',
       tone: 'purple',
       Icon: Globe2,
     },
@@ -798,29 +798,30 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
               latencyMs,
               openai: 'OFFLINE',
               gemini: 'OFFLINE',
-              error: `HTTP ${response.status}`,
+              error: 'Service unavailable',
             });
           }
           return;
         }
         const payload = (await response.json()) as {
           status?: string;
-          envStatus?: { OPENAI_API_KEY?: boolean; GEMINI_API_KEY?: boolean };
+          ready?: boolean;
+          tiers?: { standard?: boolean; pro?: boolean };
         };
-        const hasOpenAi = Boolean(payload.envStatus?.OPENAI_API_KEY);
-        const hasGemini = Boolean(payload.envStatus?.GEMINI_API_KEY);
-        const state: HealthCheckStatus['state'] = hasOpenAi && hasGemini ? 'ONLINE' : 'DEGRADED';
+        const hasStandard = typeof payload.tiers?.standard === 'boolean' ? payload.tiers.standard : Boolean(payload.ready);
+        const hasPro = typeof payload.tiers?.pro === 'boolean' ? payload.tiers.pro : Boolean(payload.ready);
+        const state: HealthCheckStatus['state'] = hasStandard && hasPro ? 'ONLINE' : hasStandard || hasPro ? 'DEGRADED' : 'OFFLINE';
         if (!cancelled) {
           setHealth({
             state,
             latencyMs,
-            openai: hasOpenAi ? 'ONLINE' : 'MISSING_ENV',
-            gemini: hasGemini ? 'ONLINE' : 'MISSING_ENV',
-            error: !hasOpenAi && !hasGemini ? 'No AI provider keys configured' : null,
+            openai: hasStandard ? 'ONLINE' : 'MISSING_ENV',
+            gemini: hasPro ? 'ONLINE' : 'MISSING_ENV',
+            error: !hasStandard && !hasPro ? 'Temporarily unavailable' : null,
           });
         }
       })
-      .catch(err => {
+      .catch(() => {
         window.clearTimeout(healthTimer);
         if (!cancelled) {
           setHealth({
@@ -828,7 +829,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
             latencyMs: null,
             openai: 'OFFLINE',
             gemini: 'OFFLINE',
-            error: err instanceof Error ? err.message : 'Backend unreachable',
+            error: 'Service unavailable',
           });
         }
       });
@@ -893,15 +894,15 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
   }
 
   const sectionState = edgeError
-    ? 'LIVE_API_ERROR'
+    ? 'UNAVAILABLE'
     : networkInfo.status === 'LIVE' && networkInfo.ip
-      ? 'EDGE LIVE'
+      ? 'LIVE'
       : networkInfo.status === 'UNAVAILABLE'
         ? 'UNAVAILABLE'
         : 'LINKING';
 
-  const isLiveBadge = sectionState === 'EDGE LIVE';
-  const isLimitedBadge = sectionState === 'UNAVAILABLE' || sectionState === 'LIVE_API_ERROR';
+  const isLiveBadge = sectionState === 'LIVE';
+  const isLimitedBadge = sectionState === 'UNAVAILABLE';
 
   const panelGroups = useMemo(() => {
     const byId = new Map(sections.map((s, idx) => [s.id, { section: s, index: idx }]));
@@ -1504,10 +1505,10 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
               <span className="text-slate-700">|</span>
               <span className="inline-flex items-center gap-2">
                 <span className={health.openai === 'ONLINE' ? 'text-[#00ff88]' : health.openai === 'MISSING_ENV' ? 'text-[#ffaa00]' : 'text-red-400'}>
-                  OPENAI:{health.openai === 'ONLINE' ? 'ON' : health.openai === 'MISSING_ENV' ? 'NO_KEY' : 'OFF'}
+                  STD:{health.openai === 'ONLINE' ? 'ON' : health.openai === 'MISSING_ENV' ? 'STANDBY' : 'OFF'}
                 </span>
                 <span className={health.gemini === 'ONLINE' ? 'text-[#00ff88]' : health.gemini === 'MISSING_ENV' ? 'text-[#ffaa00]' : 'text-red-400'}>
-                  GEMINI:{health.gemini === 'ONLINE' ? 'ON' : health.gemini === 'MISSING_ENV' ? 'NO_KEY' : 'OFF'}
+                  PRO:{health.gemini === 'ONLINE' ? 'ON' : health.gemini === 'MISSING_ENV' ? 'STANDBY' : 'OFF'}
                 </span>
               </span>
               {(edgeError || health.state === 'OFFLINE' || health.state === 'DEGRADED' || sectionState === 'UNAVAILABLE') && (

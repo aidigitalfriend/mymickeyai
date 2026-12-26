@@ -6,8 +6,8 @@ import MickeyCoinIcon from './MickeyCoinIcon';
 
 // Map provider keys to display names
 const PROVIDER_DISPLAY: Record<string, string> = {
-  openai: 'OpenAI',
-  gemini: 'Gemini',
+  openai: 'Mickey Standard',
+  gemini: 'Mickey Pro',
 };
 
 interface NavigationDrawerProps {

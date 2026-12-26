@@ -333,15 +333,15 @@ const FilePanel: React.FC<FilePanelProps> = ({ files, isOpen, onClose, onDeleteF
       if (!presignRes.ok) {
         const errBody = await presignRes.json().catch(() => ({}));
         const msg =
-          typeof errBody?.message === 'string'
+          typeof errBody?.message === 'string' && !/HTTP\s+\d|API_KEY|MISSING_ENV/i.test(errBody.message)
             ? errBody.message
-            : typeof errBody?.error === 'string'
+            : typeof errBody?.error === 'string' && !/HTTP\s+\d|API_KEY|MISSING_ENV/i.test(errBody.error)
               ? errBody.error
-              : `Presign failed (HTTP ${presignRes.status})`;
+              : 'Upload is temporarily unavailable. Please try again shortly.';
         setAttachments((prev) =>
           prev.map((a) =>
             a.id === item.id
-              ? { ...a, status: 'error', errorCode: 'LIVE_API_ERROR', errorMessage: msg }
+              ? { ...a, status: 'error', errorCode: 'UNAVAILABLE', errorMessage: msg }
               : a
           )
         );
@@ -359,7 +359,7 @@ const FilePanel: React.FC<FilePanelProps> = ({ files, isOpen, onClose, onDeleteF
                   ...a,
                   status: 'error',
                   errorCode: 'UNAVAILABLE',
-                  errorMessage: 'Upload endpoint did not return a target URL.',
+                  errorMessage: 'Upload is temporarily unavailable. Please try again shortly.',
                 }
               : a
           )
@@ -376,13 +376,13 @@ const FilePanel: React.FC<FilePanelProps> = ({ files, isOpen, onClose, onDeleteF
       if (!putRes.ok) {
         const errBody = await putRes.json().catch(() => ({}));
         const msg =
-          typeof errBody?.error === 'string'
+          typeof errBody?.error === 'string' && !/HTTP\s+\d|API_KEY|MISSING_ENV/i.test(errBody.error)
             ? errBody.error
-            : `Upload failed (HTTP ${putRes.status})`;
+            : 'Upload failed. Please try again in a moment.';
         setAttachments((prev) =>
           prev.map((a) =>
             a.id === item.id
-              ? { ...a, status: 'error', errorCode: 'LIVE_API_ERROR', errorMessage: msg }
+              ? { ...a, status: 'error', errorCode: 'UNAVAILABLE', errorMessage: msg }
               : a
           )
         );
@@ -402,7 +402,7 @@ const FilePanel: React.FC<FilePanelProps> = ({ files, isOpen, onClose, onDeleteF
                 ...a,
                 status: 'error',
                 errorCode: 'UNAVAILABLE',
-                errorMessage: 'Upload endpoint is unreachable.',
+                errorMessage: 'Upload is temporarily unavailable. Please try again shortly.',
               }
             : a
         )
@@ -792,7 +792,7 @@ const FilePanel: React.FC<FilePanelProps> = ({ files, isOpen, onClose, onDeleteF
                     )}
                     {att.status === 'error' && (
                       <span className="text-[8px] px-1.5 py-0.5 rounded bg-[#140507] border border-red-500/45 text-red-400 uppercase shrink-0">
-                        {att.errorCode || 'UNAVAILABLE'}
+                        Unavailable
                       </span>
                     )}
                   </div>

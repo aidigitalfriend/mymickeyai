@@ -134,14 +134,14 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
           openaiKey: null,
           geminiKey: null,
           latencyMs,
-          error: `HTTP ${res.status}`,
+          error: 'UNAVAILABLE',
         });
         return;
       }
       const data = await res.json();
-      const envStatus = data?.envStatus && typeof data.envStatus === 'object' ? data.envStatus : {};
-      const openaiKey = Boolean(envStatus.OPENAI_API_KEY);
-      const geminiKey = Boolean(envStatus.GEMINI_API_KEY);
+      const tiers = data?.tiers && typeof data.tiers === 'object' ? data.tiers : {};
+      const openaiKey = typeof tiers.standard === 'boolean' ? tiers.standard : Boolean(data?.ready);
+      const geminiKey = typeof tiers.pro === 'boolean' ? tiers.pro : Boolean(data?.ready);
       const selectedHasKey = activeProviderId === 'gemini' ? geminiKey : openaiKey;
 
       setHealth({
@@ -406,9 +406,9 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
                 <span className="text-[#64748b] font-normal tabular-nums">{health.latencyMs}ms</span>
               )}
             </span>
-            <span className="text-[#64748b] uppercase tracking-wider">OpenAI:</span>
+            <span className="text-[#64748b] uppercase tracking-wider">Standard:</span>
             <span className={`font-bold ${openAiStatus.cls}`}>{openAiStatus.label}</span>
-            <span className="text-[#64748b] uppercase tracking-wider">Gemini:</span>
+            <span className="text-[#64748b] uppercase tracking-wider">Pro:</span>
             <span className={`font-bold ${geminiStatus.cls}`}>{geminiStatus.label}</span>
             <span className="text-[#64748b] uppercase tracking-wider">Context:</span>
             <span className="text-[#e2e8f0] font-bold">{(settings.maxTokens / 1024).toFixed(1)}k PKTS</span>
@@ -421,23 +421,23 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
           {health.state === 'offline' && health.error && (
             <div className="flex items-center gap-1.5 pt-2 border-t border-slate-800/80 text-[8.5px] text-red-400">
               <AlertCircle size={11} className="shrink-0" />
-              <span>/api/health unreachable ({health.error})</span>
+              <span>Service check is temporarily unavailable.</span>
             </div>
           )}
           {health.state === 'no_key' && (
             <div className="flex items-center gap-1.5 pt-2 border-t border-slate-800/80 text-[8.5px] text-[#ffaa00]">
               <AlertCircle size={11} className="shrink-0" />
-              <span>{activeProviderId === 'gemini' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY'} missing in Cloudflare env</span>
+              <span>Selected tier is temporarily unavailable. Please try again shortly.</span>
             </div>
           )}
         </div>
 
-        {/* Provider & Model Selector (strictly OpenAI & Gemini) */}
+        {/* Engine Tier Selector */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[#00f0ff] font-bold uppercase text-[9px] tracking-[0.2em]">| Provider &amp; Model</h3>
+            <h3 className="text-[#00f0ff] font-bold uppercase text-[9px] tracking-[0.2em]">| Mickey AI Engine</h3>
             <span className="text-[8px] px-1.5 py-0.5 rounded bg-[#031018] border border-[#00f0ff]/30 text-[#00f0ff]/90 uppercase tracking-widest">
-              2 PROVIDERS
+              2 TIERS
             </span>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -464,14 +464,14 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
                   )}
                   <div className="w-full flex items-center justify-between gap-1">
                     <span className="text-[10px] font-bold uppercase tracking-[0.12em]">
-                      {provider.id === 'gemini' ? 'Gemini' : 'OpenAI'}
+                      {provider.id === 'gemini' ? 'Pro' : 'Standard'}
                     </span>
                     <span className={`text-[7.5px] font-bold tracking-[0.12em] ${pKey.cls}`}>
                       {pKey.label}
                     </span>
                   </div>
                   <span className="text-[8px] text-[#64748b] truncate w-full">
-                    {provider.defaultModel}
+                    {provider.models[0]?.name || provider.name}
                   </span>
                 </button>
               );
@@ -487,7 +487,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
             >
               {activeProvider.models.map((m) => (
                 <option key={m.id} value={m.id} className="bg-[#020408] text-[#e2e8f0]">
-                  {m.name} ({m.id})
+                  {m.name}
                 </option>
               ))}
             </select>

@@ -765,6 +765,10 @@ const App: React.FC<AppProps> = ({
               console.error('[Chat] Streaming error:', error);
               const message = sanitizeErrorMessage(error);
               const isMissingEnv = message.includes('MISSING_ENV');
+              const friendly = isMissingEnv
+                ? 'This feature is temporarily unavailable. Please try again shortly.'
+                : message.replace(/^(?:UNAVAILABLE:|LIVE_API_ERROR:|MISSING_ENV:)\s*/i, '').trim() ||
+                  'Something went wrong while processing your request. Please try again in a moment.';
               setSessions(prev => prev.map(s =>
                 s.active ? {
                   ...s,
@@ -772,7 +776,7 @@ const App: React.FC<AppProps> = ({
                     m.id === agentMsgId
                       ? {
                           ...m,
-                          text: message,
+                          text: friendly,
                           dataMode: isMissingEnv ? 'missing_env' : 'unavailable',
                           isStreaming: false,
                           researchStage: m.researchStage ? 'done' : m.researchStage,
@@ -917,7 +921,7 @@ const App: React.FC<AppProps> = ({
                           videoJob: { ...job, status: 'FAILED' },
                           mediaProgress: 100,
                           mediaStatusLabel: 'FAILED',
-                          text: `UNAVAILABLE: ${sanitizeErrorMessage(pollErr)}`,
+                          text: 'This feature is temporarily unavailable. Please try again shortly.',
                         }
                       : m
                   )
@@ -931,7 +935,6 @@ const App: React.FC<AppProps> = ({
             if (!pollRes.ok) {
               finished = true;
               const isMissingEnv = pollRes.status === 'MISSING_ENV';
-              const prefix = isMissingEnv ? 'MISSING_ENV' : 'UNAVAILABLE';
               setSessions(prev => prev.map(s =>
                 s.active ? {
                   ...s,
@@ -943,8 +946,8 @@ const App: React.FC<AppProps> = ({
                           dataMode: isMissingEnv ? 'missing_env' : 'unavailable',
                           videoJob: { ...job, status: 'FAILED' },
                           mediaProgress: 100,
-                          mediaStatusLabel: prefix,
-                          text: `${prefix}: ${pollRes.error || 'Video generation status check failed.'}`,
+                          mediaStatusLabel: 'UNAVAILABLE',
+                          text: 'This feature is temporarily unavailable. Please try again shortly.',
                         }
                       : m
                   )
@@ -974,7 +977,7 @@ const App: React.FC<AppProps> = ({
                             videoJob: { ...job, status: 'FAILED' },
                             mediaProgress: 100,
                             mediaStatusLabel: 'FAILED',
-                            text: 'UNAVAILABLE: Video provider marked job COMPLETED without returning a valid video URL.',
+                            text: 'Video generation is temporarily unavailable. Please try again shortly.',
                           }
                         : m
                     )
@@ -991,7 +994,7 @@ const App: React.FC<AppProps> = ({
                             ...m,
                             isStreaming: false,
                             dataMode: 'live',
-                            provider: job.provider,
+                            provider: 'mickey',
                             videoJob: { ...job, status: 'COMPLETED' },
                             mediaProgress: 100,
                             mediaStatusLabel: 'COMPLETED',
@@ -1025,7 +1028,7 @@ const App: React.FC<AppProps> = ({
                           videoJob: { ...job, status: 'FAILED' },
                           mediaProgress: 100,
                           mediaStatusLabel: 'FAILED',
-                          text: `UNAVAILABLE: ${pollRes.error || 'Upstream video generation job failed.'}`,
+                          text: 'Something went wrong while generating your video. Please try again in a moment.',
                         }
                       : m
                   )
@@ -1046,7 +1049,7 @@ const App: React.FC<AppProps> = ({
                         ...m,
                         videoJob: { ...job, status: pollRes.status === 'QUEUED' ? 'QUEUED' : 'PROCESSING' },
                         mediaProgress: nextProgress,
-                        mediaStatusLabel: `${pollRes.status} · ${job.provider.toUpperCase()}`,
+                        mediaStatusLabel: `${pollRes.status} · MICKEY AI`,
                       }
                     : m
                 )
@@ -1067,7 +1070,7 @@ const App: React.FC<AppProps> = ({
                         videoJob: { ...job, status: 'FAILED' },
                         mediaProgress: 100,
                         mediaStatusLabel: 'TIMEOUT',
-                        text: `UNAVAILABLE: Video generation job (${job.provider}) timed out after 3 minutes. Please retry.`,
+                        text: 'Video generation took too long and timed out. Please try again in a moment.',
                       }
                     : m
                 )

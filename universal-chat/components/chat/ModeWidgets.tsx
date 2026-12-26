@@ -18,17 +18,16 @@ import type { ResearchStage, SearchSource, GeneratedMedia, AgentToolEvent } from
 
 export const DataModeBadge: React.FC<{ dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable'; provider?: string }> = ({
   dataMode,
-  provider,
 }) => {
   if (!dataMode) return null;
   if (dataMode === 'missing_env' || dataMode === 'preview') {
     return (
       <span
         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#120c02] border border-[#ffaa00]/45 text-[#ffaa00] font-mono text-[8.5px] font-bold uppercase tracking-[0.14em]"
-        title="Required API key is missing in Cloudflare environment variables"
+        title="This feature is temporarily unavailable"
       >
         <span className="w-1 h-1 rounded-full bg-[#ffaa00]" aria-hidden="true" />
-        MISSING_ENV
+        STANDBY
       </span>
     );
   }
@@ -36,7 +35,7 @@ export const DataModeBadge: React.FC<{ dataMode?: 'live' | 'preview' | 'missing_
     return (
       <span
         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#140507] border border-red-500/45 text-red-400 font-mono text-[8.5px] font-bold uppercase tracking-[0.14em]"
-        title="Upstream provider is currently unavailable"
+        title="This feature is temporarily unavailable"
       >
         <span className="w-1 h-1 rounded-full bg-red-400" aria-hidden="true" />
         UNAVAILABLE
@@ -46,7 +45,7 @@ export const DataModeBadge: React.FC<{ dataMode?: 'live' | 'preview' | 'missing_
   return (
     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#03120c] border border-[#00ff88]/40 text-[#00ff88] font-mono text-[8.5px] font-bold uppercase tracking-[0.14em]">
       <span className="w-1 h-1 rounded-full bg-[#00ff88]" aria-hidden="true" />
-      LIVE{provider && provider !== 'unconfigured' ? ` · ${provider.toUpperCase()}` : ''}
+      MICKEY AI
     </span>
   );
 };
@@ -122,12 +121,12 @@ export const ThinkingProcessAccordion: React.FC<{
           )}
           {showEmptyNote && (
             <p className="text-[10.5px] text-[#94a3b8] italic">
-              {note || 'No reasoning trace returned by model'}
+              {note || 'No reasoning trace available'}
             </p>
           )}
           {isStreaming && !hasTrace && !hasSteps && (
             <p className="text-[10.5px] text-[#ffaa00]/80">
-              Awaiting reasoning tokens from upstream model...
+              Thinking through your request...
             </p>
           )}
         </div>
@@ -381,9 +380,7 @@ export const GeneratedVideoCard: React.FC<{
         <div className="px-4 py-5 bg-[#020408]/95 font-mono text-[11px] text-[#ffaa00] flex items-center gap-2.5">
           <Video size={14} className="shrink-0 opacity-80" />
           <span>
-            {dataMode === 'missing_env'
-              ? 'MISSING_ENV // Configure RUNWAY_API_KEY, LUMA_API_KEY, FAL_KEY, or GEMINI_API_KEY + GEMINI_VIDEO_MODEL in Cloudflare environment variables.'
-              : 'UNAVAILABLE // Video stream URL was not returned by the provider.'}
+            Video generation is temporarily unavailable. Please try again shortly.
           </span>
         </div>
       )}
@@ -405,18 +402,19 @@ export const ToolEventPills: React.FC<{ events: AgentToolEvent[] }> = ({ events 
             ? 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00]'
             : 'bg-[#140507] border-red-500/40 text-red-300';
         const dotColor = isLive ? 'bg-[#00ff88]' : isMissing ? 'bg-[#ffaa00]' : 'bg-red-400';
+        const statusLabel = isLive ? 'DONE' : isMissing || evt.status === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'INVALID';
 
         return (
           <div
             key={`${evt.name}-${idx}`}
             className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border font-mono text-[9.5px] tracking-wide ${toneClasses}`}
-            title={evt.summary}
+            title={isLive ? evt.summary : 'Temporarily unavailable'}
           >
             <Wrench size={10} className="shrink-0 opacity-85" />
             <span className="font-bold uppercase">{evt.name}</span>
             <span className="opacity-50">·</span>
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
-            <span className="uppercase font-semibold">{evt.status}</span>
+            <span className="uppercase font-semibold">{statusLabel}</span>
           </div>
         );
       })}

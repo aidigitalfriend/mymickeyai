@@ -419,14 +419,12 @@ export const IpInfoTool: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'IPGEOLOCATION_API_KEY not configured on Cloudflare'
-              : 'IP intelligence lookup unavailable'
+            ? 'IP intelligence lookup is temporarily unavailable'
             : result?.edgeFallback
-              ? 'Cloudflare edge metadata fallback (set IPGEOLOCATION_API_KEY for full flags)'
-              : 'Live ipgeolocation.io geolocation & security intelligence'
+              ? 'Basic location metadata active'
+              : 'Live IP geolocation & security intelligence'
         }
-        detail="/api/tools/ip-info"
+        detail="Network Lookup"
       />
 
       <HudCard accent="emerald" className="p-5 space-y-4">
@@ -673,12 +671,10 @@ export const IpNetblocksTool: React.FC = () => {
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           apiError
-            ? apiError.status === 'MISSING_ENV'
-              ? 'WHOISXML_API_KEY not configured on Cloudflare'
-              : 'WhoisXML netblock lookup unavailable'
-            : 'Live WhoisXML IP netblock lookup'
+            ? 'IP netblock lookup is temporarily unavailable'
+            : 'Live IP netblock lookup'
         }
-        detail="/api/tools/ip-netblocks"
+        detail="Network Lookup"
       />
 
       <HudCard accent="violet" className="p-5 space-y-3">

@@ -99,11 +99,11 @@ export const DataSourceStrip: React.FC<SourceNoticeProps> = ({ mode, label, deta
     }`}
   >
     <div className="flex items-center gap-2 font-semibold">
-      <span>{mode === 'live' ? 'LIVE' : mode === 'unavailable' ? 'UNAVAILABLE' : 'MISSING_ENV'}</span>
+      <span>{mode === 'live' ? 'ONLINE' : 'UNAVAILABLE'}</span>
       <span className="text-slate-600">·</span>
       <span className="text-[#cbd5e1] font-normal">{label}</span>
     </div>
-    {detail && <span className="text-[#94a3b8] text-[9.5px]">{detail}</span>}
+    {detail && mode === 'live' && <span className="text-[#94a3b8] text-[9.5px]">{detail}</span>}
   </div>
 );
 
@@ -119,12 +119,16 @@ interface ApiErrorCardProps {
 export const ApiErrorCard: React.FC<ApiErrorCardProps> = ({
   status,
   message,
-  missingEnv,
   onRetry,
   loading = false,
-  endpoint,
 }) => {
   const isMissing = status === 'MISSING_ENV';
+  const heading = isMissing ? 'Temporarily Unavailable' : 'Unable to Complete Request';
+  const friendlyMessage = isMissing
+    ? 'This feature is temporarily unavailable. Please try again shortly.'
+    : message && !/MISSING_ENV|LIVE_API_ERROR|API_KEY|_TOKEN|HTTP\s+\d|status\s+\d/i.test(message)
+      ? message
+      : 'Something went wrong while processing your request. Please try again in a moment.';
   return (
     <div
       className={`rounded-xl border p-4 sm:p-5 space-y-3 bg-[#04080f]/95 ${
@@ -145,11 +149,10 @@ export const ApiErrorCard: React.FC<ApiErrorCardProps> = ({
                   isMissing ? 'text-[#ffaa00]' : 'text-red-400'
                 }`}
               >
-                {status}
+                {heading}
               </span>
-              {endpoint && <span className="text-[9.5px] text-[#64748b]">{endpoint}</span>}
             </div>
-            <p className="text-xs text-[#cbd5e1] leading-relaxed">{message}</p>
+            <p className="text-xs text-[#cbd5e1] leading-relaxed">{friendlyMessage}</p>
           </div>
         </div>
         {onRetry && (
@@ -164,19 +167,6 @@ export const ApiErrorCard: React.FC<ApiErrorCardProps> = ({
           </button>
         )}
       </div>
-      {missingEnv && missingEnv.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80 text-[10px]">
-          <span className="text-[#64748b]">Required Cloudflare bindings:</span>
-          {missingEnv.map((key) => (
-            <code
-              key={key}
-              className="px-2 py-0.5 rounded bg-[#120c02] border border-[#ffaa00]/40 text-[#ffaa00]"
-            >
-              {key}
-            </code>
-          ))}
-        </div>
-      )}
     </div>
   );
 };

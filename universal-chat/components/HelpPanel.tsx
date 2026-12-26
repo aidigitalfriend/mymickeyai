@@ -76,10 +76,11 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
         }
         const data = (await res.json()) as {
           status?: string;
-          envStatus?: { OPENAI_API_KEY?: boolean; GEMINI_API_KEY?: boolean };
+          ready?: boolean;
+          tiers?: { standard?: boolean; pro?: boolean };
         };
-        const hasAiKey = Boolean(data.envStatus?.OPENAI_API_KEY || data.envStatus?.GEMINI_API_KEY);
-        setPanelHealth(hasAiKey ? 'ONLINE' : data.status === 'MISSING_ENV' ? 'NO_KEY' : 'OFFLINE');
+        const hasAiKey = Boolean(data.ready || data.tiers?.standard || data.tiers?.pro);
+        setPanelHealth(hasAiKey ? 'ONLINE' : 'NO_KEY');
       })
       .catch(() => {
         if (active) setPanelHealth('OFFLINE');
@@ -296,20 +297,20 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
         setBugDescription('');
         setBugImages([]);
         setLastBugPayload(null);
-      } else if (data.status === 'MISSING_ENV' || (res.status === 503 && Array.isArray(data.missingEnv))) {
-        setSubmitStatus('MISSING_ENV');
-        setMissingEnvKeys(Array.isArray(data.missingEnv) ? data.missingEnv : ['RESEND_API_KEY', 'SUPPORT_WEBHOOK_URL']);
-        setSubmitError(data.error || 'Support dispatch environment variables are not configured.');
-      } else if (data.status === 'UNAVAILABLE' || res.status === 502 || res.status === 503) {
+      } else if (data.status === 'MISSING_ENV' || res.status === 503) {
         setSubmitStatus('UNAVAILABLE');
-        setSubmitError(data.error || 'Support dispatch service is currently unavailable.');
+        setMissingEnvKeys([]);
+        setSubmitError('This feature is temporarily unavailable. Please try again shortly.');
+      } else if (data.status === 'UNAVAILABLE' || res.status === 502) {
+        setSubmitStatus('UNAVAILABLE');
+        setSubmitError('Something went wrong while processing your request. Please try again in a moment.');
       } else {
-        setSubmitStatus('LIVE_API_ERROR');
-        setSubmitError(data.error || `Request failed with status ${res.status}.`);
+        setSubmitStatus('UNAVAILABLE');
+        setSubmitError('Something went wrong while processing your request. Please try again in a moment.');
       }
     } catch {
       setSubmitStatus('UNAVAILABLE');
-      setSubmitError('Unable to reach /api/support/bug-report. Check your connection and retry.');
+      setSubmitError('Something went wrong while processing your request. Please try again in a moment.');
     } finally {
       setIsSubmitting(false);
     }

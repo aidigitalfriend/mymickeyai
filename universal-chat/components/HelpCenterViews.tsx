@@ -931,7 +931,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-[0.16em] text-[10px] text-red-400">
                   <AlertTriangle size={13} />
-                  {submitStatus !== 'idle' ? submitStatus : 'LIVE_API_ERROR'}
+                  {submitStatus === 'MISSING_ENV' ? 'Temporarily Unavailable' : 'Unable to Submit'}
                 </span>
                 {onRetry && (
                   <button
@@ -945,12 +945,11 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                   </button>
                 )}
               </div>
-              <p className="text-[#cbd5e1] leading-relaxed">{submitError}</p>
-              {missingEnvKeys.length > 0 && (
-                <p className="text-[9.5px] text-[#ffaa00] font-mono">
-                  Required Cloudflare env: {missingEnvKeys.join(' or ')}
-                </p>
-              )}
+              <p className="text-[#cbd5e1] leading-relaxed">
+                {submitStatus === 'MISSING_ENV'
+                  ? 'This feature is temporarily unavailable. Please try again shortly.'
+                  : submitError}
+              </p>
             </div>
           )}
         </div>
@@ -1184,27 +1183,26 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
           { id: data.ticketId!, subject: payload.subject, status: 'OPEN', priority: payload.priority, time: 'Just now' },
           ...prev.slice(0, 4),
         ]);
-      } else if (data.status === 'MISSING_ENV' || (res.status === 503 && Array.isArray(data.missingEnv))) {
-        setApiError({
-          status: 'MISSING_ENV',
-          message: data.error || 'Support dispatch environment variables are not configured.',
-          missingEnv: Array.isArray(data.missingEnv) ? data.missingEnv : ['RESEND_API_KEY', 'SUPPORT_WEBHOOK_URL'],
-        });
-      } else if (data.status === 'UNAVAILABLE' || res.status === 502 || res.status === 503) {
+      } else if (data.status === 'MISSING_ENV' || res.status === 503) {
         setApiError({
           status: 'UNAVAILABLE',
-          message: data.error || 'Support dispatch service is currently unavailable.',
+          message: 'This feature is temporarily unavailable. Please try again shortly.',
+        });
+      } else if (data.status === 'UNAVAILABLE' || res.status === 502) {
+        setApiError({
+          status: 'UNAVAILABLE',
+          message: 'Something went wrong while processing your request. Please try again in a moment.',
         });
       } else {
         setApiError({
-          status: 'LIVE_API_ERROR',
-          message: data.error || `Request failed with status ${res.status}.`,
+          status: 'UNAVAILABLE',
+          message: 'Something went wrong while processing your request. Please try again in a moment.',
         });
       }
     } catch {
       setApiError({
         status: 'UNAVAILABLE',
-        message: 'Unable to reach /api/support/contact. Check your connection and retry.',
+        message: 'Something went wrong while processing your request. Please try again in a moment.',
       });
     } finally {
       setIsSending(false);
@@ -1557,11 +1555,6 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
                   </button>
                 </div>
                 <p className="text-[#cbd5e1] leading-relaxed">{apiError.message}</p>
-                {apiError.missingEnv && apiError.missingEnv.length > 0 && (
-                  <p className="text-[9.5px] text-[#ffaa00] font-mono">
-                    Required Cloudflare env: {apiError.missingEnv.join(' or ')}
-                  </p>
-                )}
               </div>
             )}
           </form>
@@ -1732,24 +1725,24 @@ export const StatsView: React.FC = () => {
 
       if (!res.ok) {
         setStatusData(null);
-        setProbeError(`/api/stats returned HTTP ${res.status}`);
-        appendLog('ERR', 'STATS', `GET /api/stats failed with HTTP ${res.status} (${rtt} ms)`);
+        setProbeError('Service status is temporarily unavailable. Please try again shortly.');
+        appendLog('ERR', 'STATS', `Status check failed (${rtt} ms)`);
         return;
       }
-      const data = (await res.json()) as LiveStatusResponse;
+      const data = (await res.json()) as LiveStatusResponse & { ready?: boolean; tiers?: { standard?: boolean; pro?: boolean } };
       setStatusData(data);
-      const hasAi = Boolean(data.envStatus?.OPENAI_API_KEY || data.envStatus?.GEMINI_API_KEY);
+      const hasAi = Boolean(data.ready || data.tiers?.standard || data.tiers?.pro || data.envStatus?.OPENAI_API_KEY || data.envStatus?.GEMINI_API_KEY);
       appendLog(
         hasAi ? 'OK' : 'WARN',
         'STATS',
-        `GET /api/stats ${res.status} (${rtt} ms) · provider=${data.provider || 'unconfigured'} · req=${data.metrics?.totalRequests ?? 0}`
+        `Status check OK (${rtt} ms) · requests=${data.metrics?.totalRequests ?? 0}`
       );
     } catch {
       const rtt = Math.max(0, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0));
       setProbeRttMs(rtt);
       setStatusData(null);
-      setProbeError('Unable to reach /api/stats endpoint.');
-      appendLog('ERR', 'STATS', `GET /api/stats unreachable after ${rtt} ms`);
+      setProbeError('Service status is temporarily unavailable. Please try again shortly.');
+      appendLog('ERR', 'STATS', `Status check unreachable (${rtt} ms)`);
     } finally {
       setLastUpdated(new Date().toTimeString().slice(0, 8));
       setIsRefreshing(false);
@@ -1761,16 +1754,23 @@ export const StatsView: React.FC = () => {
   }, [fetchStatus]);
 
   const reachable = Boolean(statusData);
-  const envMap = statusData?.envStatus || {};
-  const openaiState: KeyBadgeState = !reachable ? 'OFF' : envMap.OPENAI_API_KEY ? 'ON' : 'NO_KEY';
-  const geminiState: KeyBadgeState = !reachable ? 'OFF' : envMap.GEMINI_API_KEY ? 'ON' : 'NO_KEY';
+  const extendedStatus = statusData as (LiveStatusResponse & { ready?: boolean; tiers?: { standard?: boolean; pro?: boolean } }) | null;
+  const openaiState: KeyBadgeState = !reachable
+    ? 'OFF'
+    : (extendedStatus?.tiers?.standard ?? extendedStatus?.ready)
+      ? 'ON'
+      : 'NO_KEY';
+  const geminiState: KeyBadgeState = !reachable
+    ? 'OFF'
+    : (extendedStatus?.tiers?.pro ?? extendedStatus?.ready)
+      ? 'ON'
+      : 'NO_KEY';
   const hasAnyAi = openaiState === 'ON' || geminiState === 'ON';
 
   const totalRequests = reachable ? Number(statusData?.metrics?.totalRequests ?? 0) : null;
   const errorRate = reachable ? Number(statusData?.metrics?.errorRate ?? 0) : null;
   const avgMs = reachable ? Number(statusData?.metrics?.avgResponseMs ?? 0) : null;
 
-  const envEntries = Object.entries(envMap).sort(([a], [b]) => a.localeCompare(b));
   const filteredLogs = logFilter === 'ALL' ? sessionLogs : sessionLogs.filter((l) => l.level === logFilter);
 
   return (
@@ -1793,7 +1793,7 @@ export const StatsView: React.FC = () => {
                 !reachable ? 'bg-red-400' : hasAnyAi ? 'bg-[#00ff88] hc-motion animate-pulse' : 'bg-[#ffaa00]'
               }`}
             />
-            {!reachable ? 'OFFLINE' : hasAnyAi ? `LIVE // ${(statusData?.provider || 'OK').toUpperCase()}` : 'MISSING_ENV // NO_KEY'}
+            {!reachable ? 'OFFLINE' : hasAnyAi ? 'ONLINE · MICKEY AI' : 'STANDBY'}
           </span>
           <span className="text-[9.5px] text-[#64748b] uppercase tracking-wider tabular-nums">
             SYNC: <span className="text-[#cbd5e1]">{lastUpdated}</span>
@@ -1894,19 +1894,19 @@ export const StatsView: React.FC = () => {
         })}
       </div>
 
-      {/* AI Provider Key Presence (OpenAI & Gemini ONLY) */}
+      {/* Mickey AI Engine Tier Status */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {[
           {
-            name: 'OpenAI',
-            envKey: 'OPENAI_API_KEY',
+            name: 'Mickey Standard',
+            subtitle: 'Balanced Conversational Engine',
             state: openaiState,
             accentText: 'text-[#00ff88]',
             corner: 'border-[#00ff88]/75',
           },
           {
-            name: 'Gemini',
-            envKey: 'GEMINI_API_KEY',
+            name: 'Mickey Pro',
+            subtitle: 'High-Speed Reasoning Engine',
             state: geminiState,
             accentText: 'text-[#00f0ff]',
             corner: 'border-[#00f0ff]/75',
@@ -1924,49 +1924,45 @@ export const StatsView: React.FC = () => {
                   <Cpu size={15} className={p.accentText} />
                   <h3 className="text-sm font-bold text-[#e2e8f0] uppercase tracking-[0.16em]">{p.name}</h3>
                 </div>
-                <p className="text-[10px] text-[#64748b] mt-1 font-mono">{p.envKey}</p>
+                <p className="text-[10px] text-[#64748b] mt-1">{p.subtitle}</p>
               </div>
               <span className={`text-[8.5px] px-2.5 py-0.5 rounded-full border font-bold tracking-[0.18em] uppercase ${KEY_BADGE_STYLES[p.state]}`}>
-                {p.state}
+                {p.state === 'ON' ? 'ONLINE' : p.state === 'NO_KEY' ? 'STANDBY' : 'OFFLINE'}
               </span>
             </div>
             <p className="text-[10px] text-[#94a3b8] leading-relaxed">
               {p.state === 'ON'
-                ? 'Server binding detected in Cloudflare runtime. Live provider latency is measured per request.'
-                : p.state === 'NO_KEY'
-                  ? `Set ${p.envKey} in Cloudflare Dashboard environment variables to enable live ${p.name} traffic.`
-                  : 'Health probe unreachable — provider status cannot be confirmed.'}
+                ? 'Active and ready to respond.'
+                : 'This tier is temporarily unavailable. Please try again shortly.'}
             </p>
           </div>
         ))}
       </div>
 
-      {/* Optional New Relic Observability Hook */}
+      {/* Platform Health Summary */}
       <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 space-y-3">
         <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-[#00f0ff]/75" />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
-              New Relic Observability
+              Platform Monitoring
             </h3>
-            <p className="text-[10px] text-[#64748b] font-mono mt-0.5">NEW_RELIC_API_KEY</p>
+            <p className="text-[10px] text-[#64748b] mt-0.5">Live service health summary</p>
           </div>
           <span
             className={`text-[8.5px] px-2.5 py-0.5 rounded-full border font-bold tracking-[0.18em] uppercase ${
               statusData?.newRelic?.status === 'LIVE'
                 ? 'bg-[#03120c] border-[#00ff88]/45 text-[#00ff88]'
-                : statusData?.newRelic?.status === 'UNAVAILABLE'
-                  ? 'bg-[#140507] border-red-500/45 text-red-400'
-                  : 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00]'
+                : 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00]'
             }`}
           >
-            {statusData?.newRelic?.status || 'MISSING_ENV'}
+            {statusData?.newRelic?.status === 'LIVE' ? 'ONLINE' : 'STANDBY'}
           </span>
         </div>
         {statusData?.newRelic?.status === 'LIVE' ? (
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#cbd5e1]">
             <span>
-              Monitored Apps:{' '}
+              Monitored Services:{' '}
               <strong className="text-[#00ff88] tabular-nums">
                 {statusData.newRelic.applicationsCount ?? 0}
               </strong>
@@ -1980,46 +1976,8 @@ export const StatsView: React.FC = () => {
           </div>
         ) : (
           <p className="text-[10.5px] text-[#94a3b8]">
-            {statusData?.newRelic?.status === 'UNAVAILABLE'
-              ? statusData.newRelic.error || 'New Relic telemetry endpoint unreachable.'
-              : 'Configure NEW_RELIC_API_KEY in Cloudflare Dashboard environment variables to pull live application health counts.'}
+            Extended monitoring is currently on standby. Core platform checks remain active.
           </p>
-        )}
-      </div>
-
-      {/* Real Environment Binding Matrix (booleans only — no secrets) */}
-      <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 space-y-4">
-        <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-violet-400/75" />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
-            Cloudflare Env Binding Check
-          </h3>
-          <span className="text-[9px] text-[#64748b] uppercase tracking-widest">Presence Only</span>
-        </div>
-        {envEntries.length === 0 ? (
-          <p className="text-xs text-[#64748b]">No environment binding report available yet.</p>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {envEntries.map(([keyName, isSet]) => (
-              <div
-                key={keyName}
-                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#020408] border border-slate-800/80 text-[10px]"
-              >
-                <span className="font-mono text-[#cbd5e1] truncate" title={keyName}>
-                  {keyName}
-                </span>
-                <span
-                  className={`shrink-0 text-[8.5px] px-2 py-0.5 rounded border font-bold uppercase tracking-wider ${
-                    isSet
-                      ? 'bg-[#03120c] border-[#00ff88]/40 text-[#00ff88]'
-                      : 'bg-[#120c02] border-[#ffaa00]/40 text-[#ffaa00]'
-                  }`}
-                >
-                  {isSet ? 'ON' : 'NO_KEY'}
-                </span>
-              </div>
-            ))}
-          </div>
         )}
       </div>
 

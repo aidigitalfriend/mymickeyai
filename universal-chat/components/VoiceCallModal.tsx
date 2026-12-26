@@ -142,7 +142,12 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
       onAgentStopSpeaking: () => setIsAgentSpeaking(false),
       onError: (error) => {
         console.error('Voice call error:', error);
-        setErrorMessage(error);
+        const raw = String(error || '').toLowerCase();
+        const friendly =
+          raw.includes('permission') || raw.includes('notallowed') || raw.includes('microphone') || raw.includes('mic')
+            ? 'Microphone access is required for live voice. Please allow microphone permissions and try again.'
+            : 'Live voice is temporarily unavailable. Please try again shortly.';
+        setErrorMessage(friendly);
         setCallState('error');
       }
     };
@@ -151,7 +156,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
 
     const config: RealtimeVoiceConfig = {
       agentId: agentId || 'default',
-      instructions: `You are ${agentName}, a friendly conversational assistant for My Mickey AI.`,
+      instructions: `You are ${agentName} on Mickey AI.`,
       voice: agentVoice,
       turnDetection: { type: 'server_vad', threshold: 0.5, prefix_padding_ms: 300, silence_duration_ms: 600 },
       inputAudioTranscription: { model: 'whisper-1' },
@@ -166,33 +171,21 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
       );
 
       if (!session?.token || !session?.wsUrl) {
-        // Smooth preview voice call using browser speech synthesis
-        const greeting = `Hey! I'm ${agentName}. Voice call UI is live in preview mode — feel free to test mute, speaker, transcript, and call controls.`;
-        setCallState('active');
-        setIsAgentSpeaking(true);
-        setTranscript([{ role: 'agent', text: greeting }]);
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-          try {
-            window.speechSynthesis.cancel();
-            const utterance = new SpeechSynthesisUtterance(greeting);
-            utterance.onend = () => setIsAgentSpeaking(false);
-            utterance.onerror = () => setIsAgentSpeaking(false);
-            window.speechSynthesis.speak(utterance);
-          } catch {
-            window.setTimeout(() => setIsAgentSpeaking(false), 1800);
-          }
-        } else {
-          setTimeout(() => setIsAgentSpeaking(false), 1800);
-        }
+        setErrorMessage('Live voice is temporarily unavailable. Please try again shortly.');
+        setCallState('error');
         return;
       }
 
       await realtimeVoice.connect(config);
-    } catch {
-      const greeting = `Hey! I'm ${agentName}. Voice call preview is active.`;
-      setCallState('active');
-      setIsAgentSpeaking(false);
-      setTranscript([{ role: 'agent', text: greeting }]);
+    } catch (err) {
+      console.error('Voice call connect error:', err);
+      const raw = err instanceof Error ? err.message.toLowerCase() : String(err || '').toLowerCase();
+      setErrorMessage(
+        raw.includes('permission') || raw.includes('notallowed') || raw.includes('microphone')
+          ? 'Microphone access is required for live voice. Please allow microphone permissions and try again.'
+          : 'Live voice is temporarily unavailable. Please try again shortly.',
+      );
+      setCallState('error');
     }
   }, [agentId, agentVoice, agentName, currentAgentText]);
 

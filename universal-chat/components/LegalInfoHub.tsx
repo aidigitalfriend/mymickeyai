@@ -412,21 +412,21 @@ const AboutContent: React.FC = () => {
         </p>
       </div>
 
-      {/* Powered By: OpenAI & Gemini ONLY */}
+      {/* Mickey AI Engine Tiers */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 space-y-2.5">
           <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00ff88]/75" />
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#00ff88]">
               <Cpu size={15} />
-              OpenAI Engine
+              Mickey Standard
             </div>
             <span className="text-[8.5px] px-2 py-0.5 rounded-full bg-[#03120c] border border-[#00ff88]/40 text-[#00ff88] font-bold tracking-widest">
-              SUPPORTED
+              ACTIVE
             </span>
           </div>
           <p className="text-[11px] text-[#94a3b8] leading-relaxed">
-            Primary routing support for conversational chat (<span className="text-[#e2e8f0]">gpt-4o-mini</span>), voice synthesis, and realtime audio session workflows.
+            Balanced conversational intelligence designed for fast everyday chat, writing, code workflows, and live voice sessions.
           </p>
         </div>
 
@@ -435,14 +435,14 @@ const AboutContent: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#00f0ff]">
               <Sparkles size={15} />
-              Gemini Engine
+              Mickey Pro
             </div>
             <span className="text-[8.5px] px-2 py-0.5 rounded-full bg-[#031018] border border-[#00f0ff]/40 text-[#00f0ff] font-bold tracking-widest">
-              SUPPORTED
+              ACTIVE
             </span>
           </div>
           <p className="text-[11px] text-[#94a3b8] leading-relaxed">
-            High-speed reasoning and chat routing powered by <span className="text-[#e2e8f0]">gemini-2.5-flash</span> with seamless automatic fallback readiness.
+            High-speed deep reasoning and multimodal analysis engineered for complex research, planning, and creative work.
           </p>
         </div>
       </div>
@@ -471,7 +471,7 @@ const AboutContent: React.FC = () => {
         {[
           { label: 'Build Version', value: 'v2.4.9 HUD' },
           { label: 'Runtime', value: 'Next.js 16 · Node 22' },
-          { label: 'Providers', value: 'OpenAI · Gemini' },
+          { label: 'Engine', value: 'Mickey AI' },
           { label: 'Support', value: 'support@mymickey.ai' },
         ].map((stat) => (
           <div
@@ -512,7 +512,7 @@ const PaymentsContent: React.FC = () => {
       badge: 'COMING SOON',
       active: false,
       features: [
-        'Higher priority OpenAI & Gemini limits',
+        'Higher priority Mickey AI limits',
         'Persistent cross-device cloud sync',
         'Expanded realtime voice & media quotas',
         'Priority support routing',
