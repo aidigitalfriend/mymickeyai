@@ -8,7 +8,7 @@
  * Now with multimodal vision support and real-time streaming! 🔥
  */
 
-import { SettingsState, ComposerMode, ResearchStage, SearchSource, GeneratedMedia, NeuralTool } from '../types';
+import { SettingsState, ComposerMode, ResearchStage, SearchSource, GeneratedMedia, NeuralTool, VideoJobState } from '../types';
 
 export function toolToComposerMode(tool?: NeuralTool): ComposerMode {
   switch (tool) {
@@ -68,10 +68,14 @@ export interface StreamCallbacks {
   onFileOperation?: (op: FileOperation) => void;
   onAgentUI?: (event: AgentUIEvent) => void;
   onThinkingStep?: (step: string) => void;
+  onReasoning?: (delta: string) => void;
+  onThinkingMeta?: (meta: { hasReasoning: boolean; note?: string }) => void;
   onResearchStage?: (stage: ResearchStage) => void;
   onSources?: (sources: SearchSource[]) => void;
+  onNewsSignals?: (articles: unknown[]) => void;
   onMediaProgress?: (progress: number, label: string) => void;
   onMedia?: (media: GeneratedMedia) => void;
+  onVideoJob?: (job: VideoJobState) => void;
   onMeta?: (meta: { dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable'; provider?: string; mode?: ComposerMode }) => void;
 }
 
@@ -224,6 +228,17 @@ export const sendMessageStream = async (
             callbacks.onThinkingStep?.(parsed.step);
             continue;
           }
+          if (parsed.type === 'reasoning' && typeof parsed.delta === 'string') {
+            callbacks.onReasoning?.(parsed.delta);
+            continue;
+          }
+          if (parsed.type === 'thinking_meta') {
+            callbacks.onThinkingMeta?.({
+              hasReasoning: Boolean(parsed.hasReasoning),
+              note: typeof parsed.note === 'string' ? parsed.note : undefined,
+            });
+            continue;
+          }
           if (parsed.type === 'research_stage' && typeof parsed.stage === 'string') {
             callbacks.onResearchStage?.(parsed.stage as ResearchStage);
             continue;
@@ -232,12 +247,27 @@ export const sendMessageStream = async (
             callbacks.onSources?.(parsed.sources as SearchSource[]);
             continue;
           }
+          if (parsed.type === 'news_signals' && Array.isArray(parsed.articles)) {
+            callbacks.onNewsSignals?.(parsed.articles);
+            continue;
+          }
           if (parsed.type === 'media_progress') {
             callbacks.onMediaProgress?.(Number(parsed.progress) || 0, String(parsed.label || 'Rendering...'));
             continue;
           }
           if (parsed.type === 'media' && parsed.media) {
             callbacks.onMedia?.(parsed.media as GeneratedMedia);
+            continue;
+          }
+          if (parsed.type === 'video_job' && typeof parsed.jobId === 'string' && typeof parsed.provider === 'string') {
+            callbacks.onVideoJob?.({
+              jobId: parsed.jobId,
+              provider: parsed.provider,
+              status: parsed.status === 'PROCESSING' || parsed.status === 'COMPLETED' || parsed.status === 'FAILED'
+                ? parsed.status
+                : 'QUEUED',
+              prompt: typeof parsed.prompt === 'string' ? parsed.prompt : undefined,
+            });
             continue;
           }
           const content = parsed.delta || parsed.token || parsed.content;
@@ -487,12 +517,68 @@ export const extractDocumentText = async (file: File): Promise<DocumentData> => 
   };
 };
 
+export interface VideoStatusResponse {
+  ok: boolean;
+  status: 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'MISSING_ENV' | 'UNAVAILABLE';
+  videoUrl?: string;
+  error?: string;
+  missingEnv?: string[];
+}
+
+/**
+ * Poll an asynchronous video generation job via the Cloudflare-native status endpoint.
+ */
+export const pollVideoStatus = async (
+  provider: string,
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<VideoStatusResponse> => {
+  const url = `${API_BASE}/media/video-status?provider=${encodeURIComponent(provider)}&jobId=${encodeURIComponent(jobId)}`;
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+
+  const payload = await response.json().catch(() => ({})) as {
+    status?: string;
+    videoUrl?: string;
+    error?: string;
+    message?: string;
+    missingEnv?: string[];
+  };
+
+  if (!response.ok) {
+    const isMissingEnv = payload.status === 'MISSING_ENV';
+    return {
+      ok: false,
+      status: isMissingEnv ? 'MISSING_ENV' : 'UNAVAILABLE',
+      error: payload.error || payload.message || `Video status check failed (HTTP ${response.status}).`,
+      missingEnv: payload.missingEnv,
+    };
+  }
+
+  const normalized = String(payload.status || 'PROCESSING').toUpperCase();
+  const status: VideoStatusResponse['status'] =
+    normalized === 'QUEUED' || normalized === 'COMPLETED' || normalized === 'FAILED'
+      ? normalized
+      : 'PROCESSING';
+
+  return {
+    ok: true,
+    status,
+    videoUrl: typeof payload.videoUrl === 'string' ? payload.videoUrl : undefined,
+    error: typeof payload.error === 'string' ? payload.error : undefined,
+  };
+};
+
 // Alias for backwards compatibility
 export const extractPDFText = extractDocumentText;
 
 export default {
   sendMessage,
   sendMessageStream,
+  pollVideoStatus,
   formatConversationHistory,
   getAvailableProviders,
   extractPDFText,

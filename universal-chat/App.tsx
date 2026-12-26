@@ -14,10 +14,10 @@ import MapPanel, { MapLocation, MapRoute, MapTab } from './MapPanel';
 import Overlay from './components/Overlay';
 import Footer from './components/Footer';
 // Fix: Import WorkspaceMode which was missing and causing a reference error on line 312
-import { ChatSession, Message, SettingsState, NavItem, CanvasState, WorkspaceMode } from './types';
+import { ChatSession, Message, SettingsState, NavItem, CanvasState, WorkspaceMode, VideoJobState } from './types';
 import { DEFAULT_SETTINGS, NEURAL_PRESETS, PROVIDER_CONFIG } from './constants';
 import { getAgentConfig } from '../src/agents';
-import { sendMessage, sendMessageStream, formatConversationHistory, ImageData, extractDocumentText, FileOperation, AgentUIEvent } from './services/chatService';
+import { sendMessage, sendMessageStream, pollVideoStatus, formatConversationHistory, ImageData, extractDocumentText, FileOperation, AgentUIEvent } from './services/chatService';
 import { sessionService } from './services/sessionService';
 import { sessionApiService } from './services/sessionApiService';
 
@@ -528,11 +528,13 @@ const App: React.FC<AppProps> = ({
       timestamp: new Date().toLocaleTimeString(),
       isStreaming: true,
       mode: activeComposerMode,
-      ...(activeComposerMode === 'web-search' || activeComposerMode === 'deep-search'
-        ? { researchStage: 'querying' as const }
-        : {}),
+      ...(activeComposerMode === 'deep-search'
+        ? { researchStage: 'planning' as const }
+        : activeComposerMode === 'web-search'
+          ? { researchStage: 'searching' as const }
+          : {}),
       ...(activeComposerMode === 'create-image' || activeComposerMode === 'create-video'
-        ? { mediaProgress: 8, mediaStatusLabel: activeComposerMode === 'create-video' ? 'Initializing video synth...' : 'Initializing image synth...' }
+        ? { mediaProgress: 8, mediaStatusLabel: activeComposerMode === 'create-video' ? 'Submitting video job...' : 'Initializing image synth...' }
         : {}),
     };
 
@@ -575,7 +577,8 @@ const App: React.FC<AppProps> = ({
       } else {
         // Use streaming API for text-only requests
         console.log('[Chat] Starting streaming response...');
-        const chatStartTime = Date.now();
+        const requestSignal = abortControllerRef.current.signal;
+        const videoJobHolder: { current: VideoJobState | null } = { current: null };
 
         await sendMessageStream(
           text,
@@ -614,6 +617,30 @@ const App: React.FC<AppProps> = ({
                   messages: s.messages.map(m =>
                     m.id === agentMsgId
                       ? { ...m, thinkingSteps: [...(m.thinkingSteps || []), step] }
+                      : m
+                  )
+                } : s
+              ));
+            },
+            onReasoning: (delta: string) => {
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId
+                      ? { ...m, reasoningTrace: (m.reasoningTrace || '') + delta, hasReasoning: true }
+                      : m
+                  )
+                } : s
+              ));
+            },
+            onThinkingMeta: (meta) => {
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId
+                      ? { ...m, hasReasoning: meta.hasReasoning, thinkingNote: meta.note }
                       : m
                   )
                 } : s
@@ -678,9 +705,28 @@ const App: React.FC<AppProps> = ({
                 } : s
               ));
             },
+            onVideoJob: (job: VideoJobState) => {
+              videoJobHolder.current = job;
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId
+                      ? {
+                          ...m,
+                          videoJob: job,
+                          mediaProgress: 20,
+                          mediaStatusLabel: `QUEUED · ${job.provider.toUpperCase()}`,
+                        }
+                      : m
+                  )
+                } : s
+              ));
+            },
             onComplete: (fullText: string, provider: string, meta) => {
               console.log(`[My Mickey AI] Streaming complete from: ${provider}`);
-              // Set final complete text and mark done
+              const keepStreamingForVideo = Boolean(videoJobHolder.current && !requestSignal.aborted);
+              // Set final complete text and mark done (unless async video polling follows)
               setSessions(prev => prev.map(s =>
                 s.active ? {
                   ...s,
@@ -689,7 +735,7 @@ const App: React.FC<AppProps> = ({
                       ? {
                           ...m,
                           text: fullText,
-                          isStreaming: false,
+                          isStreaming: keepStreamingForVideo,
                           provider: provider || m.provider,
                           dataMode: meta?.dataMode ?? m.dataMode,
                           mode: meta?.mode ?? m.mode,
@@ -809,6 +855,211 @@ const App: React.FC<AppProps> = ({
           persistSessionId,
           persistUserId
         );
+
+        // If the backend queued an async video job, poll until COMPLETED / FAILED / abort / timeout
+        const queuedVideoJob = videoJobHolder.current;
+        if (queuedVideoJob && !requestSignal.aborted) {
+          const job: VideoJobState = queuedVideoJob;
+          const maxAttempts = 45;
+          const pollIntervalMs = 4000;
+          const waitWithAbort = (ms: number) =>
+            new Promise<void>((resolve) => {
+              if (requestSignal.aborted) {
+                resolve();
+                return;
+              }
+              const timer = window.setTimeout(() => {
+                requestSignal.removeEventListener('abort', onAbort);
+                resolve();
+              }, ms);
+              const onAbort = () => {
+                window.clearTimeout(timer);
+                resolve();
+              };
+              requestSignal.addEventListener('abort', onAbort, { once: true });
+            });
+
+          let finished = false;
+          for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            await waitWithAbort(pollIntervalMs);
+            if (requestSignal.aborted) return;
+
+            let pollRes;
+            try {
+              pollRes = await pollVideoStatus(job.provider, job.jobId, requestSignal);
+            } catch (pollErr: any) {
+              if (pollErr?.name === 'AbortError' || requestSignal.aborted) return;
+              finished = true;
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId
+                      ? {
+                          ...m,
+                          isStreaming: false,
+                          dataMode: 'unavailable',
+                          videoJob: { ...job, status: 'FAILED' },
+                          mediaProgress: 100,
+                          mediaStatusLabel: 'FAILED',
+                          text: `UNAVAILABLE: ${sanitizeErrorMessage(pollErr)}`,
+                        }
+                      : m
+                  )
+                } : s
+              ));
+              break;
+            }
+
+            if (requestSignal.aborted) return;
+
+            if (!pollRes.ok) {
+              finished = true;
+              const isMissingEnv = pollRes.status === 'MISSING_ENV';
+              const prefix = isMissingEnv ? 'MISSING_ENV' : 'UNAVAILABLE';
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId
+                      ? {
+                          ...m,
+                          isStreaming: false,
+                          dataMode: isMissingEnv ? 'missing_env' : 'unavailable',
+                          videoJob: { ...job, status: 'FAILED' },
+                          mediaProgress: 100,
+                          mediaStatusLabel: prefix,
+                          text: `${prefix}: ${pollRes.error || 'Video generation status check failed.'}`,
+                        }
+                      : m
+                  )
+                } : s
+              ));
+              break;
+            }
+
+            if (pollRes.status === 'COMPLETED') {
+              finished = true;
+              const rawUrl = pollRes.videoUrl || '';
+              const isPlayable =
+                rawUrl.startsWith('https://') ||
+                rawUrl.startsWith('http://') ||
+                rawUrl.startsWith('data:video/') ||
+                rawUrl.startsWith('blob:');
+              if (!isPlayable) {
+                setSessions(prev => prev.map(s =>
+                  s.active ? {
+                    ...s,
+                    messages: s.messages.map(m =>
+                      m.id === agentMsgId
+                        ? {
+                            ...m,
+                            isStreaming: false,
+                            dataMode: 'unavailable',
+                            videoJob: { ...job, status: 'FAILED' },
+                            mediaProgress: 100,
+                            mediaStatusLabel: 'FAILED',
+                            text: 'UNAVAILABLE: Video provider marked job COMPLETED without returning a valid video URL.',
+                          }
+                        : m
+                    )
+                  } : s
+                ));
+              } else {
+                const videoPrompt = job.prompt || text;
+                setSessions(prev => prev.map(s =>
+                  s.active ? {
+                    ...s,
+                    messages: s.messages.map(m =>
+                      m.id === agentMsgId
+                        ? {
+                            ...m,
+                            isStreaming: false,
+                            dataMode: 'live',
+                            provider: job.provider,
+                            videoJob: { ...job, status: 'COMPLETED' },
+                            mediaProgress: 100,
+                            mediaStatusLabel: 'COMPLETED',
+                            media: {
+                              kind: 'video',
+                              url: rawUrl,
+                              prompt: videoPrompt,
+                              alt: 'Generated Video',
+                            },
+                            text: `Generated video for: **"${videoPrompt.slice(0, 140)}"**`,
+                          }
+                        : m
+                    )
+                  } : s
+                ));
+              }
+              break;
+            }
+
+            if (pollRes.status === 'FAILED') {
+              finished = true;
+              setSessions(prev => prev.map(s =>
+                s.active ? {
+                  ...s,
+                  messages: s.messages.map(m =>
+                    m.id === agentMsgId
+                      ? {
+                          ...m,
+                          isStreaming: false,
+                          dataMode: 'unavailable',
+                          videoJob: { ...job, status: 'FAILED' },
+                          mediaProgress: 100,
+                          mediaStatusLabel: 'FAILED',
+                          text: `UNAVAILABLE: ${pollRes.error || 'Upstream video generation job failed.'}`,
+                        }
+                      : m
+                  )
+                } : s
+              ));
+              break;
+            }
+
+            const nextProgress = pollRes.status === 'QUEUED'
+              ? Math.min(34, 20 + attempt * 2)
+              : Math.min(92, 35 + attempt * 2);
+            setSessions(prev => prev.map(s =>
+              s.active ? {
+                ...s,
+                messages: s.messages.map(m =>
+                  m.id === agentMsgId
+                    ? {
+                        ...m,
+                        videoJob: { ...job, status: pollRes.status === 'QUEUED' ? 'QUEUED' : 'PROCESSING' },
+                        mediaProgress: nextProgress,
+                        mediaStatusLabel: `${pollRes.status} · ${job.provider.toUpperCase()}`,
+                      }
+                    : m
+                )
+              } : s
+            ));
+          }
+
+          if (!finished && !requestSignal.aborted) {
+            setSessions(prev => prev.map(s =>
+              s.active ? {
+                ...s,
+                messages: s.messages.map(m =>
+                  m.id === agentMsgId
+                    ? {
+                        ...m,
+                        isStreaming: false,
+                        dataMode: 'unavailable',
+                        videoJob: { ...job, status: 'FAILED' },
+                        mediaProgress: 100,
+                        mediaStatusLabel: 'TIMEOUT',
+                        text: `UNAVAILABLE: Video generation job (${job.provider}) timed out after 3 minutes. Please retry.`,
+                      }
+                    : m
+                )
+              } : s
+            ));
+          }
+        }
       }
 
     } catch (error: any) {

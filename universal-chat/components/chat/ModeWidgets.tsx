@@ -50,12 +50,33 @@ export const DataModeBadge: React.FC<{ dataMode?: 'live' | 'preview' | 'missing_
   );
 };
 
-export const ThinkingProcessAccordion: React.FC<{ steps: string[]; isStreaming?: boolean }> = ({
+export const ThinkingProcessAccordion: React.FC<{
+  steps?: string[];
+  reasoningTrace?: string;
+  isStreaming?: boolean;
+  hasReasoning?: boolean;
+  note?: string;
+}> = ({
   steps,
+  reasoningTrace,
   isStreaming,
+  hasReasoning,
+  note,
 }) => {
   const [expanded, setExpanded] = useState(Boolean(isStreaming));
-  if (!steps || steps.length === 0) return null;
+  const hasSteps = Boolean(steps && steps.length > 0);
+  const hasTrace = Boolean(reasoningTrace && reasoningTrace.trim().length > 0);
+  const showEmptyNote = !isStreaming && !hasSteps && !hasTrace && hasReasoning === false;
+
+  if (!isStreaming && !hasSteps && !hasTrace && !showEmptyNote) return null;
+
+  const badgeText = hasTrace
+    ? `${reasoningTrace!.length.toLocaleString()} chars`
+    : hasSteps
+      ? `${steps!.length} ${steps!.length === 1 ? 'step' : 'steps'}`
+      : isStreaming
+        ? 'reasoning...'
+        : 'no trace';
 
   return (
     <div className="mb-3 rounded-lg border border-amber-400/30 bg-[#090602]/95 overflow-hidden">
@@ -73,22 +94,41 @@ export const ThinkingProcessAccordion: React.FC<{ steps: string[]; isStreaming?:
           <Brain size={13} className={isStreaming ? 'animate-pulse' : ''} />
           <span>Thinking Process</span>
           <span className="text-[#94a3b8] font-normal normal-case tracking-normal">
-            ({steps.length} {steps.length === 1 ? 'step' : 'steps'})
+            ({badgeText})
           </span>
         </span>
         {isStreaming && <Loader2 size={12} className="text-[#ffaa00] animate-spin shrink-0" />}
       </button>
 
       {expanded && (
-        <div className="px-3 pb-3 pt-1.5 border-t border-amber-400/15 space-y-1.5 font-mono text-[11px] text-[#cbd5e1]">
-          {steps.map((step, i) => (
-            <div key={i} className="flex items-start gap-2 leading-relaxed">
-              <span className="text-[#ffaa00]/80 tabular-nums shrink-0 text-[10px] mt-0.5">
-                0{i + 1}
-              </span>
-              <span>{step}</span>
+        <div className="px-3 pb-3 pt-2 border-t border-amber-400/15 space-y-2 font-mono text-[11px] text-[#cbd5e1]">
+          {hasTrace && (
+            <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[#e2e8f0]/90 max-h-64 overflow-y-auto pr-1">
+              {reasoningTrace}
+            </pre>
+          )}
+          {hasSteps && (
+            <div className="space-y-1.5">
+              {steps!.map((step, i) => (
+                <div key={i} className="flex items-start gap-2 leading-relaxed">
+                  <span className="text-[#ffaa00]/80 tabular-nums shrink-0 text-[10px] mt-0.5">
+                    0{i + 1}
+                  </span>
+                  <span>{step}</span>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
+          {showEmptyNote && (
+            <p className="text-[10.5px] text-[#94a3b8] italic">
+              {note || 'No reasoning trace returned by model'}
+            </p>
+          )}
+          {isStreaming && !hasTrace && !hasSteps && (
+            <p className="text-[10.5px] text-[#ffaa00]/80">
+              Awaiting reasoning tokens from upstream model...
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -96,7 +136,8 @@ export const ThinkingProcessAccordion: React.FC<{ steps: string[]; isStreaming?:
 };
 
 const RESEARCH_STAGES: Array<{ id: ResearchStage; label: string }> = [
-  { id: 'querying', label: 'Querying' },
+  { id: 'planning', label: 'Planning' },
+  { id: 'searching', label: 'Searching' },
   { id: 'analyzing', label: 'Analyzing' },
   { id: 'synthesizing', label: 'Synthesizing' },
 ];
@@ -116,7 +157,10 @@ export const ResearchProgressCard: React.FC<{
     );
   }
 
-  const activeIdx = stage === 'done' ? 3 : RESEARCH_STAGES.findIndex((s) => s.id === stage);
+  const normalizedStage: ResearchStage = stage === 'querying' ? 'searching' : stage;
+  const activeIdx = normalizedStage === 'done'
+    ? RESEARCH_STAGES.length
+    : RESEARCH_STAGES.findIndex((s) => s.id === normalizedStage);
 
   return (
     <div className="mb-3 p-3 rounded-lg bg-[#0b0614]/95 border border-violet-400/35 space-y-2">
@@ -124,10 +168,10 @@ export const ResearchProgressCard: React.FC<{
         <Layers size={12} className="animate-pulse" />
         <span>Deep Research Pipeline</span>
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {RESEARCH_STAGES.map((st, idx) => {
-          const done = idx < activeIdx || stage === 'done';
-          const active = idx === activeIdx && stage !== 'done';
+          const done = idx < activeIdx || normalizedStage === 'done';
+          const active = idx === activeIdx && normalizedStage !== 'done';
           return (
             <div
               key={st.id}
@@ -163,35 +207,53 @@ export const SourceCitationCards: React.FC<{ sources: SearchSource[]; onOpenPort
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {sources.map((src, i) => {
           const safeHref = /^https?:\/\//i.test(src.url) ? src.url : '#';
+          const sourceTag = src.source ? src.source.toUpperCase() : null;
           return (
-            <a
+            <div
               key={`${safeHref}-${i}`}
-              href={safeHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => {
-                if (onOpenPortal && safeHref !== '#') {
-                  e.preventDefault();
-                  onOpenPortal(safeHref);
-                }
-              }}
               className="group relative flex flex-col gap-1 p-2.5 rounded-lg bg-[#02060c]/95 border border-slate-800/90 hover:border-[#00f0ff]/50 transition-all text-left"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[9px] text-[#00f0ff] uppercase tracking-wider truncate">
                   [{i + 1}] {src.domain || 'source'}
                 </span>
-                <ExternalLink size={10} className="text-[#475569] group-hover:text-[#00f0ff] shrink-0" />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {sourceTag && (
+                    <span className="font-mono text-[8px] px-1 py-0.5 rounded bg-[#031018] border border-slate-700/80 text-[#94a3b8] uppercase tracking-wider">
+                      {sourceTag}
+                    </span>
+                  )}
+                  {onOpenPortal && safeHref !== '#' && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenPortal(safeHref)}
+                      className="font-mono text-[8px] px-1.5 py-0.5 rounded bg-[#031018] border border-[#00f0ff]/35 text-[#00f0ff] hover:bg-[#062030] uppercase tracking-wider transition-colors"
+                      title="Open in Portal"
+                    >
+                      Portal
+                    </button>
+                  )}
+                </div>
               </div>
-              <p className="text-[11px] font-medium text-[#e2e8f0] group-hover:text-white line-clamp-1">
-                {src.title}
-              </p>
-              {src.snippet && (
-                <p className="text-[10px] text-[#64748b] line-clamp-2 leading-snug">
-                  {src.snippet}
-                </p>
-              )}
-            </a>
+              <a
+                href={safeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex flex-col gap-1 focus:outline-none"
+              >
+                <div className="flex items-start justify-between gap-1.5">
+                  <p className="text-[11px] font-medium text-[#e2e8f0] group-hover:text-white line-clamp-1">
+                    {src.title}
+                  </p>
+                  <ExternalLink size={10} className="text-[#475569] group-hover:text-[#00f0ff] shrink-0 mt-0.5" />
+                </div>
+                {src.snippet && (
+                  <p className="text-[10px] text-[#64748b] line-clamp-2 leading-snug">
+                    {src.snippet}
+                  </p>
+                )}
+              </a>
+            </div>
           );
         })}
       </div>
@@ -319,7 +381,7 @@ export const GeneratedVideoCard: React.FC<{
           <Video size={14} className="shrink-0 opacity-80" />
           <span>
             {dataMode === 'missing_env'
-              ? 'MISSING_ENV // Configure VIDEO_API_KEY in Cloudflare environment variables to generate video.'
+              ? 'MISSING_ENV // Configure RUNWAY_API_KEY, LUMA_API_KEY, FAL_KEY, or GEMINI_API_KEY + GEMINI_VIDEO_MODEL in Cloudflare environment variables.'
               : 'UNAVAILABLE // Video stream URL was not returned by the provider.'}
           </span>
         </div>

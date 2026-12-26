@@ -319,12 +319,41 @@ function parseMessages(input: Record<string, unknown>): AiMessage[] {
   return messages;
 }
 
+interface CallChatOptions {
+  provider?: string;
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+  reasoning?: boolean;
+}
+
+interface ParsedThinkingResult {
+  reasoning: string;
+  answer: string;
+}
+
+function splitThinkTags(raw: string): ParsedThinkingResult {
+  const thinkMatches = Array.from(raw.matchAll(/<think>([\s\S]*?)<\/think>/gi));
+  if (thinkMatches.length === 0) return { reasoning: '', answer: raw };
+  const reasoning = thinkMatches.map(m => m[1].trim()).filter(Boolean).join('\n\n');
+  const answer = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  return { reasoning, answer };
+}
+
+function isGeminiThinkingModel(model: string): boolean {
+  return /^gemini-2\.5|^gemini-3|^gemini-.*thinking/i.test(model);
+}
+
+function isOpenAiReasoningModel(model: string): boolean {
+  return /^o[134](-|$)|^gpt-5/i.test(model);
+}
+
 async function callGeminiChat(
   env: EnvMap,
   apiKey: string,
   messages: AiMessage[],
-  options: { model?: string; temperature?: number; maxTokens?: number },
-): Promise<{ provider: 'gemini'; text: string } | null> {
+  options: CallChatOptions,
+): Promise<{ provider: 'gemini'; text: string; reasoning?: string } | null> {
   const model =
     options.model && options.model.startsWith('gemini')
       ? options.model
@@ -336,68 +365,120 @@ async function callGeminiChat(
   const contents = messages
     .filter(m => m.role !== 'system')
     .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
-  const body: Record<string, unknown> = {
-    contents,
-    generationConfig: {
-      temperature: options.temperature ?? 0.7,
-      maxOutputTokens: options.maxTokens ?? 2048,
-    },
+  const generationConfig: Record<string, unknown> = {
+    temperature: options.temperature ?? 0.7,
+    maxOutputTokens: options.maxTokens ?? 2048,
   };
+  if (options.reasoning && isGeminiThinkingModel(model)) {
+    generationConfig.thinkingConfig = { includeThoughts: true, thinkingBudget: 2048 };
+  }
+  const body: Record<string, unknown> = { contents, generationConfig };
   if (system) body.system_instruction = { parts: [{ text: system }] };
   const baseUrl = envBaseUrl(env, 'GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta');
   const response = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(45_000),
   });
   if (!response.ok) return null;
   const data = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
   };
-  const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || '';
-  return text ? { provider: 'gemini', text } : null;
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  let reasoning = '';
+  let text = '';
+  for (const part of parts) {
+    if (!part.text) continue;
+    if (part.thought) reasoning += part.text;
+    else text += part.text;
+  }
+  if (!reasoning) {
+    const split = splitThinkTags(text);
+    reasoning = split.reasoning;
+    text = split.answer;
+  }
+  return text ? { provider: 'gemini', text, ...(reasoning ? { reasoning } : {}) } : null;
 }
 
 async function callOpenAiChat(
   env: EnvMap,
   apiKey: string,
   messages: AiMessage[],
-  options: { model?: string; temperature?: number; maxTokens?: number },
-): Promise<{ provider: 'openai'; text: string } | null> {
+  options: CallChatOptions,
+): Promise<{ provider: 'openai'; text: string; reasoning?: string } | null> {
   const model =
     options.model && (options.model.startsWith('gpt-') || options.model.startsWith('o'))
       ? options.model
       : getEnv(env, 'OPENAI_CHAT_MODEL') || 'gpt-4o-mini';
   const openAiBaseUrl = envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
+  const isReasoner = isOpenAiReasoningModel(model);
+  const payload: Record<string, unknown> = {
+    model,
+    messages,
+  };
+  if (isReasoner) {
+    payload.max_completion_tokens = options.maxTokens ?? 4096;
+    if (options.reasoning) payload.reasoning_effort = 'medium';
+  } else {
+    payload.temperature = options.temperature ?? 0.7;
+    payload.max_tokens = options.maxTokens ?? 2048;
+  }
   const response = await fetch(`${openAiBaseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: options.temperature ?? 0.7,
-      max_tokens: options.maxTokens ?? 2048,
-    }),
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(45_000),
   });
   if (!response.ok) return null;
   const data = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: string; reasoning_content?: string } }>;
   };
-  const text = data.choices?.[0]?.message?.content || '';
-  return text ? { provider: 'openai', text } : null;
+  const msg = data.choices?.[0]?.message;
+  const rawText = msg?.content || '';
+  const directReasoning = typeof msg?.reasoning_content === 'string' ? msg.reasoning_content : '';
+  const split = directReasoning ? { reasoning: directReasoning, answer: rawText } : splitThinkTags(rawText);
+  return split.answer
+    ? { provider: 'openai', text: split.answer, ...(split.reasoning ? { reasoning: split.reasoning } : {}) }
+    : null;
 }
 
 type UpstreamResult =
-  | { ok: true; provider: 'gemini' | 'openai'; text: string }
+  | { ok: true; provider: 'gemini' | 'openai'; text: string; reasoning?: string }
   | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
+
+function resolveStrictProvider(provider?: string): 'gemini' | 'openai' | null {
+  const normalized = String(provider || '').toLowerCase().trim();
+  if (normalized === 'gemini' || normalized === 'google') return 'gemini';
+  if (normalized === 'openai') return 'openai';
+  return null;
+}
 
 async function callUpstreamChat(
   env: EnvMap,
   messages: AiMessage[],
-  options: { provider?: string; model?: string; temperature?: number; maxTokens?: number },
+  options: CallChatOptions,
 ): Promise<UpstreamResult> {
   const geminiKey = getEnv(env, 'GEMINI_API_KEY');
   const openaiKey = getEnv(env, 'OPENAI_API_KEY');
+  const strict = resolveStrictProvider(options.provider);
+
+  if (strict === 'gemini' && !geminiKey) {
+    return {
+      ok: false,
+      status: 'MISSING_ENV',
+      missingEnv: ['GEMINI_API_KEY'],
+      error: 'MISSING_ENV: Configure GEMINI_API_KEY in Cloudflare Dashboard to use the selected Gemini provider.',
+    };
+  }
+  if (strict === 'openai' && !openaiKey) {
+    return {
+      ok: false,
+      status: 'MISSING_ENV',
+      missingEnv: ['OPENAI_API_KEY'],
+      error: 'MISSING_ENV: Configure OPENAI_API_KEY in Cloudflare Dashboard to use the selected OpenAI provider.',
+    };
+  }
   if (!geminiKey && !openaiKey) {
     return {
       ok: false,
@@ -407,9 +488,7 @@ async function callUpstreamChat(
     };
   }
 
-  const requested = String(options.provider || '').toLowerCase().trim();
-  const order: Array<'gemini' | 'openai'> =
-    requested === 'gemini' || requested === 'google' ? ['gemini', 'openai'] : ['openai', 'gemini'];
+  const order: Array<'gemini' | 'openai'> = strict ? [strict] : openaiKey ? ['openai', 'gemini'] : ['gemini'];
 
   for (const provider of order) {
     try {
@@ -422,15 +501,210 @@ async function callUpstreamChat(
         if (result) return { ok: true, ...result };
       }
     } catch {
-      // Try next configured provider
+      // Surface honest UNAVAILABLE below
     }
   }
 
   return {
     ok: false,
     status: 'UNAVAILABLE',
-    error: 'UNAVAILABLE: Configured AI provider(s) did not return a valid response.',
+    error: strict
+      ? `UNAVAILABLE: Selected ${strict === 'gemini' ? 'Gemini' : 'OpenAI'} provider did not return a valid response.`
+      : 'UNAVAILABLE: Configured AI provider(s) did not return a valid response.',
   };
+}
+
+async function consumeSseEvents(
+  body: ReadableStream<Uint8Array>,
+  onData: (data: string) => void,
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      pending += decoder.decode(value || new Uint8Array(), { stream: !done });
+      const blocks = pending.split(/\r?\n\r?\n/);
+      pending = done ? '' : blocks.pop() || '';
+      for (const block of blocks) {
+        const data = block
+          .split(/\r?\n/)
+          .filter(line => line.startsWith('data:'))
+          .map(line => line.slice(5).trimStart())
+          .join('\n');
+        if (data && data !== '[DONE]') onData(data);
+      }
+      if (done) break;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function streamProviderChat(
+  env: EnvMap,
+  messages: AiMessage[],
+  options: CallChatOptions,
+  callbacks: {
+    onMeta: (provider: 'gemini' | 'openai') => void;
+    onText: (delta: string) => void;
+    onReasoning?: (delta: string) => void;
+  },
+): Promise<{ ok: true; provider: 'gemini' | 'openai'; hasReasoning: boolean } | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string }> {
+  const geminiKey = getEnv(env, 'GEMINI_API_KEY');
+  const openaiKey = getEnv(env, 'OPENAI_API_KEY');
+  const strict = resolveStrictProvider(options.provider);
+
+  if (strict === 'gemini' && !geminiKey) {
+    return {
+      ok: false,
+      status: 'MISSING_ENV',
+      missingEnv: ['GEMINI_API_KEY'],
+      error: 'MISSING_ENV: Configure GEMINI_API_KEY in Cloudflare Dashboard to use the selected Gemini provider.',
+    };
+  }
+  if (strict === 'openai' && !openaiKey) {
+    return {
+      ok: false,
+      status: 'MISSING_ENV',
+      missingEnv: ['OPENAI_API_KEY'],
+      error: 'MISSING_ENV: Configure OPENAI_API_KEY in Cloudflare Dashboard to use the selected OpenAI provider.',
+    };
+  }
+  if (!geminiKey && !openaiKey) {
+    return {
+      ok: false,
+      status: 'MISSING_ENV',
+      missingEnv: ['OPENAI_API_KEY', 'GEMINI_API_KEY'],
+      error: 'MISSING_ENV: Configure OPENAI_API_KEY or GEMINI_API_KEY in Cloudflare Dashboard.',
+    };
+  }
+
+  const chosen: 'gemini' | 'openai' = strict || (openaiKey ? 'openai' : 'gemini');
+
+  if (chosen === 'gemini' && geminiKey) {
+    const model =
+      options.model && options.model.startsWith('gemini')
+        ? options.model
+        : getEnv(env, 'GEMINI_CHAT_MODEL') || 'gemini-2.5-flash';
+    const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n');
+    const contents = messages
+      .filter(m => m.role !== 'system')
+      .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+    const generationConfig: Record<string, unknown> = {
+      temperature: options.temperature ?? 0.7,
+      maxOutputTokens: options.maxTokens ?? 2048,
+    };
+    if (options.reasoning && isGeminiThinkingModel(model)) {
+      generationConfig.thinkingConfig = { includeThoughts: true, thinkingBudget: 2048 };
+    }
+    const payload: Record<string, unknown> = { contents, generationConfig };
+    if (system) payload.system_instruction = { parts: [{ text: system }] };
+    const baseUrl = envBaseUrl(env, 'GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta');
+    try {
+      const res = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!res.ok || !res.body) {
+        return { ok: false, status: 'UNAVAILABLE', error: `UNAVAILABLE: Gemini API responded with status ${res.status}.` };
+      }
+      callbacks.onMeta('gemini');
+      let hasReasoning = false;
+      let emittedText = false;
+      await consumeSseEvents(res.body, (data) => {
+        try {
+          const parsed = JSON.parse(data) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+          };
+          const parts = parsed.candidates?.[0]?.content?.parts || [];
+          for (const part of parts) {
+            if (!part.text) continue;
+            if (part.thought) {
+              hasReasoning = true;
+              callbacks.onReasoning?.(part.text);
+            } else {
+              emittedText = true;
+              callbacks.onText(part.text);
+            }
+          }
+        } catch {
+          // Skip malformed SSE chunk
+        }
+      });
+      if (!emittedText && !hasReasoning) {
+        return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: Gemini returned an empty stream.' };
+      }
+      return { ok: true, provider: 'gemini', hasReasoning };
+    } catch {
+      return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: Gemini stream request failed.' };
+    }
+  }
+
+  if (chosen === 'openai' && openaiKey) {
+    const model =
+      options.model && (options.model.startsWith('gpt-') || options.model.startsWith('o'))
+        ? options.model
+        : getEnv(env, 'OPENAI_CHAT_MODEL') || 'gpt-4o-mini';
+    const openAiBaseUrl = envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
+    const isReasoner = isOpenAiReasoningModel(model);
+    const payload: Record<string, unknown> = {
+      model,
+      messages,
+      stream: true,
+    };
+    if (isReasoner) {
+      payload.max_completion_tokens = options.maxTokens ?? 4096;
+      if (options.reasoning) payload.reasoning_effort = 'medium';
+    } else {
+      payload.temperature = options.temperature ?? 0.7;
+      payload.max_tokens = options.maxTokens ?? 2048;
+    }
+    try {
+      const res = await fetch(`${openAiBaseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!res.ok || !res.body) {
+        return { ok: false, status: 'UNAVAILABLE', error: `UNAVAILABLE: OpenAI API responded with status ${res.status}.` };
+      }
+      callbacks.onMeta('openai');
+      let hasReasoning = false;
+      let emittedText = false;
+      await consumeSseEvents(res.body, (data) => {
+        try {
+          const parsed = JSON.parse(data) as {
+            choices?: Array<{ delta?: { content?: string; reasoning_content?: string } }>;
+          };
+          const delta = parsed.choices?.[0]?.delta;
+          if (!delta) return;
+          if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
+            hasReasoning = true;
+            callbacks.onReasoning?.(delta.reasoning_content);
+          }
+          if (typeof delta.content === 'string' && delta.content) {
+            emittedText = true;
+            callbacks.onText(delta.content);
+          }
+        } catch {
+          // Skip malformed SSE chunk
+        }
+      });
+      if (!emittedText && !hasReasoning) {
+        return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: OpenAI returned an empty stream.' };
+      }
+      return { ok: true, provider: 'openai', hasReasoning };
+    } catch {
+      return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: OpenAI stream request failed.' };
+    }
+  }
+
+  return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: No configured AI provider could stream this request.' };
 }
 
 type ComposerMode = 'chat' | 'web-search' | 'deep-search' | 'thinking' | 'create-image' | 'create-video';
@@ -445,31 +719,106 @@ function normalizeComposerMode(body: Record<string, unknown>): ComposerMode {
   return 'chat';
 }
 
+type SearchSourceProvider = 'tavily' | 'brave' | 'serper' | 'newsapi' | 'gemini-grounding';
+
 interface SearchSourceItem {
   title: string;
   url: string;
   snippet: string;
   domain: string;
+  source: SearchSourceProvider;
 }
 
 type SearchResult =
-  | { ok: true; sources: SearchSourceItem[]; provider: 'tavily' | 'brave' | 'serper' }
+  | { ok: true; sources: SearchSourceItem[]; provider: SearchSourceProvider }
   | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
 
-async function runLiveWebSearch(env: EnvMap, query: string, maxResults = 4): Promise<SearchResult> {
+function safeUrlDomain(rawUrl: string): string {
+  try { return new URL(rawUrl).hostname.replace(/^www\./, ''); } catch { return 'web'; }
+}
+
+async function runGeminiSearchGrounding(
+  env: EnvMap,
+  query: string,
+  preferredModel?: string,
+): Promise<{ ok: true; sources: SearchSourceItem[]; groundedText: string } | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; error: string }> {
+  const geminiKey = getEnv(env, 'GEMINI_API_KEY');
+  if (!geminiKey) {
+    return { ok: false, status: 'MISSING_ENV', error: 'GEMINI_API_KEY is not configured for Search Grounding.' };
+  }
+  const model =
+    preferredModel && preferredModel.startsWith('gemini')
+      ? preferredModel
+      : getEnv(env, 'GEMINI_CHAT_MODEL') || 'gemini-2.5-flash';
+  const baseUrl = envBaseUrl(env, 'GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta');
+  try {
+    const res = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: query.slice(0, 500) }] }],
+        tools: [{ google_search: {} }],
+      }),
+      signal: AbortSignal.timeout(18_000),
+    });
+    if (!res.ok) {
+      return { ok: false, status: 'UNAVAILABLE', error: `Gemini Search Grounding responded with status ${res.status}.` };
+    }
+    const data = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+        groundingMetadata?: {
+          groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+          groundingSupports?: Array<{ segment?: { text?: string }; groundingChunkIndices?: number[] }>;
+        };
+      }>;
+    };
+    const candidate = data.candidates?.[0];
+    const chunks = candidate?.groundingMetadata?.groundingChunks || [];
+    const supports = candidate?.groundingMetadata?.groundingSupports || [];
+    const sources: SearchSourceItem[] = [];
+    chunks.forEach((chunk, idx) => {
+      const uri = chunk.web?.uri;
+      if (!uri || !/^https?:\/\//i.test(uri)) return;
+      const snippet = supports
+        .filter(s => Array.isArray(s.groundingChunkIndices) && s.groundingChunkIndices.includes(idx))
+        .map(s => s.segment?.text || '')
+        .filter(Boolean)
+        .join(' ')
+        .slice(0, 200);
+      sources.push({
+        title: String(chunk.web?.title || safeUrlDomain(uri)).slice(0, 120),
+        url: uri,
+        snippet,
+        domain: safeUrlDomain(uri),
+        source: 'gemini-grounding',
+      });
+    });
+    const groundedText = candidate?.content?.parts?.map(p => p.text || '').join('').trim() || '';
+    if (sources.length === 0) {
+      return { ok: false, status: 'UNAVAILABLE', error: 'Gemini Search Grounding returned no cited sources.' };
+    }
+    return { ok: true, sources, groundedText };
+  } catch {
+    return { ok: false, status: 'UNAVAILABLE', error: 'Gemini Search Grounding request failed.' };
+  }
+}
+
+async function runLiveWebSearch(env: EnvMap, query: string, maxResults = 4, preferredModel?: string): Promise<SearchResult> {
   const safeQuery = query.slice(0, 300).trim();
   if (!safeQuery) return { ok: false, status: 'UNAVAILABLE', error: 'A search query is required.' };
 
   const tavilyKey = getEnv(env, 'TAVILY_API_KEY');
   const braveKey = getEnv(env, 'BRAVE_SEARCH_API_KEY');
   const serperKey = getEnv(env, 'SERPER_API_KEY');
+  const geminiKey = getEnv(env, 'GEMINI_API_KEY');
 
-  if (!tavilyKey && !braveKey && !serperKey) {
+  if (!tavilyKey && !braveKey && !serperKey && !geminiKey) {
     return {
       ok: false,
       status: 'MISSING_ENV',
-      missingEnv: ['TAVILY_API_KEY', 'BRAVE_SEARCH_API_KEY', 'SERPER_API_KEY'],
-      error: 'MISSING_ENV: Configure TAVILY_API_KEY, BRAVE_SEARCH_API_KEY, or SERPER_API_KEY in Cloudflare Dashboard.',
+      missingEnv: ['TAVILY_API_KEY', 'BRAVE_SEARCH_API_KEY', 'SERPER_API_KEY', 'GEMINI_API_KEY'],
+      error: 'MISSING_ENV: Configure TAVILY_API_KEY, BRAVE_SEARCH_API_KEY, SERPER_API_KEY, NEWS_API_KEY, or GEMINI_API_KEY (Search Grounding) in Cloudflare Dashboard.',
     };
   }
 
@@ -479,22 +828,20 @@ async function runLiveWebSearch(env: EnvMap, query: string, maxResults = 4): Pro
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ api_key: tavilyKey, query: safeQuery, max_results: maxResults }),
+        signal: AbortSignal.timeout(10_000),
       });
       if (res.ok) {
         const data = (await res.json()) as { results?: Array<{ title?: string; url?: string; content?: string }> };
         const items = (data.results || [])
           .filter(r => typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
           .slice(0, maxResults)
-          .map(r => {
-            let domain = 'web';
-            try { domain = new URL(r.url!).hostname.replace(/^www\./, ''); } catch { domain = 'web'; }
-            return {
-              title: String(r.title || domain).slice(0, 120),
-              url: r.url!,
-              snippet: String(r.content || '').slice(0, 180),
-              domain,
-            };
-          });
+          .map(r => ({
+            title: String(r.title || safeUrlDomain(r.url!)).slice(0, 120),
+            url: r.url!,
+            snippet: String(r.content || '').slice(0, 200),
+            domain: safeUrlDomain(r.url!),
+            source: 'tavily' as const,
+          }));
         if (items.length > 0) return { ok: true, sources: items, provider: 'tavily' };
       }
     } catch {
@@ -507,6 +854,7 @@ async function runLiveWebSearch(env: EnvMap, query: string, maxResults = 4): Pro
       const braveBaseUrl = envBaseUrl(env, 'BRAVE_SEARCH_API_BASE_URL', 'https://api.search.brave.com/res/v1');
       const res = await fetch(`${braveBaseUrl}/web/search?q=${encodeURIComponent(safeQuery)}&count=${maxResults}`, {
         headers: { 'X-Subscription-Token': braveKey, Accept: 'application/json' },
+        signal: AbortSignal.timeout(10_000),
       });
       if (res.ok) {
         const data = (await res.json()) as {
@@ -515,16 +863,13 @@ async function runLiveWebSearch(env: EnvMap, query: string, maxResults = 4): Pro
         const items = (data.web?.results || [])
           .filter(r => typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
           .slice(0, maxResults)
-          .map(r => {
-            let domain = 'web';
-            try { domain = new URL(r.url!).hostname.replace(/^www\./, ''); } catch { domain = 'web'; }
-            return {
-              title: String(r.title || domain).slice(0, 120),
-              url: r.url!,
-              snippet: String(r.description || '').slice(0, 180),
-              domain,
-            };
-          });
+          .map(r => ({
+            title: String(r.title || safeUrlDomain(r.url!)).slice(0, 120),
+            url: r.url!,
+            snippet: String(r.description || '').slice(0, 200),
+            domain: safeUrlDomain(r.url!),
+            source: 'brave' as const,
+          }));
         if (items.length > 0) return { ok: true, sources: items, provider: 'brave' };
       }
     } catch {
@@ -538,33 +883,38 @@ async function runLiveWebSearch(env: EnvMap, query: string, maxResults = 4): Pro
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-API-KEY': serperKey },
         body: JSON.stringify({ q: safeQuery, num: maxResults }),
+        signal: AbortSignal.timeout(10_000),
       });
       if (res.ok) {
         const data = (await res.json()) as { organic?: Array<{ title?: string; link?: string; snippet?: string }> };
         const items = (data.organic || [])
           .filter(r => typeof r.link === 'string' && /^https?:\/\//i.test(r.link))
           .slice(0, maxResults)
-          .map(r => {
-            let domain = 'web';
-            try { domain = new URL(r.link!).hostname.replace(/^www\./, ''); } catch { domain = 'web'; }
-            return {
-              title: String(r.title || domain).slice(0, 120),
-              url: r.link!,
-              snippet: String(r.snippet || '').slice(0, 180),
-              domain,
-            };
-          });
+          .map(r => ({
+            title: String(r.title || safeUrlDomain(r.link!)).slice(0, 120),
+            url: r.link!,
+            snippet: String(r.snippet || '').slice(0, 200),
+            domain: safeUrlDomain(r.link!),
+            source: 'serper' as const,
+          }));
         if (items.length > 0) return { ok: true, sources: items, provider: 'serper' };
       }
     } catch {
-      // Fall through to unavailable
+      // Try Gemini Grounding fallback
+    }
+  }
+
+  if (geminiKey) {
+    const grounded = await runGeminiSearchGrounding(env, safeQuery, preferredModel);
+    if (grounded.ok) {
+      return { ok: true, sources: grounded.sources.slice(0, maxResults), provider: 'gemini-grounding' };
     }
   }
 
   return {
     ok: false,
     status: 'UNAVAILABLE',
-    error: 'UNAVAILABLE: Search provider returned no results.',
+    error: 'UNAVAILABLE: Search providers returned no verified citations.',
   };
 }
 
@@ -633,36 +983,335 @@ async function fetchNewsSignals(env: EnvMap, query: string, maxResults = 5): Pro
 }
 
 type ImageResult =
-  | { ok: true; url: string; provider: 'openai' }
+  | { ok: true; url: string; provider: 'openai' | 'gemini' }
   | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
 
-async function generateLiveImage(env: EnvMap, prompt: string): Promise<ImageResult> {
+function isSafeImagePayload(url: string): boolean {
+  return /^https:\/\//i.test(url) || /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(url);
+}
+
+async function generateLiveImage(env: EnvMap, prompt: string, preferredProvider?: string): Promise<ImageResult> {
+  const safePrompt = prompt.trim().slice(0, 1000);
+  if (!safePrompt) {
+    return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: A non-empty image prompt is required.' };
+  }
   const openaiKey = getEnv(env, 'OPENAI_API_KEY');
-  if (!openaiKey) {
+  const geminiKey = getEnv(env, 'GEMINI_API_KEY');
+  if (!openaiKey && !geminiKey) {
     return {
       ok: false,
       status: 'MISSING_ENV',
-      missingEnv: ['OPENAI_API_KEY'],
-      error: 'MISSING_ENV: Configure OPENAI_API_KEY in Cloudflare Dashboard for live image generation.',
+      missingEnv: ['OPENAI_API_KEY', 'GEMINI_API_KEY'],
+      error: 'MISSING_ENV: Configure OPENAI_API_KEY or GEMINI_API_KEY in Cloudflare Dashboard for live image generation.',
     };
   }
-  try {
-    const model = getEnv(env, 'OPENAI_IMAGE_MODEL') || 'gpt-image-1';
-    const res = await fetch(`${envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/images/generations`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
-      body: JSON.stringify({ model, prompt: prompt.slice(0, 1000), n: 1, size: '1024x1024' }),
-    });
-    if (!res.ok) {
-      return { ok: false, status: 'UNAVAILABLE', error: `UNAVAILABLE: Image API responded with status ${res.status}.` };
+
+  const strict = resolveStrictProvider(preferredProvider);
+  const order: Array<'openai' | 'gemini'> =
+    strict === 'gemini' ? ['gemini', 'openai'] : ['openai', 'gemini'];
+
+  let lastError = 'Image generation request failed.';
+  for (const provider of order) {
+    if (provider === 'openai' && openaiKey) {
+      try {
+        const model = getEnv(env, 'OPENAI_IMAGE_MODEL') || 'gpt-image-1';
+        const res = await fetch(`${envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/images/generations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+          body: JSON.stringify({ model, prompt: safePrompt, n: 1, size: '1024x1024' }),
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (!res.ok) {
+          lastError = `OpenAI Image API responded with status ${res.status}.`;
+          continue;
+        }
+        const data = (await res.json()) as { data?: Array<{ url?: string; b64_json?: string }> };
+        const first = data.data?.[0];
+        if (first?.url && isSafeImagePayload(first.url)) return { ok: true, url: first.url, provider: 'openai' };
+        if (first?.b64_json) return { ok: true, url: `data:image/png;base64,${first.b64_json}`, provider: 'openai' };
+        lastError = 'OpenAI Image API returned an empty payload.';
+      } catch {
+        lastError = 'OpenAI Image API request failed.';
+      }
     }
-    const data = (await res.json()) as { data?: Array<{ url?: string; b64_json?: string }> };
-    const first = data.data?.[0];
-    if (first?.url) return { ok: true, url: first.url, provider: 'openai' };
-    if (first?.b64_json) return { ok: true, url: `data:image/png;base64,${first.b64_json}`, provider: 'openai' };
-    return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: Image API returned an empty payload.' };
+    if (provider === 'gemini' && geminiKey) {
+      try {
+        const model = getEnv(env, 'GEMINI_IMAGE_MODEL') || 'gemini-2.5-flash-image';
+        const baseUrl = envBaseUrl(env, 'GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta');
+        const res = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: safePrompt }] }],
+            generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+          }),
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (!res.ok) {
+          lastError = `Gemini Image API responded with status ${res.status}.`;
+          continue;
+        }
+        const data = (await res.json()) as {
+          candidates?: Array<{
+            content?: {
+              parts?: Array<{ inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string } }>;
+            };
+          }>;
+        };
+        const parts = data.candidates?.[0]?.content?.parts || [];
+        for (const part of parts) {
+          const inline = part.inlineData || part.inline_data;
+          const b64 = inline?.data;
+          const mime = (inline as { mimeType?: string; mime_type?: string } | undefined)?.mimeType
+            || (inline as { mime_type?: string } | undefined)?.mime_type
+            || 'image/png';
+          if (b64 && /^image\/(png|jpeg|jpg|webp|gif)$/i.test(mime)) {
+            return { ok: true, url: `data:${mime};base64,${b64}`, provider: 'gemini' };
+          }
+        }
+        lastError = 'Gemini Image API returned no image payload.';
+      } catch {
+        lastError = 'Gemini Image API request failed.';
+      }
+    }
+  }
+
+  return { ok: false, status: 'UNAVAILABLE', error: `UNAVAILABLE: ${lastError}` };
+}
+
+type VideoProvider = 'runway' | 'luma' | 'fal' | 'gemini-veo';
+type VideoJobStatus = 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+
+type VideoSubmitResult =
+  | { ok: true; jobId: string; provider: VideoProvider; status: VideoJobStatus }
+  | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
+
+type VideoPollResult =
+  | { ok: true; jobId: string; provider: VideoProvider; status: VideoJobStatus; videoUrl?: string; error?: string }
+  | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
+
+const SAFE_VIDEO_JOB_ID_RE = /^[a-zA-Z0-9._:/-]{4,220}$/;
+
+function isSafeHttpsUrl(raw: unknown): raw is string {
+  return typeof raw === 'string' && /^https:\/\//i.test(raw);
+}
+
+async function submitLiveVideoJob(env: EnvMap, prompt: string): Promise<VideoSubmitResult> {
+  const safePrompt = prompt.trim().slice(0, 800);
+  if (!safePrompt) {
+    return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: A non-empty video prompt is required.' };
+  }
+  const runwayKey = getEnv(env, 'RUNWAY_API_KEY');
+  const lumaKey = getEnv(env, 'LUMA_API_KEY');
+  const falKey = getEnv(env, 'FAL_KEY');
+  const geminiKey = getEnv(env, 'GEMINI_API_KEY');
+  const geminiVideoModel = getEnv(env, 'GEMINI_VIDEO_MODEL');
+
+  if (!runwayKey && !lumaKey && !falKey && !(geminiKey && geminiVideoModel)) {
+    return {
+      ok: false,
+      status: 'MISSING_ENV',
+      missingEnv: ['RUNWAY_API_KEY', 'LUMA_API_KEY', 'FAL_KEY', 'GEMINI_VIDEO_MODEL'],
+      error: 'MISSING_ENV: Configure RUNWAY_API_KEY, LUMA_API_KEY, FAL_KEY, or GEMINI_VIDEO_MODEL (with GEMINI_API_KEY) in Cloudflare Dashboard to enable async video generation.',
+    };
+  }
+
+  if (runwayKey) {
+    try {
+      const res = await fetch('https://api.dev.runwayml.com/v1/text_to_video', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${runwayKey}`,
+          'X-Runway-Version': '2024-11-06',
+        },
+        body: JSON.stringify({ model: 'veo3.1_fast', promptText: safePrompt, ratio: '1280:720', duration: 5 }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (res.ok) {
+        const d = (await res.json()) as { id?: string };
+        if (d.id && SAFE_VIDEO_JOB_ID_RE.test(d.id)) {
+          return { ok: true, jobId: d.id, provider: 'runway', status: 'QUEUED' };
+        }
+      }
+      return { ok: false, status: 'UNAVAILABLE', error: `UNAVAILABLE: Runway API responded with status ${res.status}.` };
+    } catch {
+      return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: Runway video submission failed.' };
+    }
+  }
+
+  if (lumaKey) {
+    try {
+      const res = await fetch('https://api.lumalabs.ai/dream-machine/v1/generations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${lumaKey}` },
+        body: JSON.stringify({ prompt: safePrompt, aspect_ratio: '16:9' }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (res.ok) {
+        const d = (await res.json()) as { id?: string };
+        if (d.id && SAFE_VIDEO_JOB_ID_RE.test(d.id)) {
+          return { ok: true, jobId: d.id, provider: 'luma', status: 'QUEUED' };
+        }
+      }
+      return { ok: false, status: 'UNAVAILABLE', error: `UNAVAILABLE: Luma API responded with status ${res.status}.` };
+    } catch {
+      return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: Luma video submission failed.' };
+    }
+  }
+
+  if (falKey) {
+    try {
+      const res = await fetch('https://queue.fal.run/fal-ai/kling-video/v1.6/standard/text-to-video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Key ${falKey}` },
+        body: JSON.stringify({ prompt: safePrompt, duration: '5', aspect_ratio: '16:9' }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (res.ok) {
+        const d = (await res.json()) as { request_id?: string };
+        if (d.request_id && SAFE_VIDEO_JOB_ID_RE.test(d.request_id)) {
+          return { ok: true, jobId: d.request_id, provider: 'fal', status: 'QUEUED' };
+        }
+      }
+      return { ok: false, status: 'UNAVAILABLE', error: `UNAVAILABLE: Fal API responded with status ${res.status}.` };
+    } catch {
+      return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: Fal video submission failed.' };
+    }
+  }
+
+  if (geminiKey && geminiVideoModel) {
+    try {
+      const baseUrl = envBaseUrl(env, 'GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta');
+      const res = await fetch(`${baseUrl}/models/${encodeURIComponent(geminiVideoModel)}:predictLongRunning`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+        body: JSON.stringify({ instances: [{ prompt: safePrompt }] }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (res.ok) {
+        const d = (await res.json()) as { name?: string };
+        if (d.name && SAFE_VIDEO_JOB_ID_RE.test(d.name)) {
+          return { ok: true, jobId: d.name, provider: 'gemini-veo', status: 'QUEUED' };
+        }
+      }
+      return { ok: false, status: 'UNAVAILABLE', error: `UNAVAILABLE: Gemini Veo API responded with status ${res.status}.` };
+    } catch {
+      return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: Gemini Veo video submission failed.' };
+    }
+  }
+
+  return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: No video provider accepted the job.' };
+}
+
+async function pollLiveVideoJob(env: EnvMap, provider: VideoProvider, jobId: string): Promise<VideoPollResult> {
+  if (!SAFE_VIDEO_JOB_ID_RE.test(jobId) || jobId.includes('..')) {
+    return { ok: false, status: 'UNAVAILABLE', error: 'Invalid video job identifier.' };
+  }
+
+  if (provider === 'runway') {
+    const key = getEnv(env, 'RUNWAY_API_KEY');
+    if (!key) return { ok: false, status: 'MISSING_ENV', missingEnv: ['RUNWAY_API_KEY'], error: 'RUNWAY_API_KEY is missing.' };
+    try {
+      const res = await fetch(`https://api.dev.runwayml.com/v1/tasks/${encodeURIComponent(jobId)}`, {
+        headers: { Authorization: `Bearer ${key}`, 'X-Runway-Version': '2024-11-06' },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) return { ok: false, status: 'UNAVAILABLE', error: `Runway task poll returned HTTP ${res.status}.` };
+      const d = (await res.json()) as { status?: string; output?: string[]; failure?: string };
+      const raw = String(d.status || '').toUpperCase();
+      if (raw === 'SUCCEEDED') {
+        const videoUrl = isSafeHttpsUrl(d.output?.[0]) ? d.output![0] : undefined;
+        return { ok: true, jobId, provider, status: videoUrl ? 'COMPLETED' : 'FAILED', videoUrl, ...(videoUrl ? {} : { error: 'Runway returned no video URL.' }) };
+      }
+      if (raw === 'FAILED' || raw === 'CANCELLED') {
+        return { ok: true, jobId, provider, status: 'FAILED', error: d.failure || 'Runway video generation failed.' };
+      }
+      return { ok: true, jobId, provider, status: raw === 'PENDING' ? 'QUEUED' : 'PROCESSING' };
+    } catch {
+      return { ok: false, status: 'UNAVAILABLE', error: 'Runway status check failed.' };
+    }
+  }
+
+  if (provider === 'luma') {
+    const key = getEnv(env, 'LUMA_API_KEY');
+    if (!key) return { ok: false, status: 'MISSING_ENV', missingEnv: ['LUMA_API_KEY'], error: 'LUMA_API_KEY is missing.' };
+    try {
+      const res = await fetch(`https://api.lumalabs.ai/dream-machine/v1/generations/${encodeURIComponent(jobId)}`, {
+        headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) return { ok: false, status: 'UNAVAILABLE', error: `Luma status poll returned HTTP ${res.status}.` };
+      const d = (await res.json()) as { state?: string; assets?: { video?: string }; failure_reason?: string };
+      const state = String(d.state || '').toLowerCase();
+      if (state === 'completed') {
+        const videoUrl = isSafeHttpsUrl(d.assets?.video) ? d.assets!.video : undefined;
+        return { ok: true, jobId, provider, status: videoUrl ? 'COMPLETED' : 'FAILED', videoUrl, ...(videoUrl ? {} : { error: 'Luma returned no video URL.' }) };
+      }
+      if (state === 'failed') {
+        return { ok: true, jobId, provider, status: 'FAILED', error: d.failure_reason || 'Luma video generation failed.' };
+      }
+      return { ok: true, jobId, provider, status: state === 'queued' ? 'QUEUED' : 'PROCESSING' };
+    } catch {
+      return { ok: false, status: 'UNAVAILABLE', error: 'Luma status check failed.' };
+    }
+  }
+
+  if (provider === 'fal') {
+    const key = getEnv(env, 'FAL_KEY');
+    if (!key) return { ok: false, status: 'MISSING_ENV', missingEnv: ['FAL_KEY'], error: 'FAL_KEY is missing.' };
+    try {
+      const statusRes = await fetch(
+        `https://queue.fal.run/fal-ai/kling-video/requests/${encodeURIComponent(jobId)}/status`,
+        { headers: { Authorization: `Key ${key}` }, signal: AbortSignal.timeout(10_000) },
+      );
+      if (!statusRes.ok) return { ok: false, status: 'UNAVAILABLE', error: `Fal status poll returned HTTP ${statusRes.status}.` };
+      const s = (await statusRes.json()) as { status?: string };
+      const st = String(s.status || '').toUpperCase();
+      if (st === 'COMPLETED') {
+        const resultRes = await fetch(
+          `https://queue.fal.run/fal-ai/kling-video/requests/${encodeURIComponent(jobId)}`,
+          { headers: { Authorization: `Key ${key}` }, signal: AbortSignal.timeout(10_000) },
+        );
+        if (!resultRes.ok) return { ok: false, status: 'UNAVAILABLE', error: `Fal result fetch returned HTTP ${resultRes.status}.` };
+        const result = (await resultRes.json()) as { video?: { url?: string } };
+        const videoUrl = isSafeHttpsUrl(result.video?.url) ? result.video!.url : undefined;
+        return { ok: true, jobId, provider, status: videoUrl ? 'COMPLETED' : 'FAILED', videoUrl, ...(videoUrl ? {} : { error: 'Fal returned no video URL.' }) };
+      }
+      if (st === 'FAILED') return { ok: true, jobId, provider, status: 'FAILED', error: 'Fal video generation failed.' };
+      return { ok: true, jobId, provider, status: st === 'IN_QUEUE' ? 'QUEUED' : 'PROCESSING' };
+    } catch {
+      return { ok: false, status: 'UNAVAILABLE', error: 'Fal status check failed.' };
+    }
+  }
+
+  const geminiKey = getEnv(env, 'GEMINI_API_KEY');
+  if (!geminiKey) return { ok: false, status: 'MISSING_ENV', missingEnv: ['GEMINI_API_KEY'], error: 'GEMINI_API_KEY is missing.' };
+  try {
+    const baseUrl = envBaseUrl(env, 'GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta');
+    const cleanPath = jobId.replace(/^\/+/, '');
+    if (!/^models\/[a-zA-Z0-9._-]+\/operations\/[a-zA-Z0-9._-]+$/.test(cleanPath)) {
+      return { ok: false, status: 'UNAVAILABLE', error: 'Invalid Veo operation path.' };
+    }
+    const res = await fetch(`${baseUrl}/${cleanPath}`, {
+      headers: { 'x-goog-api-key': geminiKey },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { ok: false, status: 'UNAVAILABLE', error: `Gemini Veo poll returned HTTP ${res.status}.` };
+    const d = (await res.json()) as {
+      done?: boolean;
+      error?: { message?: string };
+      response?: { generateVideoResponse?: { generatedSamples?: Array<{ video?: { uri?: string } }> } };
+    };
+    if (d.error) return { ok: true, jobId, provider, status: 'FAILED', error: d.error.message || 'Veo generation failed.' };
+    if (d.done) {
+      const uri = d.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri;
+      const videoUrl = isSafeHttpsUrl(uri) ? uri : undefined;
+      return { ok: true, jobId, provider, status: videoUrl ? 'COMPLETED' : 'FAILED', videoUrl, ...(videoUrl ? {} : { error: 'Veo returned no playable video URL.' }) };
+    }
+    return { ok: true, jobId, provider, status: 'PROCESSING' };
   } catch {
-    return { ok: false, status: 'UNAVAILABLE', error: 'UNAVAILABLE: Image generation request failed.' };
+    return { ok: false, status: 'UNAVAILABLE', error: 'Gemini Veo status check failed.' };
   }
 }
 
@@ -708,40 +1357,51 @@ async function handleChat(request: Request, env: EnvMap, body: Record<string, un
   const requestedModel = String(body.model || settings?.model || '');
   const userPrompt = messages[messages.length - 1]?.content?.trim() || '';
 
-  if (wantsStream && mode !== 'chat') {
+  if (wantsStream) {
     return buildSseStream(
       async send => {
-        if (mode === 'web-search' || mode === 'deep-search') {
-          send({ type: 'research_stage', stage: 'querying' });
-          const maxCount = mode === 'deep-search' ? 6 : 4;
+        if (mode === 'chat') {
+          const streamRes = await streamProviderChat(
+            env,
+            messages,
+            { provider: requestedProvider, model: requestedModel, temperature, maxTokens },
+            {
+              onMeta: (provider) => send({ type: 'meta', dataMode: 'live', provider, mode }),
+              onText: (delta) => send({ [streamField]: delta }),
+            },
+          );
+          if (!streamRes.ok) {
+            const dataMode = streamRes.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
+            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: streamRes.status });
+            send({ [streamField]: streamRes.error });
+          }
+          return;
+        }
+
+        if (mode === 'web-search') {
+          send({ type: 'research_stage', stage: 'searching' });
           const [searchResult, newsResult] = await Promise.all([
-            runLiveWebSearch(env, userPrompt, maxCount),
-            getEnv(env, 'NEWS_API_KEY')
-              ? fetchNewsSignals(env, userPrompt, mode === 'deep-search' ? 5 : 3)
-              : Promise.resolve(null),
+            runLiveWebSearch(env, userPrompt, 5, requestedModel),
+            getEnv(env, 'NEWS_API_KEY') ? fetchNewsSignals(env, userPrompt, 3) : Promise.resolve(null),
           ]);
 
           const mergedSources: SearchSourceItem[] = [];
           const seenUrls = new Set<string>();
           if (searchResult.ok) {
             for (const s of searchResult.sources) {
-              if (!seenUrls.has(s.url)) {
-                seenUrls.add(s.url);
-                mergedSources.push(s);
-              }
+              if (!seenUrls.has(s.url)) { seenUrls.add(s.url); mergedSources.push(s); }
             }
           }
           const newsArticles = newsResult && newsResult.ok ? newsResult.articles : [];
           for (const a of newsArticles) {
             if (!seenUrls.has(a.url)) {
               seenUrls.add(a.url);
-              let domain = a.source;
-              try { domain = new URL(a.url).hostname.replace(/^www\./, ''); } catch { domain = a.source; }
               mergedSources.push({
-                title: `[News] ${a.title}`.slice(0, 120),
+                title: a.title.slice(0, 120),
                 url: a.url,
                 snippet: a.description,
-                domain,
+                domain: safeUrlDomain(a.url),
+                source: 'newsapi',
               });
             }
           }
@@ -751,81 +1411,226 @@ async function handleChat(request: Request, env: EnvMap, body: Record<string, un
               !searchResult.ok &&
               searchResult.status === 'MISSING_ENV' &&
               (!newsResult || (!newsResult.ok && newsResult.status === 'MISSING_ENV'));
-            const dataMode = isMissing ? 'missing_env' : 'unavailable';
-            const statusCode = isMissing ? 'MISSING_ENV' : 'UNAVAILABLE';
-            const errMsg = !searchResult.ok ? searchResult.error : 'UNAVAILABLE: Search providers returned no results.';
-            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: statusCode });
+            send({
+              type: 'meta',
+              dataMode: isMissing ? 'missing_env' : 'unavailable',
+              provider: 'unconfigured',
+              mode,
+              status: isMissing ? 'MISSING_ENV' : 'UNAVAILABLE',
+            });
             send({ type: 'sources', sources: [] });
             send({ type: 'research_stage', stage: 'done' });
-            send({ [streamField]: errMsg });
+            send({ [streamField]: !searchResult.ok ? searchResult.error : 'UNAVAILABLE: Search providers returned no verified citations.' });
             return;
           }
 
-          if (mode === 'deep-search') send({ type: 'research_stage', stage: 'analyzing' });
           send({ type: 'sources', sources: mergedSources });
-          if (newsArticles.length > 0) {
-            send({ type: 'news_signals', articles: newsArticles });
-          }
-          if (mode === 'deep-search') send({ type: 'research_stage', stage: 'synthesizing' });
+          if (newsArticles.length > 0) send({ type: 'news_signals', articles: newsArticles });
+          send({ type: 'research_stage', stage: 'synthesizing' });
 
           const context = mergedSources
-            .map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`)
+            .map((s, i) => `[${i + 1}] ${s.title} (${s.url} · ${s.source}): ${s.snippet}`)
             .join('\n');
-          const promptPrefix =
-            mode === 'deep-search'
-              ? 'Write a structured Deep Research brief with Executive Summary, Key Findings, and Recommendations citing [1..N]:'
-              : 'Answer using the web and news sources below and cite source numbers like [1]:';
 
-          const upstream = await callUpstreamChat(
+          const streamRes = await streamProviderChat(
             env,
             [
               ...messages.slice(0, -1),
-              { role: 'user', content: `${promptPrefix}\n\n${context}\n\nQuery: ${userPrompt}` },
+              { role: 'user', content: `Answer accurately using ONLY the live search citations below. Include inline citation markers like [1], [2].\n\n${context}\n\nQuery: ${userPrompt}` },
             ],
-            { provider: requestedProvider, model: requestedModel, temperature, maxTokens },
+            { provider: requestedProvider, model: requestedModel, temperature: Math.min(temperature, 0.5), maxTokens },
+            {
+              onMeta: (provider) => send({ type: 'meta', dataMode: 'live', provider, mode }),
+              onText: (delta) => send({ [streamField]: delta }),
+            },
           );
-
-          if (!upstream.ok) {
-            const dataMode = upstream.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
-            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: upstream.status });
-            send({ type: 'research_stage', stage: 'done' });
-            send({ [streamField]: upstream.error });
-            return;
+          if (!streamRes.ok) {
+            send({
+              type: 'meta',
+              dataMode: streamRes.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable',
+              provider: 'unconfigured',
+              mode,
+              status: streamRes.status,
+            });
+            send({ [streamField]: streamRes.error });
           }
-
-          send({ type: 'meta', dataMode: 'live', provider: upstream.provider, mode });
           send({ type: 'research_stage', stage: 'done' });
-          send({ [streamField]: upstream.text });
           return;
         }
 
-        if (mode === 'thinking') {
-          send({ type: 'thinking_step', step: 'Routing reasoning prompt to configured AI provider...' });
-          const upstream = await callUpstreamChat(
+        if (mode === 'deep-search') {
+          send({ type: 'research_stage', stage: 'planning' });
+
+          // Phase 1: Expand query into 2-3 focused sub-queries using configured AI provider
+          let plannedQueries: string[] = [userPrompt];
+          const planRes = await callUpstreamChat(
             env,
             [
               {
                 role: 'system',
-                content: 'Analyze the request carefully step-by-step and return a clear, structured final response.',
+                content: 'Generate 3 concise, distinct web search queries to thoroughly research the user question. Return ONLY a JSON array of 3 strings.',
               },
-              ...messages,
+              { role: 'user', content: userPrompt },
             ],
-            { provider: requestedProvider, model: requestedModel, temperature, maxTokens },
+            { provider: requestedProvider, model: requestedModel, temperature: 0.2, maxTokens: 180 },
           );
-          if (!upstream.ok) {
-            const dataMode = upstream.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
-            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: upstream.status });
-            send({ [streamField]: upstream.error });
+          if (!planRes.ok && planRes.status === 'MISSING_ENV') {
+            send({ type: 'meta', dataMode: 'missing_env', provider: 'unconfigured', mode, status: 'MISSING_ENV' });
+            send({ type: 'sources', sources: [] });
+            send({ type: 'research_stage', stage: 'done' });
+            send({ [streamField]: planRes.error });
             return;
           }
-          send({ type: 'meta', dataMode: 'live', provider: upstream.provider, mode });
-          send({ [streamField]: upstream.text });
+          if (planRes.ok) {
+            try {
+              const jsonMatch = planRes.text.match(/\[[\s\S]*?\]/);
+              if (jsonMatch) {
+                const arr = JSON.parse(jsonMatch[0]) as unknown[];
+                const valid = arr.filter((q): q is string => typeof q === 'string' && q.trim().length > 2).slice(0, 3);
+                if (valid.length > 0) plannedQueries = valid;
+              }
+            } catch {
+              // Keep primary query
+            }
+          }
+
+          // Phase 2: Multi-source parallel retrieval
+          send({ type: 'research_stage', stage: 'searching' });
+          const searchCalls = plannedQueries.map(q => runLiveWebSearch(env, q, 4, requestedModel));
+          const newsPromise = getEnv(env, 'NEWS_API_KEY') ? fetchNewsSignals(env, userPrompt, 5) : Promise.resolve(null);
+          const [searchResults, newsResult] = await Promise.all([Promise.all(searchCalls), newsPromise]);
+
+          const mergedSources: SearchSourceItem[] = [];
+          const seenUrls = new Set<string>();
+          let anyMissingEnv = false;
+          let firstErr = '';
+          for (const sr of searchResults) {
+            if (sr.ok) {
+              for (const s of sr.sources) {
+                if (!seenUrls.has(s.url) && mergedSources.length < 12) {
+                  seenUrls.add(s.url);
+                  mergedSources.push(s);
+                }
+              }
+            } else {
+              if (sr.status === 'MISSING_ENV') anyMissingEnv = true;
+              if (!firstErr) firstErr = sr.error;
+            }
+          }
+          const newsArticles = newsResult && newsResult.ok ? newsResult.articles : [];
+          for (const a of newsArticles) {
+            if (!seenUrls.has(a.url) && mergedSources.length < 15) {
+              seenUrls.add(a.url);
+              mergedSources.push({
+                title: a.title.slice(0, 120),
+                url: a.url,
+                snippet: a.description,
+                domain: safeUrlDomain(a.url),
+                source: 'newsapi',
+              });
+            }
+          }
+
+          if (mergedSources.length === 0) {
+            const isMissing = anyMissingEnv && (!newsResult || (!newsResult.ok && newsResult.status === 'MISSING_ENV'));
+            send({
+              type: 'meta',
+              dataMode: isMissing ? 'missing_env' : 'unavailable',
+              provider: 'unconfigured',
+              mode,
+              status: isMissing ? 'MISSING_ENV' : 'UNAVAILABLE',
+            });
+            send({ type: 'sources', sources: [] });
+            send({ type: 'research_stage', stage: 'done' });
+            send({ [streamField]: firstErr || 'UNAVAILABLE: Deep research retrieval returned no verified sources.' });
+            return;
+          }
+
+          // Phase 3: Cross-source analysis & citation emit
+          send({ type: 'research_stage', stage: 'analyzing' });
+          send({ type: 'sources', sources: mergedSources });
+          if (newsArticles.length > 0) send({ type: 'news_signals', articles: newsArticles });
+
+          // Phase 4: Synthesize full structured report
+          send({ type: 'research_stage', stage: 'synthesizing' });
+          const context = mergedSources
+            .map((s, i) => `[${i + 1}] ${s.title} (${s.url} · ${s.source}): ${s.snippet}`)
+            .join('\n');
+          const reportPrompt = [
+            'Write a comprehensive, structured Deep Research Markdown report grounded strictly in the retrieved sources below.',
+            'Required sections:',
+            '## Executive Summary',
+            '## Key Findings',
+            '## Source-Backed Analysis',
+            '## Limitations & Open Questions',
+            'Cite factual claims inline with [1..N]. Do not invent facts or links.',
+            `Research Queries Executed: ${plannedQueries.join(' | ')}`,
+            '',
+            context,
+            '',
+            `Original Question: ${userPrompt}`,
+          ].join('\n');
+
+          const streamRes = await streamProviderChat(
+            env,
+            [...messages.slice(0, -1), { role: 'user', content: reportPrompt }],
+            { provider: requestedProvider, model: requestedModel, temperature: 0.35, maxTokens: Math.max(maxTokens, 2048) },
+            {
+              onMeta: (provider) => send({ type: 'meta', dataMode: 'live', provider, mode }),
+              onText: (delta) => send({ [streamField]: delta }),
+            },
+          );
+          if (!streamRes.ok) {
+            send({
+              type: 'meta',
+              dataMode: streamRes.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable',
+              provider: 'unconfigured',
+              mode,
+              status: streamRes.status,
+            });
+            send({ [streamField]: streamRes.error });
+          }
+          send({ type: 'research_stage', stage: 'done' });
+          return;
+        }
+
+        if (mode === 'thinking') {
+          let emittedReasoning = false;
+          const streamRes = await streamProviderChat(
+            env,
+            messages,
+            { provider: requestedProvider, model: requestedModel, temperature, maxTokens: Math.max(maxTokens, 2048), reasoning: true },
+            {
+              onMeta: (provider) => send({ type: 'meta', dataMode: 'live', provider, mode }),
+              onReasoning: (delta) => {
+                emittedReasoning = true;
+                send({ type: 'reasoning', delta });
+              },
+              onText: (delta) => send({ [streamField]: delta }),
+            },
+          );
+          if (!streamRes.ok) {
+            send({
+              type: 'meta',
+              dataMode: streamRes.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable',
+              provider: 'unconfigured',
+              mode,
+              status: streamRes.status,
+            });
+            send({ [streamField]: streamRes.error });
+            return;
+          }
+          send({
+            type: 'thinking_meta',
+            hasReasoning: emittedReasoning || streamRes.hasReasoning,
+            note: emittedReasoning || streamRes.hasReasoning ? undefined : 'No reasoning trace returned by model',
+          });
           return;
         }
 
         if (mode === 'create-image') {
-          send({ type: 'media_progress', progress: 25, label: 'Submitting image request...' });
-          const imageResult = await generateLiveImage(env, userPrompt);
+          send({ type: 'media_progress', progress: 25, label: 'Submitting image generation prompt...' });
+          const imageResult = await generateLiveImage(env, userPrompt, requestedProvider);
           if (!imageResult.ok) {
             const dataMode = imageResult.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
             send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: imageResult.status });
@@ -849,14 +1654,23 @@ async function handleChat(request: Request, env: EnvMap, body: Record<string, un
         }
 
         if (mode === 'create-video') {
-          const videoKey = getEnv(env, 'VIDEO_API_KEY');
-          if (!videoKey) {
-            send({ type: 'meta', dataMode: 'missing_env', provider: 'unconfigured', mode, status: 'MISSING_ENV' });
-            send({ [streamField]: 'MISSING_ENV: Configure VIDEO_API_KEY in Cloudflare Dashboard to enable video generation.' });
+          send({ type: 'media_progress', progress: 12, label: 'Submitting video generation job...' });
+          const submitRes = await submitLiveVideoJob(env, userPrompt);
+          if (!submitRes.ok) {
+            const dataMode = submitRes.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
+            send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: submitRes.status });
+            send({ [streamField]: submitRes.error });
             return;
           }
-          send({ type: 'meta', dataMode: 'unavailable', provider: 'unconfigured', mode, status: 'UNAVAILABLE' });
-          send({ [streamField]: 'UNAVAILABLE: Video provider endpoint is not yet connected for this deployment.' });
+          send({ type: 'meta', dataMode: 'live', provider: submitRes.provider, mode });
+          send({ type: 'media_progress', progress: 20, label: `QUEUED · ${submitRes.provider.toUpperCase()}` });
+          send({
+            type: 'video_job',
+            jobId: submitRes.jobId,
+            provider: submitRes.provider,
+            status: submitRes.status,
+            prompt: userPrompt,
+          });
         }
       },
       { 'X-Mode': mode },
@@ -868,36 +1682,18 @@ async function handleChat(request: Request, env: EnvMap, body: Record<string, un
     model: requestedModel,
     temperature,
     maxTokens,
+    reasoning: mode === 'thinking',
   });
 
   if (!upstream.ok) {
-    if (wantsStream) {
-      const dataMode = upstream.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable';
-      return buildSseStream(
-        async send => {
-          send({ type: 'meta', dataMode, provider: 'unconfigured', mode, status: upstream.status });
-          send({ [streamField]: upstream.error });
-        },
-        { 'X-Provider': 'unconfigured', 'X-Data-Mode': dataMode, 'X-Mode': mode },
-      );
-    }
     return upstream.status === 'MISSING_ENV'
       ? missingEnvResponse(upstream.missingEnv || ['OPENAI_API_KEY', 'GEMINI_API_KEY'], upstream.error)
       : unavailableResponse(upstream.error, 502);
   }
 
-  if (wantsStream) {
-    return buildSseStream(
-      async send => {
-        send({ type: 'meta', dataMode: 'live', provider: upstream.provider, mode });
-        send({ [streamField]: upstream.text });
-      },
-      { 'X-Provider': upstream.provider, 'X-Data-Mode': 'live', 'X-Mode': mode },
-    );
-  }
-
   return json({
     response: upstream.text,
+    ...(upstream.reasoning ? { reasoning: upstream.reasoning } : {}),
     ...(url.pathname === '/api/agent/chat' ? { message: upstream.text } : {}),
     provider: upstream.provider,
     dataMode: 'live',
@@ -1525,9 +2321,13 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     for (const a of newsArticles) {
       if (!seen.has(a.url)) {
         seen.add(a.url);
-        let domain = a.source;
-        try { domain = new URL(a.url).hostname.replace(/^www\./, ''); } catch { domain = a.source; }
-        combinedSources.push({ title: `[News] ${a.title}`.slice(0, 120), url: a.url, snippet: a.description, domain });
+        combinedSources.push({
+          title: a.title.slice(0, 120),
+          url: a.url,
+          snippet: a.description,
+          domain: safeUrlDomain(a.url),
+          source: 'newsapi',
+        });
       }
     }
     if (combinedSources.length === 0) {
@@ -1535,7 +2335,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
         ? missingEnvResponse(searchResult.missingEnv || [], searchResult.error)
         : unavailableResponse(!searchResult.ok ? searchResult.error : 'No search results found.', 502);
     }
-    const context = combinedSources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join('\n');
+    const context = combinedSources.map((s, i) => `[${i + 1}] ${s.title} (${s.url} · ${s.source}): ${s.snippet}`).join('\n');
     const summaryRes = await callUpstreamChat(
       env,
       [{ role: 'user', content: `Summarize these web and news results for "${query}" with [1..N] citations:\n\n${context}` }],
@@ -1556,13 +2356,44 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     const body = await readJson(request);
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 1000) : '';
     if (!prompt) return json({ error: 'A prompt is required.' }, 400);
-    const imageResult = await generateLiveImage(env, prompt);
+    const preferredProvider = typeof body.provider === 'string' ? body.provider : undefined;
+    const imageResult = await generateLiveImage(env, prompt, preferredProvider);
     if (!imageResult.ok) {
       return imageResult.status === 'MISSING_ENV'
-        ? missingEnvResponse(imageResult.missingEnv || ['OPENAI_API_KEY'], imageResult.error)
+        ? missingEnvResponse(imageResult.missingEnv || ['OPENAI_API_KEY', 'GEMINI_API_KEY'], imageResult.error)
         : unavailableResponse(imageResult.error, 502);
     }
     return json({ success: true, mode: 'live', status: 'LIVE', provider: imageResult.provider, imageUrl: imageResult.url });
+  }
+
+  if (path === '/api/media/generate-video' && request.method === 'POST') {
+    const body = await readJson(request);
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 800) : '';
+    if (!prompt) return json({ error: 'A prompt is required.' }, 400);
+    const submitRes = await submitLiveVideoJob(env, prompt);
+    if (!submitRes.ok) {
+      return submitRes.status === 'MISSING_ENV'
+        ? missingEnvResponse(submitRes.missingEnv || ['RUNWAY_API_KEY', 'LUMA_API_KEY', 'FAL_KEY', 'GEMINI_VIDEO_MODEL'], submitRes.error)
+        : unavailableResponse(submitRes.error, 502);
+    }
+    return json({ success: true, mode: 'live', jobId: submitRes.jobId, provider: submitRes.provider, status: submitRes.status }, 202);
+  }
+
+  if (path === '/api/media/video-status' && request.method === 'GET') {
+    const rawProvider = String(url.searchParams.get('provider') || '').toLowerCase().trim();
+    const jobId = String(url.searchParams.get('jobId') || '').trim();
+    const allowed: VideoProvider[] = ['runway', 'luma', 'fal', 'gemini-veo'];
+    if (!allowed.includes(rawProvider as VideoProvider)) {
+      return json({ error: 'A valid video provider is required.' }, 400);
+    }
+    if (!jobId) return json({ error: 'A jobId is required.' }, 400);
+    const pollRes = await pollLiveVideoJob(env, rawProvider as VideoProvider, jobId);
+    if (!pollRes.ok) {
+      return pollRes.status === 'MISSING_ENV'
+        ? missingEnvResponse(pollRes.missingEnv || [], pollRes.error)
+        : unavailableResponse(pollRes.error, 502);
+    }
+    return json({ success: true, mode: 'live', ...pollRes });
   }
 
   if (path === '/api/audio/transcribe' && request.method === 'POST') {

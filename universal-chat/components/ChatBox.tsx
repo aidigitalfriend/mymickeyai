@@ -1510,6 +1510,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       }
     }
     try {
+      if (isDataOrBlob && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        const res = await fetch(imageUrl);
+        const blob = await res.blob();
+        if (blob.type.startsWith('image/')) {
+          await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+          const { toast } = await import('./Toast');
+          toast.success('Copied', 'Image copied to clipboard.');
+          return;
+        }
+      }
       await navigator.clipboard.writeText(imageUrl);
       const { toast } = await import('./Toast');
       toast.success('Copied', isDataOrBlob ? 'Image data copied to clipboard.' : 'Image URL copied to clipboard.');
@@ -2266,9 +2276,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                           isStreaming={msg.isStreaming}
                         />
                       )}
-                      {msg.sender === 'AGENT' && msg.mode === 'thinking' && msg.thinkingSteps && msg.thinkingSteps.length > 0 && (
+                      {msg.sender === 'AGENT' && (
+                        msg.mode === 'thinking' ||
+                        Boolean(msg.reasoningTrace) ||
+                        Boolean(msg.thinkingSteps && msg.thinkingSteps.length > 0)
+                      ) && (
                         <ThinkingProcessAccordion
                           steps={msg.thinkingSteps}
+                          reasoningTrace={msg.reasoningTrace}
+                          hasReasoning={msg.hasReasoning}
+                          note={msg.thinkingNote}
                           isStreaming={msg.isStreaming && !msg.text}
                         />
                       )}
@@ -2292,13 +2309,30 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                         <GeneratedVideoCard
                           media={msg.media}
                           dataMode={msg.dataMode}
-                          onDownload={(url, filename) => {
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.download = filename;
-                            document.body.appendChild(a);
-                            a.click();
-                            document.body.removeChild(a);
+                          onDownload={async (url, filename) => {
+                            const trigger = (href: string) => {
+                              const a = document.createElement('a');
+                              a.href = href;
+                              a.download = filename;
+                              a.rel = 'noopener noreferrer';
+                              document.body.appendChild(a);
+                              a.click();
+                              document.body.removeChild(a);
+                            };
+                            if (url.startsWith('blob:') || url.startsWith('data:video/')) {
+                              trigger(url);
+                              return;
+                            }
+                            try {
+                              const res = await fetch(url);
+                              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                              const blob = await res.blob();
+                              const objectUrl = URL.createObjectURL(blob);
+                              trigger(objectUrl);
+                              window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+                            } catch {
+                              trigger(url);
+                            }
                           }}
                         />
                       )}

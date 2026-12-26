@@ -16,13 +16,23 @@ export type ComposerMode =
   | 'create-image'
   | 'create-video';
 
-export type ResearchStage = 'querying' | 'analyzing' | 'synthesizing' | 'done';
+export type ResearchStage = 'planning' | 'searching' | 'querying' | 'analyzing' | 'synthesizing' | 'done';
+
+export type SearchSourceProvider = 'tavily' | 'brave' | 'serper' | 'newsapi' | 'gemini-grounding';
 
 export interface SearchSource {
   title: string;
   url: string;
   snippet?: string;
   domain?: string;
+  source?: SearchSourceProvider;
+}
+
+export interface VideoJobState {
+  jobId: string;
+  provider: string;
+  status: 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  prompt?: string;
 }
 
 export interface GeneratedMedia {
@@ -59,11 +69,15 @@ export interface Message {
   dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable';
   provider?: string;
   thinkingSteps?: string[];
+  reasoningTrace?: string;
+  hasReasoning?: boolean;
+  thinkingNote?: string;
   researchStage?: ResearchStage;
   sources?: SearchSource[];
   media?: GeneratedMedia;
   mediaProgress?: number;
   mediaStatusLabel?: string;
+  videoJob?: VideoJobState;
 }
 
 export interface ChatSession {
