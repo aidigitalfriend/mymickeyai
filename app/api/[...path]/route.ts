@@ -3112,7 +3112,7 @@ async function executeAgentTool(
       if (!hunterKey) {
         return { status: 'MISSING_ENV', summary: 'Service temporarily unavailable', missingEnv: ['HUNTER_API_KEY'], error: 'Domain email discovery is temporarily unavailable.' };
       }
-      const limit = Math.max(1, Math.min(20, Math.floor(Number(rawArgs.limit) || 10)));
+      const limit = Math.max(1, Math.min(10, Math.floor(Number(rawArgs.limit) || 10)));
       try {
         const res = await fetch(
           `https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}&limit=${limit}&api_key=${encodeURIComponent(hunterKey)}`,
@@ -3175,7 +3175,7 @@ async function executeAgentTool(
       }
       try {
         const rdap = await fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {
-          headers: { Accept: 'application/rdap+json, application/json' },
+          headers: { Accept: 'application/rdap+json, application/json', 'User-Agent': 'MickeyAI-Whois/1.0 (+https://mymickey.ai)' },
           signal: AbortSignal.timeout(8_000),
         });
         if (!rdap.ok) return { status: 'UNAVAILABLE', summary: 'WHOIS unavailable', error: 'Domain registration lookup is temporarily unavailable.' };
@@ -5874,7 +5874,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
       }
       try {
         const rdap = await fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {
-          headers: { Accept: 'application/rdap+json, application/json' },
+          headers: { Accept: 'application/rdap+json, application/json', 'User-Agent': 'MickeyAI-Whois/1.0 (+https://mymickey.ai)' },
           signal: AbortSignal.timeout(8_000),
         });
         if (!rdap.ok) {
@@ -6359,7 +6359,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
       }
       try {
         const upstream = await fetch(
-          `https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}&limit=20&api_key=${encodeURIComponent(hunterKey)}`,
+          `https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}&limit=10&api_key=${encodeURIComponent(hunterKey)}`,
           { signal: AbortSignal.timeout(10000) },
         );
         if (!upstream.ok) {
@@ -6583,22 +6583,58 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
           `https://api.nasa.gov/planetary/apod?api_key=${encodeURIComponent(nasaKey)}`,
           { signal: AbortSignal.timeout(10000) },
         );
-        if (!res.ok) return unavailableResponse('Cosmic telemetry feed is temporarily unavailable.', 502);
-        const d = (await res.json()) as Record<string, any>;
-        return json({
-          feed: 'apod',
-          mode: 'live',
-          status: 'LIVE',
-          apod: {
-            title: String(d.title || 'Astronomy Picture of the Day'),
-            date: String(d.date || ''),
-            explanation: String(d.explanation || ''),
-            mediaType: String(d.media_type || 'image'),
-            url: safeHttps(d.url),
-            hdurl: safeHttps(d.hdurl),
-            copyright: typeof d.copyright === 'string' ? d.copyright : undefined,
-          },
-        });
+        if (res.ok) {
+          const d = (await res.json()) as Record<string, any>;
+          return json({
+            feed: 'apod',
+            mode: 'live',
+            status: 'LIVE',
+            apod: {
+              title: String(d.title || 'Astronomy Picture of the Day'),
+              date: String(d.date || ''),
+              explanation: String(d.explanation || ''),
+              mediaType: String(d.media_type || 'image'),
+              url: safeHttps(d.url),
+              hdurl: safeHttps(d.hdurl),
+              copyright: typeof d.copyright === 'string' ? d.copyright : undefined,
+            },
+          });
+        }
+        // Fallback to official NASA Image Library when planetary/apod has a transient outage
+        const imgLib = await fetch(
+          'https://images-api.nasa.gov/search?q=deep+space+nebula&media_type=image&page_size=5',
+          { signal: AbortSignal.timeout(8000) },
+        );
+        if (imgLib.ok) {
+          const libData = (await imgLib.json()) as {
+            collection?: {
+              items?: Array<{
+                data?: Array<{ title?: string; date_created?: string; description?: string; center?: string }>;
+                links?: Array<{ href?: string }>;
+              }>;
+            };
+          };
+          const first = libData.collection?.items?.[0];
+          const meta = first?.data?.[0];
+          const href = safeHttps(first?.links?.[0]?.href);
+          if (meta && href) {
+            return json({
+              feed: 'apod',
+              mode: 'live',
+              status: 'LIVE',
+              apod: {
+                title: String(meta.title || 'Deep Space Imagery'),
+                date: String(meta.date_created || new Date().toISOString()).slice(0, 10),
+                explanation: String(meta.description || '').slice(0, 700),
+                mediaType: 'image',
+                url: href,
+                hdurl: href,
+                copyright: meta.center || 'NASA',
+              },
+            });
+          }
+        }
+        return unavailableResponse('Cosmic telemetry feed is temporarily unavailable.', 502);
       }
       if (feed === 'neo') {
         const today = new Date().toISOString().slice(0, 10);
