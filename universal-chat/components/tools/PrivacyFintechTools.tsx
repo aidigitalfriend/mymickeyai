@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   CreditCard,
+  Fingerprint,
   ShieldCheck,
   ShieldAlert,
   Building2,
@@ -460,7 +461,7 @@ function captureAudioInfo(): { rate: string; state: string } {
 }
 
 export const DeviceFingerprintTool: React.FC = () => {
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<FingerprintReport | null>(null);
   const [leakError, setLeakError] = useState<ToolFailureState | null>(null);
 
@@ -523,10 +524,6 @@ export const DeviceFingerprintTool: React.FC = () => {
     setLoading(false);
   }, []);
 
-  useEffect(() => {
-    runAudit();
-  }, [runAudit]);
-
   const jsonExport = report ? JSON.stringify(report, null, 2) : '';
   const scoreColor = !report
     ? '#00f0ff'
@@ -541,12 +538,12 @@ export const DeviceFingerprintTool: React.FC = () => {
       <DataSourceStrip
         mode="live"
         label="Live in-browser WebRTC, Canvas/WebGL SHA-256 & hardware audit"
-        detail={report?.leak ? 'Server exit-node feed live' : leakError ? `Exit-node ${leakError.status}` : 'Checking exit node...'}
+        detail={report?.leak ? 'Server exit-node feed live' : leakError ? `Exit-node ${leakError.status}` : 'Ready to audit'}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-[11px] text-[#94a3b8]">
-          {loading ? 'Collecting live browser signals...' : `Last scan: ${report?.scannedAt}`}
+          {loading ? 'Collecting live browser & exit-node signals...' : report ? `Last scan: ${report.scannedAt}` : 'Click Run Privacy Audit to inspect browser fingerprint and exit-node leaks.'}
         </div>
         <div className="flex items-center gap-2">
           {report && (
@@ -562,10 +559,19 @@ export const DeviceFingerprintTool: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#031018] border border-[#00f0ff]/50 text-[#00f0ff] text-[10px] font-bold uppercase tracking-wider hover:border-[#00f0ff] disabled:opacity-50"
           >
             {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-            Re-Scan
+            {report ? 'Re-Scan' : 'Run Privacy Audit'}
           </button>
         </div>
       </div>
+
+      {!report && !loading && (
+        <HudCard accent="cyan" className="p-8 text-center space-y-3">
+          <Fingerprint size={28} className="mx-auto text-[#00f0ff]/75" />
+          <p className="text-xs text-[#cbd5e1]">
+            Click Run Privacy Audit to capture live WebRTC ICE leak checks, Canvas/WebGL SHA-256 hashes, hardware signals, and server exit-node telemetry.
+          </p>
+        </HudCard>
+      )}
 
       {report && (
         <>

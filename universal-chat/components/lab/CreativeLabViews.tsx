@@ -11,7 +11,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { labApiPost, downloadBlobOrUrl } from './labTypes';
-import type { ApiErrorStatus } from '../tools/toolTypes';
+import { apiPost, type ApiErrorStatus } from '../tools/toolTypes';
 import { HudCard, DataSourceStrip, ApiErrorCard } from '../tools/toolComponents';
 
 interface LabFailureState {
@@ -298,7 +298,7 @@ export const MusicGeneratorLab: React.FC = () => {
   const [prompt, setPrompt] = useState('Midnight synthwave chase through glowing neon rain');
   const [genre, setGenre] = useState<string>('Electronic');
   const [mood, setMood] = useState<string>('Energetic');
-  const [duration, setDuration] = useState<number>(30);
+  const [duration, setDuration] = useState<number>(15);
   const [loading, setLoading] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [apiError, setApiError] = useState<LabFailureState | null>(null);
@@ -318,9 +318,10 @@ export const MusicGeneratorLab: React.FC = () => {
     if (!cleanPrompt) return;
     setApiError(null);
     setLoading(true);
-    const resp = await labApiPost<{ audioUrl?: string; title?: string }>(
+    const resp = await apiPost<{ audioUrl?: string; title?: string; durationSec?: number }>(
       '/api/lab/music-generation',
-      { prompt: cleanPrompt, genre, mood, duration }
+      { prompt: cleanPrompt, genre, mood, duration },
+      65000,
     );
     if (!resp.ok) {
       setApiError({ status: resp.status, message: resp.error, missingEnv: resp.missingEnv });
@@ -356,11 +357,13 @@ export const MusicGeneratorLab: React.FC = () => {
   return (
     <div className="space-y-5">
       <DataSourceStrip
-        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : track ? 'live' : 'missing_env'}
+        mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
-          track
-            ? 'Live AI music composition active'
-            : 'Music generation is temporarily unavailable'
+          apiError
+            ? 'Music generation is temporarily unavailable'
+            : track
+              ? 'Live AI music composition active'
+              : 'Live AI music studio ready'
         }
         detail="Mickey AI Studio"
       />
@@ -439,8 +442,8 @@ export const MusicGeneratorLab: React.FC = () => {
             </div>
             <input
               type="range"
-              min={15}
-              max={60}
+              min={5}
+              max={30}
               step={5}
               value={duration}
               onChange={(e) => setDuration(Number(e.target.value))}

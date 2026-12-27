@@ -1022,7 +1022,7 @@ export const IpBlacklistTool: React.FC = () => {
       {!result && !loading && !apiError && (
         <HudCard accent="amber" className="p-8 text-center space-y-3">
           <ShieldBan size={28} className="mx-auto text-[#ffaa00]/70" />
-          <p className="text-xs text-[#cbd5e1]">Enter a public IP address above to query live AbuseIPDB reputation reports.</p>
+          <p className="text-xs text-[#cbd5e1]">Enter a public IP address above to query live IP reputation and abuse reports.</p>
         </HudCard>
       )}
 
@@ -1069,7 +1069,7 @@ export const IpBlacklistTool: React.FC = () => {
             </HudCard>
 
             <HudCard accent="amber" className="lg:col-span-2 p-5 space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#ffaa00]">Live AbuseIPDB Dossier</h3>
+              <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#ffaa00]">Live IP Reputation Dossier</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
                 <div className="p-3 rounded-lg bg-black/25 border border-white/10">
                   <span className="block text-[9.5px] text-[#64748b]">Total Reports (90d)</span>

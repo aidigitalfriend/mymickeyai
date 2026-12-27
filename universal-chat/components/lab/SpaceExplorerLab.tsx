@@ -250,9 +250,11 @@ export const SpaceExplorerLab: React.FC = () => {
         <HudCard accent="violet" className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
             <div>
-              <h3 className="text-sm font-bold text-purple-300">Curiosity Mars Rover Feed</h3>
+              <h3 className="text-sm font-bold text-purple-300">
+                {data.photos[0]?.roverName || 'Mars'} Rover Feed
+              </h3>
               <p className="text-[10px] text-[#64748b] mt-0.5">
-                Latest {data.photos.length} surface frames from NASA API
+                Latest {data.photos.length} live surface frames from NASA
               </p>
             </div>
             <CopyButton value={JSON.stringify(data.photos, null, 2)} label="Copy JSON" compact />

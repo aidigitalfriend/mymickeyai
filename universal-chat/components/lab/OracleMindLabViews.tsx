@@ -446,7 +446,13 @@ export const EmotionVisualizerLab: React.FC = () => {
     setLastText(clean);
     setApiError(null);
     setLoading(true);
-    const resp = await labApiPost<{ rawAnalysis?: string; provider?: string }>(
+    const resp = await labApiPost<{
+      primaryEmotion?: string;
+      intensity?: number;
+      summary?: string;
+      rawAnalysis?: string;
+      provider?: string;
+    }>(
       '/api/lab/emotion-visualizer',
       { text: clean }
     );
@@ -455,7 +461,20 @@ export const EmotionVisualizerLab: React.FC = () => {
       setLoading(false);
       return;
     }
-    const parsed = resp.data.rawAnalysis ? parseEmotionJson(resp.data.rawAnalysis) : null;
+    const directValid =
+      typeof resp.data.primaryEmotion === 'string' &&
+      resp.data.primaryEmotion.trim().length > 0 &&
+      typeof resp.data.intensity === 'number' &&
+      Number.isFinite(resp.data.intensity);
+    const parsed = directValid
+      ? {
+          primaryEmotion: resp.data.primaryEmotion!.trim(),
+          intensity: Math.max(0, Math.min(100, Math.round(resp.data.intensity!))),
+          summary: typeof resp.data.summary === 'string' ? resp.data.summary.trim() : '',
+        }
+      : resp.data.rawAnalysis
+        ? parseEmotionJson(resp.data.rawAnalysis)
+        : null;
     if (!parsed) {
       setApiError({
         status: 'LIVE_API_ERROR',

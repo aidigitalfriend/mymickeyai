@@ -55,7 +55,7 @@ export const SpeedTestTool: React.FC = () => {
   const startTest = useCallback(async () => {
     setLoading(true);
     setApiError(null);
-    const resp = await apiGet<SpeedResult>('/api/tools/speed-test');
+    const resp = await apiGet<SpeedResult>('/api/tools/speed-test', 25000);
     if (!resp.ok) {
       setResult(null);
       setApiError({ status: resp.status, message: resp.error, missingEnv: resp.missingEnv });
@@ -712,7 +712,7 @@ export const IpNetblocksTool: React.FC = () => {
       {!result && !loading && !apiError && (
         <HudCard accent="violet" className="p-8 text-center space-y-3">
           <Network size={28} className="mx-auto text-violet-300/70" />
-          <p className="text-xs text-[#cbd5e1]">Enter an IP address or ASN above to query live WhoisXML netblock allocations.</p>
+          <p className="text-xs text-[#cbd5e1]">Enter an IP address, domain, or ASN above to query live IP netblock allocations.</p>
         </HudCard>
       )}
 
