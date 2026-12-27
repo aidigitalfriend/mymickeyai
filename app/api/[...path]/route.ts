@@ -11,6 +11,8 @@ import {
   handleBillingCheckout,
   handleBillingPortal,
   handleBillingWebhook,
+  handleGoogleOAuthCallback,
+  handleGoogleOAuthStart,
   handleUserMe,
 } from '../lib/auth-billing';
 
@@ -4376,7 +4378,13 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     }
   }
 
-  // Logout, authenticated user profile + D1 subscription state, and Stripe billing endpoints
+  // Google OAuth, logout, authenticated user profile + D1 subscription state, and Stripe billing endpoints
+  if (path === '/api/auth/google' && request.method === 'GET') {
+    return handleGoogleOAuthStart(env, url.origin, url);
+  }
+  if (path === '/api/auth/google/callback' && request.method === 'GET') {
+    return handleGoogleOAuthCallback(request, env, url.origin, url);
+  }
   if (path === '/api/auth/logout' && request.method === 'POST') {
     return handleAuthLogout(request, env, url.protocol === 'https:');
   }

@@ -646,3 +646,211 @@ export async function enforceSubscriptionGateIfConfigured(
     402,
   );
 }
+
+const GOOGLE_OAUTH_COOKIE = 'mymickey_google_oauth';
+
+function sanitizeRelativeRedirect(raw: string | null, fallback = '/dashboard'): string {
+  if (!raw) return fallback;
+  const trimmed = raw.trim();
+  return trimmed.startsWith('/') && !trimmed.startsWith('//') ? trimmed : fallback;
+}
+
+function buildRedirectWithCookies(location: string, cookies: string[] = []): Response {
+  const headers = new Headers({
+    Location: location,
+    'Cache-Control': 'no-store',
+  });
+  for (const c of cookies) {
+    headers.append('Set-Cookie', c);
+  }
+  return new Response(null, { status: 302, headers });
+}
+
+export function handleGoogleOAuthStart(
+  env: EnvMap,
+  origin: string,
+  url: URL,
+): Response {
+  const fromPage = url.searchParams.get('from') === 'signup' ? 'signup' : 'login';
+  const nextPath = sanitizeRelativeRedirect(url.searchParams.get('next'), '/dashboard');
+  const clientId = getEnvValue(env, 'GOOGLE_CLIENT_ID');
+  const clientSecret = getEnvValue(env, 'GOOGLE_CLIENT_SECRET');
+
+  if (!clientId || !clientSecret) {
+    const errUrl = new URL(`/${fromPage}`, origin);
+    errUrl.searchParams.set('error', 'google_not_configured');
+    if (nextPath !== '/dashboard') errUrl.searchParams.set('next', nextPath);
+    return buildRedirectWithCookies(errUrl.toString());
+  }
+
+  const state = toHex(crypto.getRandomValues(new Uint8Array(24)));
+  const cookiePayload = encodeURIComponent(
+    JSON.stringify({ state, next: nextPath, from: fromPage }),
+  );
+  const secureFlag = url.protocol === 'https:' ? '; Secure' : '';
+  const stateCookie = `${GOOGLE_OAUTH_COOKIE}=${cookiePayload}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secureFlag}`;
+
+  const googleAuthUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  googleAuthUrl.searchParams.set('client_id', clientId);
+  googleAuthUrl.searchParams.set('redirect_uri', `${origin}/api/auth/google/callback`);
+  googleAuthUrl.searchParams.set('response_type', 'code');
+  googleAuthUrl.searchParams.set('scope', 'openid email profile');
+  googleAuthUrl.searchParams.set('state', state);
+  googleAuthUrl.searchParams.set('prompt', 'select_account');
+
+  return buildRedirectWithCookies(googleAuthUrl.toString(), [stateCookie]);
+}
+
+export async function handleGoogleOAuthCallback(
+  request: Request,
+  env: EnvMap,
+  origin: string,
+  url: URL,
+): Promise<Response> {
+  const isHttps = url.protocol === 'https:';
+  const secureFlag = isHttps ? '; Secure' : '';
+  const clearStateCookie = `${GOOGLE_OAUTH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`;
+
+  let expectedState = '';
+  let nextPath = '/dashboard';
+  let fromPage: 'login' | 'signup' = 'login';
+
+  const rawCookie = readCookie(request, GOOGLE_OAUTH_COOKIE);
+  if (rawCookie) {
+    try {
+      const parsed = JSON.parse(rawCookie) as {
+        state?: string;
+        next?: string;
+        from?: string;
+      };
+      if (typeof parsed.state === 'string') expectedState = parsed.state;
+      nextPath = sanitizeRelativeRedirect(parsed.next ?? null, '/dashboard');
+      if (parsed.from === 'signup') fromPage = 'signup';
+    } catch {
+      expectedState = '';
+    }
+  }
+
+  const redirectError = (code: string): Response => {
+    const errUrl = new URL(`/${fromPage}`, origin);
+    errUrl.searchParams.set('error', code);
+    if (nextPath !== '/dashboard') errUrl.searchParams.set('next', nextPath);
+    return buildRedirectWithCookies(errUrl.toString(), [clearStateCookie]);
+  };
+
+  const oauthError = url.searchParams.get('error');
+  if (oauthError) {
+    return redirectError(oauthError === 'access_denied' ? 'google_canceled' : 'google_auth_failed');
+  }
+
+  const code = url.searchParams.get('code') || '';
+  const returnedState = url.searchParams.get('state') || '';
+  if (!code || !expectedState || !returnedState || !timingSafeEqualString(expectedState, returnedState)) {
+    return redirectError('google_invalid_state');
+  }
+
+  const clientId = getEnvValue(env, 'GOOGLE_CLIENT_ID');
+  const clientSecret = getEnvValue(env, 'GOOGLE_CLIENT_SECRET');
+  if (!clientId || !clientSecret) {
+    return redirectError('google_not_configured');
+  }
+
+  const db = getD1Database(env);
+  if (!db) {
+    return redirectError('google_auth_failed');
+  }
+
+  try {
+    // 1. Exchange authorization code for access token
+    const tokenParams = new URLSearchParams();
+    tokenParams.set('code', code);
+    tokenParams.set('client_id', clientId);
+    tokenParams.set('client_secret', clientSecret);
+    tokenParams.set('redirect_uri', `${origin}/api/auth/google/callback`);
+    tokenParams.set('grant_type', 'authorization_code');
+
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: tokenParams.toString(),
+    });
+    if (!tokenRes.ok) {
+      return redirectError('google_auth_failed');
+    }
+    const tokenData = (await tokenRes.json()) as { access_token?: string };
+    const accessToken = tokenData.access_token;
+    if (!accessToken) {
+      return redirectError('google_auth_failed');
+    }
+
+    // 2. Fetch user profile
+    const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!profileRes.ok) {
+      return redirectError('google_auth_failed');
+    }
+    const profile = (await profileRes.json()) as {
+      email?: string;
+      name?: string;
+      email_verified?: boolean;
+    };
+
+    const email = typeof profile.email === 'string' ? profile.email.trim().toLowerCase().slice(0, 254) : '';
+    if (!email || !email.includes('@')) {
+      return redirectError('google_auth_failed');
+    }
+    const displayName =
+      typeof profile.name === 'string' && profile.name.trim().length > 0
+        ? profile.name.trim().slice(0, 80)
+        : email.split('@')[0];
+
+    // 3. Upsert user in D1 `users` table
+    const now = new Date().toISOString();
+    const existing = await db
+      .prepare('SELECT id, name FROM users WHERE email = ? LIMIT 1')
+      .bind(email)
+      .first<{ id: string; name: string }>();
+
+    let userId: string;
+    if (existing && existing.id) {
+      userId = existing.id;
+      if (!existing.name && displayName) {
+        await db
+          .prepare('UPDATE users SET name = ?, updated_at = ? WHERE id = ?')
+          .bind(displayName, now, userId)
+          .run();
+      } else {
+        await db
+          .prepare('UPDATE users SET updated_at = ? WHERE id = ?')
+          .bind(now, userId)
+          .run();
+      }
+    } else {
+      userId = crypto.randomUUID();
+      const nonLoginHash = `oauth$google$${toHex(crypto.getRandomValues(new Uint8Array(24)))}`;
+      await db
+        .prepare(
+          'INSERT INTO users (id, email, name, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(userId, email, displayName, nonLoginHash, 'user', now, now)
+        .run();
+    }
+
+    // 4. Create SHA-256 hashed session in D1 `sessions` table
+    const rawToken = toHex(crypto.getRandomValues(new Uint8Array(32)));
+    const tokenHash = await sha256Hex(rawToken);
+    const sessionMaxAge = 60 * 60 * 24 * 7;
+    const expiresAt = new Date(Date.now() + sessionMaxAge * 1000).toISOString();
+    await db
+      .prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), userId, tokenHash, expiresAt, now)
+      .run();
+
+    const authCookie = `${AUTH_COOKIE_NAME}=${rawToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${sessionMaxAge}${secureFlag}`;
+    const targetUrl = new URL(nextPath, origin).toString();
+    return buildRedirectWithCookies(targetUrl, [clearStateCookie, authCookie]);
+  } catch {
+    return redirectError('google_auth_failed');
+  }
+}

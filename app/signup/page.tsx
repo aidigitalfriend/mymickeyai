@@ -12,6 +12,20 @@ function getSafeNextPath(): string {
   return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/dashboard';
 }
 
+function mapOAuthError(code: string | null): string {
+  if (!code) return '';
+  switch (code) {
+    case 'google_not_configured':
+      return 'Google sign-in is not configured yet. Please register with your email and password.';
+    case 'google_canceled':
+      return 'Google sign-in was canceled. You can try again anytime.';
+    case 'google_invalid_state':
+      return 'Your sign-in session expired or could not be verified. Please try again.';
+    default:
+      return 'Unable to complete Google sign-in right now. Please try again shortly.';
+  }
+}
+
 export default function SignupPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -25,6 +39,9 @@ export default function SignupPage() {
 
   useEffect(() => {
     setNextPath(getSafeNextPath());
+    const params = new URLSearchParams(window.location.search);
+    const oauthErr = mapOAuthError(params.get('error'));
+    if (oauthErr) setError(oauthErr);
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -70,12 +87,52 @@ export default function SignupPage() {
     }
   };
 
+  const googleHref =
+    nextPath !== '/dashboard'
+      ? `/api/auth/google?from=signup&next=${encodeURIComponent(nextPath)}`
+      : '/api/auth/google?from=signup';
+
   return (
     <StandaloneHudShell
       badge="NEW ACCOUNT"
       title="Create Your Account"
-      subtitle="Optional account registration for My Mickey AI. Guest chat works immediately without signing up."
+      subtitle="Create your My Mickey AI account to manage subscriptions, dashboard access, and synced memory."
     >
+      <div className="space-y-4">
+        <a
+          href={googleHref}
+          className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-slate-700/90 bg-[#050b16]/95 hover:border-cyan-400/60 hover:bg-[#071222] text-[#e2f1ff] hover:text-white py-2.5 px-4 text-xs font-bold tracking-[0.12em] transition-all shadow-[0_6px_20px_rgba(0,0,0,0.45)]"
+        >
+          <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#EA4335"
+              d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12z"
+            />
+            <path
+              fill="#34A853"
+              d="M3.6 7.4l3.2 2.3C7.7 7.6 9.7 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.4 14.6 2.5 12 2.5 8.3 2.5 5.1 4.6 3.6 7.4z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M12 21.5c2.5 0 4.6-.8 6.2-2.3l-2.9-2.4c-.8.6-1.9 1.1-3.3 1.1-2.5 0-4.7-1.7-5.5-4.1l-3.2 2.5c1.5 3.1 4.8 5.2 8.7 5.2z"
+            />
+            <path
+              fill="#4285F4"
+              d="M21.1 12.2c0-.7-.1-1.3-.2-2H12v3.9h5.5c-.3 1.3-1.1 2.4-2.2 3.1l2.9 2.4c1.7-1.6 2.9-4 2.9-7.4z"
+            />
+          </svg>
+          <span>Continue with Google</span>
+        </a>
+
+        <div className="relative flex items-center py-0.5">
+          <div className="flex-grow border-t border-slate-800/90" />
+          <span className="mx-3 shrink-0 text-[10px] uppercase tracking-[0.22em] text-slate-500">
+            or
+          </span>
+          <div className="flex-grow border-t border-slate-800/90" />
+        </div>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <label htmlFor="signup-name" className="block text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300">
