@@ -3,6 +3,11 @@ import Link from 'next/link';
 import HomeNavActions from './HomeNavActions';
 import HomeNewsletterBar from './HomeNewsletterBar';
 import HomeTechMarquee from './HomeTechMarquee';
+import ScrollProgressBar from './motion/ScrollProgressBar';
+import HomeBackdropParallax from './motion/HomeBackdropParallax';
+import ScrollHeroStage from './motion/ScrollHeroStage';
+import ScrollReveal from './motion/ScrollReveal';
+import ScrollParallax from './motion/ScrollParallax';
 import {
   ArrowRight,
   Brain,
@@ -172,24 +177,11 @@ export default function HomePage() {
   return (
     <div className="relative min-h-screen w-full overflow-x-clip bg-[#020408] text-[#e2f1ff] font-mono flex flex-col scroll-smooth">
       {/* Background artwork + deep-dark smoked glass scrim (matches main HUD overlay) */}
-      <div
-        className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
-        aria-hidden="true"
-      />
-      <div
-        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
-        aria-hidden="true"
-      />
-      <div
-        className="pointer-events-none fixed inset-0 z-0"
-        style={{
-          backgroundImage:
-            'linear-gradient(rgba(0,240,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.025) 1px, transparent 1px)',
-          backgroundSize: '44px 44px',
-        }}
-        aria-hidden="true"
-      />
+      {/* Razor-thin glowing scroll progress bar */}
+      <ScrollProgressBar />
+
+      {/* Background artwork + subtle HUD grid with multi-plane scroll parallax */}
+      <HomeBackdropParallax />
 
       {/* Sticky Glass Navbar */}
       <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/40 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
@@ -299,12 +291,8 @@ export default function HomePage() {
                 className="pointer-events-none absolute bottom-0 right-0 h-4 w-4 border-b border-r border-emerald-400/75"
                 aria-hidden="true"
               />
-              {/* Subtle static HUD radial aura */}
-              <div
-                className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-72 w-[38rem] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,240,255,0.12)_0%,rgba(167,139,250,0.06)_45%,transparent_75%)]"
-                aria-hidden="true"
-              />
-
+              {/* Reversible Hero parallax stage & ambient radial aura */}
+              <ScrollHeroStage>
               <div className="relative px-6 py-10 sm:px-12 sm:py-16 text-center max-w-4xl mx-auto space-y-6">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88]" aria-hidden="true" />
@@ -380,6 +368,7 @@ export default function HomePage() {
                   </div>
                 </div>
               </div>
+              </ScrollHeroStage>
             </div>
           </div>
         </section>
@@ -390,6 +379,7 @@ export default function HomePage() {
         {/* Overview / Platform Highlights Section */}
         <section aria-labelledby="overview-heading" className="py-10 sm:py-14 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
+            <ScrollReveal yOffset={30}>
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
@@ -408,14 +398,17 @@ export default function HomePage() {
                 defaults, and real execution behind every panel.
               </p>
             </div>
+            </ScrollReveal>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {OVERVIEW_CARDS.map((item) => {
+              {OVERVIEW_CARDS.map((item, idx) => {
                 const Icon = item.icon;
+                const speeds = [14, -12, 18, -16];
                 return (
+                  <ScrollParallax key={item.title} ySpeed={speeds[idx % speeds.length]} className="h-full">
+                  <ScrollReveal yOffset={28 + idx * 4} className="h-full">
                   <article
-                    key={item.title}
-                    className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col"
+                    className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col"
                   >
                     <div
                       className={`h-[1px] w-full bg-gradient-to-r ${item.wireClass}`}
@@ -442,6 +435,8 @@ export default function HomePage() {
                       </p>
                     </div>
                   </article>
+                  </ScrollReveal>
+                  </ScrollParallax>
                 );
               })}
             </div>
@@ -451,6 +446,7 @@ export default function HomePage() {
         {/* Tools Hub Showcase Section */}
         <section id="tools" aria-labelledby="tools-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
+            <ScrollReveal yOffset={32}>
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
@@ -478,14 +474,16 @@ export default function HomePage() {
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
+            </ScrollReveal>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {TOOLS_CATEGORIES.map((cat) => {
+              {TOOLS_CATEGORIES.map((cat, idx) => {
                 const Icon = cat.icon;
                 return (
+                  <ScrollParallax key={cat.title} ySpeed={idx % 2 === 0 ? 16 : -16} className="h-full">
+                  <ScrollReveal yOffset={30} className="h-full">
                   <article
-                    key={cat.title}
-                    className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                    className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
                     <div
                       className={`h-[1px] w-full bg-gradient-to-r ${cat.wireClass}`}
@@ -532,6 +530,8 @@ export default function HomePage() {
                       </div>
                     </div>
                   </article>
+                  </ScrollReveal>
+                  </ScrollParallax>
                 );
               })}
             </div>
@@ -541,6 +541,7 @@ export default function HomePage() {
         {/* AI Lab Showcase Section */}
         <section id="lab" aria-labelledby="lab-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
+            <ScrollReveal yOffset={32}>
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-300">
@@ -568,14 +569,17 @@ export default function HomePage() {
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
+            </ScrollReveal>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              {LAB_MODULES.map((mod) => {
+              {LAB_MODULES.map((mod, idx) => {
                 const Icon = mod.icon;
+                const labSpeeds = [18, -14, 22];
                 return (
+                  <ScrollParallax key={mod.code} ySpeed={labSpeeds[idx % labSpeeds.length]} className="h-full">
+                  <ScrollReveal yOffset={30 + idx * 4} className="h-full">
                   <article
-                    key={mod.code}
-                    className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                    className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
                     <div
                       className={`h-[1px] w-full bg-gradient-to-r ${mod.wireClass}`}
@@ -616,6 +620,8 @@ export default function HomePage() {
                       </ul>
                     </div>
                   </article>
+                  </ScrollReveal>
+                  </ScrollParallax>
                 );
               })}
             </div>
@@ -624,10 +630,12 @@ export default function HomePage() {
             <div className="pt-8 space-y-6">
               {/* 1. Pricing & Plans Preview + 2. About Digital Friend Zone Preview */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <ScrollParallax ySpeed={16} className="h-full">
+                <ScrollReveal yOffset={32} className="h-full">
                 <article
                   id="pricing-preview"
                   aria-labelledby="pricing-preview-heading"
-                  className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                  className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
                     className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/85 via-emerald-400/55 to-transparent"
@@ -665,11 +673,15 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
+                </ScrollReveal>
+                </ScrollParallax>
 
+                <ScrollParallax ySpeed={-16} className="h-full">
+                <ScrollReveal yOffset={36} className="h-full">
                 <article
                   id="about-preview"
                   aria-labelledby="about-preview-heading"
-                  className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-violet-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                  className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-violet-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
                     className="h-[1px] w-full bg-gradient-to-r from-violet-400/85 via-cyan-400/55 to-transparent"
@@ -708,13 +720,17 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
+                </ScrollReveal>
+                </ScrollParallax>
               </div>
 
               {/* 3. Privacy Policy + 4. Terms of Service + 5. Account & Data Control */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <ScrollParallax ySpeed={16} className="h-full">
+                <ScrollReveal yOffset={28} className="h-full">
                 <article
                   aria-labelledby="privacy-preview-heading"
-                  className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                  className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
                     className="h-[1px] w-full bg-gradient-to-r from-[#00ff88]/80 via-emerald-400/40 to-transparent"
@@ -748,10 +764,14 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
+                </ScrollReveal>
+                </ScrollParallax>
 
+                <ScrollParallax ySpeed={-12} className="h-full">
+                <ScrollReveal yOffset={34} className="h-full">
                 <article
                   aria-labelledby="terms-preview-heading"
-                  className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                  className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
                     className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-sky-400/40 to-transparent"
@@ -785,10 +805,14 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
+                </ScrollReveal>
+                </ScrollParallax>
 
+                <ScrollParallax ySpeed={18} className="h-full">
+                <ScrollReveal yOffset={38} className="h-full">
                 <article
                   aria-labelledby="data-control-preview-heading"
-                  className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                  className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
                     className="h-[1px] w-full bg-gradient-to-r from-amber-400/80 via-rose-400/50 to-transparent"
@@ -821,10 +845,13 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
+                </ScrollReveal>
+                </ScrollParallax>
               </div>
             </div>
 
             {/* Bottom Launch Callout */}
+            <ScrollReveal yOffset={28} scaleFrom={0.975}>
             <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 overflow-hidden">
               <div
                 className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/80"
@@ -850,6 +877,7 @@ export default function HomePage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
+            </ScrollReveal>
           </div>
         </section>
       </main>
