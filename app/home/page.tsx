@@ -675,6 +675,9 @@ export default function HomePage() {
               <Link href="/terms" className="hover:text-cyan-300 transition-colors">
                 Terms of Service
               </Link>
+              <Link href="/delete-account" className="hover:text-rose-300 transition-colors">
+                Delete Account
+              </Link>
               <Link href="/login" className="hover:text-cyan-300 transition-colors">
                 Login
               </Link>

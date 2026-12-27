@@ -30,6 +30,7 @@ import {
   handle2faRegenerateBackupCodes,
   handle2faSetup,
   handle2faVerifyLogin,
+  handleDeleteUserAccount,
   handleGetSecurityLogs,
   handleGetUserInvoices,
   handleGetUserSessions,
@@ -4578,6 +4579,9 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   }
   if (path === '/api/user/usage' && request.method === 'GET') {
     return handleGetUserUsage(request, env);
+  }
+  if (path === '/api/user/delete-account' && request.method === 'POST') {
+    return handleDeleteUserAccount(request, env, await readJson(request), url.protocol === 'https:');
   }
   if (path === '/api/billing/checkout' && request.method === 'POST') {
     return handleBillingCheckout(request, env, url.origin, await readJson(request));

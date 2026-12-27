@@ -1254,6 +1254,26 @@ export default function DashboardPage() {
                       )}
                     </div>
                   </section>
+
+                  {/* Account Deletion Link */}
+                  <section className="rounded-2xl bg-black/15 backdrop-blur-[2px] border border-rose-500/25 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-rose-300">
+                        ACCOUNT &amp; DATA DELETION
+                      </div>
+                      <p className="text-xs text-zinc-300/85">
+                        Permanently remove your My Mickey AI profile, sessions, memory vault, and
+                        usage logs.
+                      </p>
+                    </div>
+                    <Link
+                      href="/delete-account"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-rose-400/50 bg-rose-950/30 hover:border-rose-300 text-xs font-bold uppercase tracking-[0.14em] text-rose-200 hover:text-white transition-all shrink-0"
+                    >
+                      <span>Delete Account</span>
+                      <ArrowRight size={13} />
+                    </Link>
+                  </section>
                 </div>
               )}
 
@@ -1429,6 +1449,10 @@ export default function DashboardPage() {
         <span> · </span>
         <Link href="/terms" className="text-slate-400 hover:text-cyan-300 transition-colors">
           Terms
+        </Link>
+        <span> · </span>
+        <Link href="/delete-account" className="text-slate-400 hover:text-rose-300 transition-colors">
+          Delete Account
         </Link>
       </footer>
     </div>

@@ -1274,6 +1274,60 @@ function addRowToCounters(target: AnalyticsCounters, row: UsageRow): void {
   if (row.status === 'error') target.errors += 1;
 }
 
+export async function handleDeleteUserAccount(
+  request: Request,
+  env: EnvMap,
+  body: Record<string, unknown>,
+  isHttps: boolean,
+): Promise<Response> {
+  const ctx = await getAuthenticatedUserWithSubscription(request, env);
+  if (!ctx.authenticated || !ctx.user) {
+    return jsonResponse({ error: 'Please sign in first to delete your account.' }, 401);
+  }
+  const confirmation = typeof body.confirmation === 'string' ? body.confirmation.trim().toUpperCase() : '';
+  if (confirmation !== 'DELETE') {
+    return jsonResponse({ error: 'Please type DELETE to confirm permanent account deletion.' }, 400);
+  }
+  const db = getExtendedDb(env);
+  if (!db) return jsonResponse({ error: 'Account service unavailable.' }, 503);
+
+  try {
+    const userId = ctx.user.id;
+    const cleanupTables = [
+      'DELETE FROM sessions WHERE user_id = ?',
+      'DELETE FROM password_resets WHERE user_id = ?',
+      'DELETE FROM user_memory WHERE user_id = ?',
+      'DELETE FROM user_2fa WHERE user_id = ?',
+      'DELETE FROM usage_logs WHERE user_id = ?',
+      'DELETE FROM security_logs WHERE user_id = ?',
+      'DELETE FROM subscriptions WHERE user_id = ?',
+    ];
+    for (const sql of cleanupTables) {
+      try {
+        await db.prepare(sql).bind(userId).run();
+      } catch {
+        // Ignore if table not initialized
+      }
+    }
+    await db.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
+
+    const headers = new Headers({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    headers.append(
+      'Set-Cookie',
+      `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? '; Secure' : ''}`,
+    );
+    return new Response(
+      JSON.stringify({ success: true, message: 'Your account and associated data have been permanently deleted.' }),
+      { status: 200, headers },
+    );
+  } catch {
+    return jsonResponse({ error: 'Unable to delete account right now. Please email support@mymickey.ai.' }, 500);
+  }
+}
+
 export async function handleGetUserUsage(request: Request, env: EnvMap): Promise<Response> {
   const ctx = await getAuthenticatedUserWithSubscription(request, env);
   if (!ctx.authenticated || !ctx.user) {

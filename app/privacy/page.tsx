@@ -105,11 +105,15 @@ export default function PrivacyPolicyPage() {
           <p>
             Anonymous session state expires automatically, and local browser/app data can be cleared immediately from
             the app&rsquo;s Memory &amp; Settings controls or by clearing app storage on your device. If you created an
-            optional account or want any server-side records permanently deleted, contact us at{' '}
+            optional account or want any server-side records permanently deleted, visit our{' '}
+            <Link href="/delete-account" className="text-cyan-300 underline hover:text-cyan-200 font-semibold">
+              Account &amp; Data Deletion page (/delete-account)
+            </Link>{' '}
+            for self-service removal or contact us at{' '}
             <a href="mailto:support@mymickey.ai" className="text-cyan-300 underline hover:text-cyan-200">
               support@mymickey.ai
             </a>{' '}
-            and we will process your deletion request promptly.
+            and we will process your deletion request within 7 business days.
           </p>
         </section>
 

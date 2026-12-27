@@ -142,6 +142,10 @@ export default function StandaloneHudShell({
         <Link href="/terms" className="text-slate-400 hover:text-cyan-300 transition-colors">
           Terms of Service
         </Link>
+        <span> · </span>
+        <Link href="/delete-account" className="text-slate-400 hover:text-rose-300 transition-colors">
+          Delete Account
+        </Link>
         <span> · support@mymickey.ai</span>
       </footer>
     </div>
