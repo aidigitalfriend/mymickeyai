@@ -116,7 +116,7 @@ export const ShodanReconTool: React.FC = () => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Enter domain or public IP (e.g., 1.1.1.1, github.com)"
-              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-red-400/60 focus:outline-none"
+              className="w-full bg-black/25 border border-white/15 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-red-400/60 focus:outline-none"
             />
           </div>
           <button
@@ -135,7 +135,7 @@ export const ShodanReconTool: React.FC = () => {
               key={preset}
               type="button"
               onClick={() => runRecon(preset)}
-              className="px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/90 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors"
+              className="px-2.5 py-1 rounded-md bg-black/25 border border-white/15 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors"
             >
               {preset}
             </button>
@@ -167,9 +167,9 @@ export const ShodanReconTool: React.FC = () => {
       {result && (
         <div className="space-y-4">
           <HudCard accent="cyan" className="p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
               <div>
-                <h3 className="text-sm font-bold text-[#e2e8f0]">{result.ip}</h3>
+                <h3 className="text-sm font-bold text-cyan-300">{result.ip}</h3>
                 <p className="text-[10px] text-[#64748b] mt-0.5">
                   {result.org} · {result.city}, {result.country}
                 </p>
@@ -191,7 +191,7 @@ export const ShodanReconTool: React.FC = () => {
               <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                 <span className="text-[#64748b]">Hostnames:</span>
                 {result.hostnames.map((h) => (
-                  <span key={h} className="px-2 py-0.5 rounded bg-[#020408] border border-slate-800 text-[#cbd5e1]">{h}</span>
+                  <span key={h} className="px-2 py-0.5 rounded bg-black/25 border border-white/10 text-[#cbd5e1]">{h}</span>
                 ))}
               </div>
             )}
@@ -234,7 +234,7 @@ export const ShodanReconTool: React.FC = () => {
               </div>
               <div className="space-y-2.5">
                 {result.services.map((svc, idx) => (
-                  <div key={`${svc.port}-${idx}`} className="rounded-lg bg-[#020408] border border-slate-800/85 p-3 space-y-1.5">
+                  <div key={`${svc.port}-${idx}`} className="rounded-lg bg-black/25 border border-white/10 p-3 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
                       <span className="font-bold text-[#00f0ff] tabular-nums">
                         {svc.port}/{svc.transport.toUpperCase()}
@@ -342,7 +342,7 @@ export const BreachCheckerTool: React.FC = () => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Enter email address or domain (e.g., adobe.com)"
-              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
+              className="w-full bg-black/25 border border-white/15 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
             />
           </div>
           <button
@@ -387,7 +387,7 @@ export const BreachCheckerTool: React.FC = () => {
                 <ShieldCheck size={22} className="text-[#00ff88] shrink-0" />
               )}
               <div>
-                <h3 className="text-sm font-bold text-[#e2e8f0]">{result.query}</h3>
+                <h3 className={`text-sm font-bold ${result.breached ? 'text-rose-300' : 'text-emerald-300'}`}>{result.query}</h3>
                 <p className={`text-[11px] mt-0.5 ${result.breached ? 'text-red-300' : 'text-[#00ff88]'}`}>
                   {result.breached
                     ? `${result.breachCount} known breach record${result.breachCount === 1 ? '' : 's'} detected`
@@ -404,7 +404,7 @@ export const BreachCheckerTool: React.FC = () => {
                 <HudCard key={b.name} accent="red" className="p-4 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h4 className="text-xs font-bold text-[#e2e8f0]">{b.title}</h4>
+                      <h4 className="text-xs font-bold text-rose-300">{b.title}</h4>
                       <p className="text-[10px] text-[#64748b]">
                         {b.domain || 'Unknown domain'} · {b.breachDate}
                       </p>
@@ -417,7 +417,7 @@ export const BreachCheckerTool: React.FC = () => {
                   {b.dataClasses.length > 0 && (
                     <div className="flex flex-wrap gap-1 pt-1">
                       {b.dataClasses.map((dc) => (
-                        <span key={dc} className="px-2 py-0.5 rounded bg-[#020408] border border-slate-800 text-[9px] text-[#cbd5e1]">
+                        <span key={dc} className="px-2 py-0.5 rounded bg-black/25 border border-white/10 text-[9px] text-[#cbd5e1]">
                           {dc}
                         </span>
                       ))}
@@ -544,7 +544,7 @@ export const EmailFinderTool: React.FC = () => {
               className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-colors ${
                 mode === key
                   ? 'bg-[#0c0614] border-violet-400/60 text-violet-300'
-                  : 'bg-[#020408] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
+                  : 'bg-black/25 border-white/15 text-[#64748b] hover:text-[#e2e8f0]'
               }`}
             >
               {label}
@@ -566,7 +566,7 @@ export const EmailFinderTool: React.FC = () => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={mode === 'domain' ? 'Enter domain (e.g., stripe.com)' : 'Enter email (e.g., hello@stripe.com)'}
-              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-violet-400/60 focus:outline-none"
+              className="w-full bg-black/25 border border-white/15 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-violet-400/60 focus:outline-none"
             />
           </div>
           <button
@@ -603,9 +603,9 @@ export const EmailFinderTool: React.FC = () => {
 
       {result && result.operation === 'domain' && (
         <HudCard accent="violet" className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
             <div>
-              <h3 className="text-sm font-bold text-[#e2e8f0]">{result.domain}</h3>
+              <h3 className="text-sm font-bold text-purple-300">{result.domain}</h3>
               <p className="text-[10px] text-[#64748b] mt-0.5">
                 {result.organization || 'Public domain'} {result.pattern ? `· Pattern: ${result.pattern}` : ''}
               </p>
@@ -617,7 +617,7 @@ export const EmailFinderTool: React.FC = () => {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {result.emails.map((e) => (
-                <div key={e.value} className="p-3 rounded-lg bg-[#020408] border border-slate-800/85 flex items-start justify-between gap-2">
+                <div key={e.value} className="p-3 rounded-lg bg-black/25 border border-white/10 flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-[#00f0ff] truncate">{e.value}</div>
                     <div className="text-[10px] text-[#94a3b8] truncate">
@@ -638,9 +638,9 @@ export const EmailFinderTool: React.FC = () => {
 
       {result && result.operation === 'verify' && (
         <HudCard accent={result.verification.result === 'deliverable' ? 'emerald' : 'amber'} className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
             <div>
-              <h3 className="text-sm font-bold text-[#e2e8f0]">{result.verification.email}</h3>
+              <h3 className={`text-sm font-bold ${result.verification.result === 'deliverable' ? 'text-emerald-300' : 'text-amber-300'}`}>{result.verification.email}</h3>
               <p className="text-[10.5px] text-[#94a3b8] uppercase tracking-wider mt-0.5">
                 Status: <strong className="text-[#00ff88]">{result.verification.status}</strong> · Score:{' '}
                 <strong className="text-[#00f0ff] tabular-nums">{result.verification.score}/100</strong>
@@ -659,7 +659,7 @@ export const EmailFinderTool: React.FC = () => {
               ['Accept All', result.verification.acceptAll],
               ['Blocked', result.verification.block],
             ].map(([label, val]) => (
-              <div key={label as string} className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#020408] border border-slate-800/80">
+              <div key={label as string} className="flex items-center justify-between px-3 py-2 rounded-lg bg-black/25 border border-white/10">
                 <span className="text-[#94a3b8]">{label}</span>
                 {val ? <CheckCircle2 size={13} className="text-[#00ff88]" /> : <XCircle size={13} className="text-[#475569]" />}
               </div>
@@ -764,7 +764,7 @@ export const MarketIntelTool: React.FC = () => {
               className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-colors ${
                 assetType === key
                   ? 'bg-[#03120c] border-[#00ff88]/60 text-[#00ff88]'
-                  : 'bg-[#020408] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
+                  : 'bg-black/25 border-white/15 text-[#64748b] hover:text-[#e2e8f0]'
               }`}
             >
               {label}
@@ -786,7 +786,7 @@ export const MarketIntelTool: React.FC = () => {
               value={symbol}
               onChange={(e) => setSymbol(e.target.value.toUpperCase())}
               placeholder={assetType === 'stock' ? 'Ticker (e.g., AAPL, NVDA)' : assetType === 'crypto' ? 'Coin (e.g., BTC, ETH)' : 'Base currency (e.g., EUR)'}
-              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00ff88]/60 focus:outline-none uppercase"
+              className="w-full bg-black/25 border border-white/15 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00ff88]/60 focus:outline-none uppercase"
             />
           </div>
           {assetType !== 'stock' && (
@@ -795,7 +795,7 @@ export const MarketIntelTool: React.FC = () => {
               value={quoteCurrency}
               onChange={(e) => setQuoteCurrency(e.target.value.toUpperCase())}
               placeholder="Quote (USD)"
-              className="w-full sm:w-28 bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00ff88]/60 focus:outline-none uppercase"
+              className="w-full sm:w-28 bg-black/25 border border-white/15 rounded-lg px-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00ff88]/60 focus:outline-none uppercase"
             />
           )}
           <button
@@ -820,7 +820,7 @@ export const MarketIntelTool: React.FC = () => {
               key={p.sym}
               type="button"
               onClick={() => fetchQuote(p.sym, p.type)}
-              className="px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/90 text-[#94a3b8] hover:text-[#00ff88] hover:border-[#00ff88]/45 transition-colors"
+              className="px-2.5 py-1 rounded-md bg-black/25 border border-white/15 text-[#94a3b8] hover:text-[#00ff88] hover:border-[#00ff88]/45 transition-colors"
             >
               {p.sym}
             </button>
@@ -851,12 +851,12 @@ export const MarketIntelTool: React.FC = () => {
 
       {result && (
         <HudCard accent="emerald" className="p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-800/80">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-white/10">
             <div>
               <div className="text-[10px] text-[#64748b] uppercase tracking-wider">
                 {result.assetType} {result.latestTradingDay ? `· ${result.latestTradingDay}` : result.lastRefreshed ? `· ${result.lastRefreshed} ${result.timezone || ''}` : ''}
               </div>
-              <h3 className="text-lg font-bold text-[#e2e8f0] mt-0.5">
+              <h3 className="text-lg font-bold text-emerald-300 mt-0.5">
                 {result.symbol}
                 {result.assetType !== 'stock' ? ` / ${result.currency}` : ''}
               </h3>
@@ -878,15 +878,15 @@ export const MarketIntelTool: React.FC = () => {
 
           {result.assetType === 'stock' ? (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
-              <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Open</span><span className="text-[#e2e8f0] tabular-nums">{result.open?.toFixed(2)}</span></div>
-              <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">High / Low</span><span className="text-[#e2e8f0] tabular-nums">{result.high?.toFixed(2)} / {result.low?.toFixed(2)}</span></div>
-              <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Prev Close</span><span className="text-[#e2e8f0] tabular-nums">{result.previousClose?.toFixed(2)}</span></div>
-              <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Volume</span><span className="text-[#00f0ff] tabular-nums">{result.volume?.toLocaleString()}</span></div>
+              <div className="p-3 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">Open</span><span className="text-[#e2e8f0] tabular-nums">{result.open?.toFixed(2)}</span></div>
+              <div className="p-3 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">High / Low</span><span className="text-[#e2e8f0] tabular-nums">{result.high?.toFixed(2)} / {result.low?.toFixed(2)}</span></div>
+              <div className="p-3 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">Prev Close</span><span className="text-[#e2e8f0] tabular-nums">{result.previousClose?.toFixed(2)}</span></div>
+              <div className="p-3 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">Volume</span><span className="text-[#00f0ff] tabular-nums">{result.volume?.toLocaleString()}</span></div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 text-[11px]">
-              <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Bid Price</span><span className="text-[#e2e8f0] tabular-nums">{result.bid?.toLocaleString(undefined, { maximumFractionDigits: 6 })}</span></div>
-              <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Ask Price</span><span className="text-[#e2e8f0] tabular-nums">{result.ask?.toLocaleString(undefined, { maximumFractionDigits: 6 })}</span></div>
+              <div className="p-3 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">Bid Price</span><span className="text-[#e2e8f0] tabular-nums">{result.bid?.toLocaleString(undefined, { maximumFractionDigits: 6 })}</span></div>
+              <div className="p-3 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">Ask Price</span><span className="text-[#e2e8f0] tabular-nums">{result.ask?.toLocaleString(undefined, { maximumFractionDigits: 6 })}</span></div>
             </div>
           )}
 

@@ -50,7 +50,7 @@ function renderInlineSafe(text: string): React.ReactNode[] {
       parts.push(<strong key={key++} className="text-[#f8fafc] font-bold">{token.slice(2, -2)}</strong>);
     } else if (token.startsWith('`') && token.endsWith('`')) {
       parts.push(
-        <code key={key++} className="px-1.5 py-0.5 rounded bg-[#020408] border border-slate-800 text-[#00f0ff] text-[0.9em]">
+        <code key={key++} className="px-1.5 py-0.5 rounded bg-black/25 border border-white/10 text-[#00f0ff] text-[0.9em]">
           {token.slice(1, -1)}
         </code>
       );
@@ -80,7 +80,7 @@ const SafeMarkdownPreview: React.FC<{ markdown: string }> = ({ markdown }) => {
     if (line.trim().startsWith('```')) {
       if (inCode) {
         elements.push(
-          <pre key={`code-${idx}`} className="p-3.5 rounded-lg bg-[#020408] border border-slate-800 text-[#00ff88] text-xs overflow-x-auto my-3">
+          <pre key={`code-${idx}`} className="p-3.5 rounded-lg bg-black/25 border border-white/10 text-[#00ff88] text-xs overflow-x-auto my-3">
             {codeBuffer.join('\n')}
           </pre>
         );
@@ -98,9 +98,9 @@ const SafeMarkdownPreview: React.FC<{ markdown: string }> = ({ markdown }) => {
     if (line.startsWith('### ')) {
       elements.push(<h3 key={idx} className="text-sm font-bold text-[#00f0ff] mt-4 mb-1.5">{renderInlineSafe(line.slice(4))}</h3>);
     } else if (line.startsWith('## ')) {
-      elements.push(<h2 key={idx} className="text-base font-bold text-[#e2e8f0] border-b border-slate-800 pb-1 mt-5 mb-2">{renderInlineSafe(line.slice(3))}</h2>);
+      elements.push(<h2 key={idx} className="text-base font-bold text-[#e2e8f0] border-b border-white/10 pb-1 mt-5 mb-2">{renderInlineSafe(line.slice(3))}</h2>);
     } else if (line.startsWith('# ')) {
-      elements.push(<h1 key={idx} className="text-xl font-bold text-[#f8fafc] border-b border-slate-800 pb-2 mb-3">{renderInlineSafe(line.slice(2))}</h1>);
+      elements.push(<h1 key={idx} className="text-xl font-bold text-[#f8fafc] border-b border-white/10 pb-2 mb-3">{renderInlineSafe(line.slice(2))}</h1>);
     } else if (line.startsWith('> ')) {
       elements.push(<blockquote key={idx} className="px-3.5 py-2 my-2 rounded-lg bg-[#031018]/70 border border-[#00f0ff]/25 text-[#cbd5e1] text-xs">{renderInlineSafe(line.slice(2))}</blockquote>);
     } else if (line.trim().startsWith('- ') || line.trim().startsWith('* ')) {
@@ -114,7 +114,7 @@ const SafeMarkdownPreview: React.FC<{ markdown: string }> = ({ markdown }) => {
 
   if (inCode && codeBuffer.length > 0) {
     elements.push(
-      <pre key="code-final" className="p-3.5 rounded-lg bg-[#020408] border border-slate-800 text-[#00ff88] text-xs overflow-x-auto my-3">
+      <pre key="code-final" className="p-3.5 rounded-lg bg-black/25 border border-white/10 text-[#00ff88] text-xs overflow-x-auto my-3">
         {codeBuffer.join('\n')}
       </pre>
     );
@@ -309,9 +309,9 @@ export const NotepadTool: React.FC = () => {
     <div className="space-y-4">
       <DataSourceStrip mode="live" label="100% in-browser editor with localStorage auto-save" detail="Ctrl/Cmd+S Save · Ctrl/Cmd+F Find" />
 
-      <div className="rounded-xl bg-[#04080f]/95 border border-violet-400/35 overflow-hidden shadow-[0_20px_54px_rgba(0,0,0,0.75)] flex flex-col">
+      <div className="rounded-xl bg-black/15 backdrop-blur-[2px] border border-violet-400/35 overflow-hidden shadow-[0_20px_54px_rgba(0,0,0,0.75)] flex flex-col">
         {/* Tabs Bar */}
-        <div className="flex items-center gap-1 px-2 pt-2 bg-[#020408] border-b border-slate-800/90 overflow-x-auto custom-scrollbar">
+        <div className="flex items-center gap-1 px-2 pt-2 bg-black/25 border-b border-white/15 overflow-x-auto custom-scrollbar">
           {tabs.map((tab) => {
             const active = tab.id === activeTab?.id;
             const dirty = tab.content !== tab.savedContent;
@@ -325,7 +325,7 @@ export const NotepadTool: React.FC = () => {
                 }}
                 className={`group flex items-center gap-2 px-3 py-2 rounded-t-lg border-t border-x text-[11px] cursor-pointer shrink-0 transition-colors ${
                   active
-                    ? 'bg-[#04080f] border-violet-400/45 text-[#e2e8f0]'
+                    ? 'bg-black/20 border-violet-400/45 text-[#e2e8f0]'
                     : 'bg-transparent border-transparent text-[#64748b] hover:text-[#cbd5e1]'
                 }`}
               >
@@ -342,7 +342,7 @@ export const NotepadTool: React.FC = () => {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                     }}
-                    className="w-28 bg-[#020408] border border-violet-400/50 rounded px-1 text-[11px] text-[#e2e8f0] focus:outline-none"
+                    className="w-28 bg-black/25 border border-violet-400/50 rounded px-1 text-[11px] text-[#e2e8f0] focus:outline-none"
                   />
                 ) : (
                   <span className="truncate max-w-[140px]">
@@ -376,50 +376,50 @@ export const NotepadTool: React.FC = () => {
         </div>
 
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#03060b] border-b border-slate-800/80 text-[10px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#03060b] border-b border-white/10 text-[10px]">
           <div className="flex flex-wrap items-center gap-1.5">
             <input ref={fileInputRef} type="file" accept=".txt,.md,.json,.js,.ts,.tsx,.css,.html,.csv,.log,.yml,.yaml" className="hidden" onChange={handleOpenFile} />
             <button type="button" onClick={handleSave} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#03120c] border border-[#00ff88]/40 text-[#00ff88] hover:border-[#00ff88] transition-colors">
               {savedNotice ? <Check size={12} /> : <Save size={12} />} {savedNotice ? 'Saved' : 'Save'}
             </button>
-            <button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#020408] border border-slate-800 text-[#94a3b8] hover:text-[#e2e8f0] hover:border-slate-600 transition-colors">
+            <button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-black/25 border border-white/10 text-[#94a3b8] hover:text-[#e2e8f0] hover:border-slate-600 transition-colors">
               <FolderOpen size={12} /> Open
             </button>
-            <button type="button" onClick={() => activeTab && downloadTextFile(activeTab.title, activeTab.content)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#020408] border border-slate-800 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors">
+            <button type="button" onClick={() => activeTab && downloadTextFile(activeTab.title, activeTab.content)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-black/25 border border-white/10 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors">
               <Download size={12} /> Download
             </button>
-            <button type="button" onClick={handleUndo} disabled={(undoStacks[activeTab?.id || ''] || []).length === 0} className="p-1.5 rounded-md bg-[#020408] border border-slate-800 text-[#94a3b8] hover:text-[#e2e8f0] disabled:opacity-35" title="Undo">
+            <button type="button" onClick={handleUndo} disabled={(undoStacks[activeTab?.id || ''] || []).length === 0} className="p-1.5 rounded-md bg-black/25 border border-white/10 text-[#94a3b8] hover:text-[#e2e8f0] disabled:opacity-35" title="Undo">
               <Undo2 size={13} />
             </button>
-            <button type="button" onClick={handleRedo} disabled={(redoStacks[activeTab?.id || ''] || []).length === 0} className="p-1.5 rounded-md bg-[#020408] border border-slate-800 text-[#94a3b8] hover:text-[#e2e8f0] disabled:opacity-35" title="Redo">
+            <button type="button" onClick={handleRedo} disabled={(redoStacks[activeTab?.id || ''] || []).length === 0} className="p-1.5 rounded-md bg-black/25 border border-white/10 text-[#94a3b8] hover:text-[#e2e8f0] disabled:opacity-35" title="Redo">
               <Redo2 size={13} />
             </button>
-            <button type="button" onClick={() => setShowFind((v) => !v)} className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border transition-colors ${showFind ? 'bg-[#0c0614] border-violet-400/55 text-violet-300' : 'bg-[#020408] border-slate-800 text-[#94a3b8] hover:text-[#e2e8f0]'}`}>
+            <button type="button" onClick={() => setShowFind((v) => !v)} className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border transition-colors ${showFind ? 'bg-[#0c0614] border-violet-400/55 text-violet-300' : 'bg-black/25 border-white/10 text-[#94a3b8] hover:text-[#e2e8f0]'}`}>
               <Search size={12} /> Find
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <button type="button" onClick={() => setShowLineNumbers((v) => !v)} className={`p-1.5 rounded-md border transition-colors ${showLineNumbers ? 'bg-[#031018] border-[#00f0ff]/45 text-[#00f0ff]' : 'bg-[#020408] border-slate-800 text-[#64748b]'}`} title="Toggle line numbers">
+            <button type="button" onClick={() => setShowLineNumbers((v) => !v)} className={`p-1.5 rounded-md border transition-colors ${showLineNumbers ? 'bg-[#031018] border-[#00f0ff]/45 text-[#00f0ff]' : 'bg-black/25 border-white/10 text-[#64748b]'}`} title="Toggle line numbers">
               <Hash size={13} />
             </button>
-            <button type="button" onClick={() => setWordWrap((v) => !v)} className={`p-1.5 rounded-md border transition-colors ${wordWrap ? 'bg-[#031018] border-[#00f0ff]/45 text-[#00f0ff]' : 'bg-[#020408] border-slate-800 text-[#64748b]'}`} title="Toggle word wrap">
+            <button type="button" onClick={() => setWordWrap((v) => !v)} className={`p-1.5 rounded-md border transition-colors ${wordWrap ? 'bg-[#031018] border-[#00f0ff]/45 text-[#00f0ff]' : 'bg-black/25 border-white/10 text-[#64748b]'}`} title="Toggle word wrap">
               <WrapText size={13} />
             </button>
             <select
               aria-label="Font size"
               value={fontSize}
               onChange={(e) => setFontSize(Number(e.target.value))}
-              className="bg-[#020408] border border-slate-800 rounded-md px-2 py-1 text-[10px] text-[#cbd5e1] focus:outline-none"
+              className="bg-black/25 border border-white/10 rounded-md px-2 py-1 text-[10px] text-[#cbd5e1] focus:outline-none"
             >
               {[11, 12, 13, 14, 16, 18].map((sz) => (
                 <option key={sz} value={sz} className="bg-[#03060b]">{sz}px</option>
               ))}
             </select>
-            <button type="button" onClick={() => setPreviewMode((v) => !v)} className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-semibold transition-colors ${previewMode ? 'bg-[#0c0614] border-violet-400/55 text-violet-300' : 'bg-[#020408] border-slate-800 text-[#94a3b8] hover:text-[#e2e8f0]'}`}>
+            <button type="button" onClick={() => setPreviewMode((v) => !v)} className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-semibold transition-colors ${previewMode ? 'bg-[#0c0614] border-violet-400/55 text-violet-300' : 'bg-black/25 border-white/10 text-[#94a3b8] hover:text-[#e2e8f0]'}`}>
               {previewMode ? <Edit3 size={12} /> : <Eye size={12} />} {previewMode ? 'Edit' : 'Preview'}
             </button>
-            <button type="button" onClick={() => updateContent('')} className="p-1.5 rounded-md bg-[#020408] border border-slate-800 text-[#64748b] hover:text-red-400" title="Clear note">
+            <button type="button" onClick={() => updateContent('')} className="p-1.5 rounded-md bg-black/25 border border-white/10 text-[#64748b] hover:text-red-400" title="Clear note">
               <Trash2 size={13} />
             </button>
           </div>
@@ -427,22 +427,22 @@ export const NotepadTool: React.FC = () => {
 
         {/* Find & Replace */}
         {showFind && (
-          <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-[#050a12] border-b border-slate-800/80 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-black/25 border-b border-white/10 text-[11px]">
             <input
               type="text"
               value={findText}
               onChange={(e) => setFindText(e.target.value)}
               placeholder="Find..."
-              className="bg-[#020408] border border-slate-800 rounded px-2.5 py-1 text-[#e2e8f0] w-36 focus:border-violet-400/55 focus:outline-none"
+              className="bg-black/25 border border-white/10 rounded px-2.5 py-1 text-[#e2e8f0] w-36 focus:border-violet-400/55 focus:outline-none"
             />
             <input
               type="text"
               value={replaceText}
               onChange={(e) => setReplaceText(e.target.value)}
               placeholder="Replace with..."
-              className="bg-[#020408] border border-slate-800 rounded px-2.5 py-1 text-[#e2e8f0] w-36 focus:border-violet-400/55 focus:outline-none"
+              className="bg-black/25 border border-white/10 rounded px-2.5 py-1 text-[#e2e8f0] w-36 focus:border-violet-400/55 focus:outline-none"
             />
-            <button type="button" onClick={handleReplaceOne} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#020408] border border-slate-700 text-[#cbd5e1] hover:border-[#00f0ff]/50">
+            <button type="button" onClick={handleReplaceOne} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-black/25 border border-slate-700 text-[#cbd5e1] hover:border-[#00f0ff]/50">
               <Replace size={11} /> Replace
             </button>
             <button type="button" onClick={handleReplaceAll} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0c0614] border border-violet-400/45 text-violet-300 hover:border-violet-400">
@@ -455,7 +455,7 @@ export const NotepadTool: React.FC = () => {
         )}
 
         {/* Editor / Preview Surface */}
-        <div className="h-[420px] sm:h-[480px] bg-[#020408] relative flex overflow-hidden">
+        <div className="h-[420px] sm:h-[480px] bg-black/25 relative flex overflow-hidden">
           {previewMode ? (
             <div className="w-full h-full">
               <SafeMarkdownPreview markdown={activeTab?.content || ''} />
@@ -465,7 +465,7 @@ export const NotepadTool: React.FC = () => {
               {showLineNumbers && (
                 <div
                   aria-hidden="true"
-                  className="select-none py-4 px-3 text-right bg-[#03060a] border-r border-slate-800/80 text-[#475569] overflow-hidden tabular-nums shrink-0"
+                  className="select-none py-4 px-3 text-right bg-black/25 border-r border-white/10 text-[#475569] overflow-hidden tabular-nums shrink-0"
                   style={{ fontSize: `${fontSize}px`, lineHeight: 1.6 }}
                 >
                   {lineNumbers.map((num) => (
@@ -489,7 +489,7 @@ export const NotepadTool: React.FC = () => {
         </div>
 
         {/* Status Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 bg-[#03060b] border-t border-slate-800/85 text-[10px] text-[#94a3b8] tabular-nums">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 bg-[#03060b] border-t border-white/10 text-[10px] text-[#94a3b8] tabular-nums">
           <div className="flex items-center gap-3">
             <span>Words: <strong className="text-[#e2e8f0]">{stats.words}</strong></span>
             <span>Chars: <strong className="text-[#e2e8f0]">{stats.chars}</strong></span>

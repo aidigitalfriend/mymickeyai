@@ -142,7 +142,7 @@ export const ThreatIntelligenceTool: React.FC = () => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Enter domain, public IP, https:// URL, or SHA-256/MD5 hash"
-              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-red-400/60 focus:outline-none"
+              className="w-full bg-black/25 border border-white/15 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-red-400/60 focus:outline-none"
             />
           </div>
           <button
@@ -162,7 +162,7 @@ export const ThreatIntelligenceTool: React.FC = () => {
               key={preset}
               type="button"
               onClick={() => runScan(preset)}
-              className="px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/90 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors"
+              className="px-2.5 py-1 rounded-md bg-black/25 border border-white/15 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors"
             >
               {preset}
             </button>
@@ -222,9 +222,9 @@ export const ThreatIntelligenceTool: React.FC = () => {
 
           <HudCard accent="cyan" className="lg:col-span-2 p-5 flex flex-col justify-between gap-4">
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-[#e2e8f0] truncate">{result.target}</h3>
+                  <h3 className="text-sm font-bold text-cyan-300 truncate">{result.target}</h3>
                   <p className="text-[10px] text-[#64748b] mt-0.5">
                     {result.targetType} · Scanned {result.lastSeen}
                   </p>
@@ -246,7 +246,7 @@ export const ThreatIntelligenceTool: React.FC = () => {
                 <div
                   key={quad.key}
                   className={`rounded-lg p-3.5 border ${
-                    quad.detected ? 'bg-[#140507]/85 border-red-500/40' : 'bg-[#020408]/90 border-slate-800/80'
+                    quad.detected ? 'bg-[#140507]/85 border-red-500/40' : 'bg-black/25 border-white/10'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -269,7 +269,7 @@ export const ThreatIntelligenceTool: React.FC = () => {
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/75 text-[10px]">
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10 text-[10px]">
               <span className="text-[#64748b]">Classifications:</span>
               {result.threatTypes.map((tag, idx) => (
                 <React.Fragment key={tag}>
@@ -303,7 +303,7 @@ export const ThreatIntelligenceTool: React.FC = () => {
                     setResult(item);
                     setApiError(null);
                   }}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#020408] border border-slate-800/85 hover:border-violet-400/50 text-left transition-colors"
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-black/25 border border-white/10 hover:border-violet-400/50 text-left transition-colors"
                 >
                   <span className="text-[10.5px] text-[#e2e8f0] truncate">{item.target}</span>
                   <span className={`text-[10px] font-bold tabular-nums shrink-0 ${st.text}`}>{item.riskScore}</span>
@@ -494,7 +494,7 @@ export const SpfCheckerTool: React.FC = () => {
               value={domain}
               onChange={(e) => setDomain(e.target.value)}
               placeholder="Enter domain (e.g., google.com, cloudflare.com)"
-              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00ff88]/60 focus:outline-none"
+              className="w-full bg-black/25 border border-white/15 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00ff88]/60 focus:outline-none"
             />
           </div>
           <button
@@ -514,7 +514,7 @@ export const SpfCheckerTool: React.FC = () => {
               key={sample}
               type="button"
               onClick={() => runLookup(sample)}
-              className="px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/90 text-[#94a3b8] hover:text-[#00ff88] hover:border-[#00ff88]/45 transition-colors"
+              className="px-2.5 py-1 rounded-md bg-black/25 border border-white/15 text-[#94a3b8] hover:text-[#00ff88] hover:border-[#00ff88]/45 transition-colors"
             >
               {sample}
             </button>
@@ -566,11 +566,11 @@ export const SpfCheckerTool: React.FC = () => {
 
           <HudCard accent="emerald" className="p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#e2e8f0]">Raw SPF Record</h3>
+              <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-300">Raw SPF Record</h3>
               {result.spfRecord && <CopyButton value={result.spfRecord} label="Copy SPF" compact />}
             </div>
             {result.spfRecord ? (
-              <pre className="p-3.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[11px] text-[#00ff88] overflow-x-auto whitespace-pre-wrap break-all">
+              <pre className="p-3.5 rounded-lg bg-black/25 border border-white/15 text-[11px] text-[#00ff88] overflow-x-auto whitespace-pre-wrap break-all">
                 {result.spfRecord}
               </pre>
             ) : (
@@ -589,7 +589,7 @@ export const SpfCheckerTool: React.FC = () => {
           {result.mechanisms.length > 0 && (
             <HudCard accent="cyan" className="p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#e2e8f0]">Mechanism Breakdown</h3>
+                <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-cyan-300">Mechanism Breakdown</h3>
                 <div className="flex items-center gap-2 text-[9.5px] text-[#94a3b8]">
                   <span className="text-[#00ff88]">+ Pass</span>
                   <span className="text-red-400">- Fail</span>
@@ -597,7 +597,7 @@ export const SpfCheckerTool: React.FC = () => {
                   <span className="text-[#00f0ff]">? Neutral</span>
                 </div>
               </div>
-              <div className="divide-y divide-slate-800/80">
+              <div className="divide-y divide-white/10">
                 {result.mechanisms.map((m, idx) => (
                   <div key={`${m.raw}-${idx}`} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-3 min-w-0">
@@ -617,7 +617,7 @@ export const SpfCheckerTool: React.FC = () => {
           )}
 
           <HudCard accent="violet" className="p-5 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#e2e8f0]">
+            <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-purple-300">
               All Published TXT Records ({result.allTxtRecords.length})
             </h3>
             {result.allTxtRecords.length === 0 ? (
@@ -627,7 +627,7 @@ export const SpfCheckerTool: React.FC = () => {
                 {result.allTxtRecords.map((txt, idx) => (
                   <div
                     key={idx}
-                    className="flex items-start justify-between gap-3 p-3 rounded-lg bg-[#020408] border border-slate-800/85"
+                    className="flex items-start justify-between gap-3 p-3 rounded-lg bg-black/25 border border-white/10"
                   >
                     <code className="text-[10.5px] text-[#cbd5e1] break-all">{txt}</code>
                     <CopyButton value={txt} label="Copy" compact />
@@ -761,7 +761,7 @@ export const PortScannerTool: React.FC = () => {
               value={host}
               onChange={(e) => setHost(e.target.value)}
               placeholder="Hostname or IP (e.g., example.com)"
-              className="md:col-span-2 bg-[#020408] border border-slate-800/90 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
+              className="md:col-span-2 bg-black/25 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
             />
             <button
               type="submit"
@@ -785,7 +785,7 @@ export const PortScannerTool: React.FC = () => {
                 className={`px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider border transition-colors ${
                   preset === key
                     ? 'bg-[#120c02] border-[#ffaa00]/55 text-[#ffaa00]'
-                    : 'bg-[#020408] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
+                    : 'bg-black/25 border-white/15 text-[#64748b] hover:text-[#e2e8f0]'
                 }`}
               >
                 {item.label}
@@ -799,7 +799,7 @@ export const PortScannerTool: React.FC = () => {
                 setCustomPorts(e.target.value);
               }}
               aria-label="Port list or range"
-              className="flex-1 min-w-[180px] bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-1.5 text-[11px] text-[#cbd5e1] focus:border-[#ffaa00]/55 focus:outline-none"
+              className="flex-1 min-w-[180px] bg-black/25 border border-white/15 rounded-lg px-3 py-1.5 text-[11px] text-[#cbd5e1] focus:border-[#ffaa00]/55 focus:outline-none"
               placeholder="e.g., 22,80,443 or 8000-8020"
             />
           </div>
@@ -892,7 +892,7 @@ export const PortScannerTool: React.FC = () => {
                 {nonOpenPorts.map((p) => (
                   <div
                     key={p.port}
-                    className="px-3 py-2 rounded-lg bg-[#020408] border border-slate-800/85 text-[10.5px]"
+                    className="px-3 py-2 rounded-lg bg-black/25 border border-white/10 text-[10.5px]"
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="font-bold text-[#e2e8f0] tabular-nums">{p.port}</span>
@@ -981,7 +981,7 @@ export const IpBlacklistTool: React.FC = () => {
             value={ip}
             onChange={(e) => setIp(e.target.value)}
             placeholder="Enter public IP address (e.g., 1.1.1.1 or 8.8.8.8)"
-            className="flex-1 bg-[#020408] border border-slate-800/90 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
+            className="flex-1 bg-black/25 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
           />
           <button
             type="submit"
@@ -999,7 +999,7 @@ export const IpBlacklistTool: React.FC = () => {
               key={sample}
               type="button"
               onClick={() => runCheck(sample)}
-              className="px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/90 text-[#94a3b8] hover:text-[#ffaa00] hover:border-[#ffaa00]/45 transition-colors"
+              className="px-2.5 py-1 rounded-md bg-black/25 border border-white/15 text-[#94a3b8] hover:text-[#ffaa00] hover:border-[#ffaa00]/45 transition-colors"
             >
               {sample}
             </button>
@@ -1071,26 +1071,26 @@ export const IpBlacklistTool: React.FC = () => {
             <HudCard accent="amber" className="lg:col-span-2 p-5 space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#ffaa00]">Live AbuseIPDB Dossier</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
-                <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85">
+                <div className="p-3 rounded-lg bg-black/25 border border-white/10">
                   <span className="block text-[9.5px] text-[#64748b]">Total Reports (90d)</span>
                   <span className="text-lg font-bold tabular-nums text-[#e2e8f0]">{result.totalReports}</span>
                 </div>
-                <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85">
+                <div className="p-3 rounded-lg bg-black/25 border border-white/10">
                   <span className="block text-[9.5px] text-[#64748b]">Whitelist Status</span>
                   <span className={`text-lg font-bold ${result.isWhitelisted ? 'text-[#00ff88]' : 'text-[#94a3b8]'}`}>
                     {result.isWhitelisted ? 'YES' : 'NO'}
                   </span>
                 </div>
-                <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85">
+                <div className="p-3 rounded-lg bg-black/25 border border-white/10">
                   <span className="block text-[9.5px] text-[#64748b]">ISP / Network</span>
                   <span className="text-[#e2e8f0] font-semibold">{result.isp || 'Unknown'}</span>
                 </div>
-                <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85">
+                <div className="p-3 rounded-lg bg-black/25 border border-white/10">
                   <span className="block text-[9.5px] text-[#64748b]">Country Code</span>
                   <span className="text-[#00f0ff] font-bold">{result.countryCode || '—'}</span>
                 </div>
               </div>
-              <div className="text-[10.5px] text-[#94a3b8] pt-2 border-t border-slate-800/75">
+              <div className="text-[10.5px] text-[#94a3b8] pt-2 border-t border-white/10">
                 Last Reported: <span className="text-[#cbd5e1] tabular-nums">{result.lastReportedAt || 'No reports on record'}</span>
               </div>
             </HudCard>

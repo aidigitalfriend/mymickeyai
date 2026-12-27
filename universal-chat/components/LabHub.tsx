@@ -54,7 +54,7 @@ const CircularLabGauge: React.FC<{ lab: LabMeta; onSelect: (id: LabId) => void }
     <button
       type="button"
       onClick={() => onSelect(lab.id)}
-      className="group relative flex flex-col items-center text-center gap-3.5 p-5 rounded-2xl bg-[#04080f]/80 border border-slate-800/80 hover:border-slate-700 hover:bg-[#050b14]/95 transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00f0ff]"
+      className="group relative flex flex-col items-center text-center gap-3.5 p-5 rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 hover:border-white/25 hover:bg-white/[0.04] transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00f0ff]"
     >
       {/* Corner brackets */}
       <span className={`pointer-events-none absolute top-0 left-0 w-2.5 h-2.5 border-t border-l ${style.corner} opacity-65 group-hover:opacity-100 transition-opacity`} />
@@ -108,7 +108,7 @@ const CircularLabGauge: React.FC<{ lab: LabMeta; onSelect: (id: LabId) => void }
 
         {/* Core smoked-glass medallion */}
         <div
-          className={`relative z-10 w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] rounded-full bg-[#020408]/95 border ${style.border} ${style.coreHoverBg} flex items-center justify-center transition-colors duration-300 shadow-[inset_0_0_24px_rgba(0,0,0,0.9)]`}
+          className={`relative z-10 w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] rounded-full bg-black/30 backdrop-blur-[2px] border ${style.border} ${style.coreHoverBg} flex items-center justify-center transition-colors duration-300 shadow-[inset_0_0_24px_rgba(0,0,0,0.65)]`}
         >
           <MickeyCoinIcon size="lg" showOuterRing={false} spinMode="coin" alt={lab.name} />
           <span
@@ -127,10 +127,10 @@ const CircularLabGauge: React.FC<{ lab: LabMeta; onSelect: (id: LabId) => void }
           <span className="text-slate-700" aria-hidden="true">·</span>
           <span className="text-[#00f0ff]/90">LIVE API</span>
         </div>
-        <h3 className="text-xs sm:text-sm font-bold text-[#e2e8f0] tracking-[0.06em] group-hover:text-white transition-colors">
+        <h3 className={`text-xs sm:text-sm font-bold ${style.text} tracking-[0.06em] group-hover:text-white transition-colors`}>
           {lab.name}
         </h3>
-        <p className="text-[10.5px] text-[#94a3b8] leading-relaxed line-clamp-3">
+        <p className="text-[10.5px] text-zinc-300 leading-relaxed line-clamp-3">
           {lab.teaser}
         </p>
       </div>
@@ -245,7 +245,7 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
       `}</style>
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl bg-[#04080f]/95 border border-slate-800/90">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10">
         <div className="flex flex-wrap items-center gap-1.5">
           {LAB_CATEGORIES.map((cat) => (
             <button
@@ -254,8 +254,8 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
               onClick={() => setCategory(cat)}
               className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-[0.14em] border transition-colors whitespace-nowrap ${
                 category === cat
-                  ? 'bg-[#120c02] border-[#ffaa00]/55 text-[#ffaa00]'
-                  : 'bg-[#020408] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
+                  ? 'bg-amber-950/35 border-amber-400/55 text-amber-300'
+                  : 'bg-black/25 border-white/10 text-zinc-400 hover:text-white'
               }`}
             >
               {cat === 'ALL' ? `All (${LAB_CATALOG.length})` : cat}
@@ -264,21 +264,21 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
         </div>
 
         <div className="relative w-full md:w-64">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter experiments..."
             aria-label="Filter experiments"
-            className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/55 focus:outline-none"
+            className="w-full bg-black/25 border border-white/15 rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#e2e8f0] placeholder-zinc-500 focus:border-amber-400/55 focus:outline-none"
           />
         </div>
       </div>
 
       {/* Centered Circular Rotating Gauge Grid */}
       {filteredLabs.length === 0 ? (
-        <div className="p-10 rounded-xl bg-[#04080f]/90 border border-slate-800/85 text-center space-y-2">
+        <div className="p-10 rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 text-center space-y-2">
           <p className="text-sm text-[#cbd5e1]">No experiments match "{search}".</p>
           <button
             type="button"
@@ -310,18 +310,26 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
             aria-modal="true"
             aria-label={activeMeta.name}
             aria-hidden={!labVisible}
-            className={`fixed inset-0 z-[130] flex flex-col font-mono text-[#e2e8f0] bg-[#020408]/98 backdrop-blur-xl transition-transform duration-500 ease-out will-change-transform overflow-hidden ${
+            className={`fixed inset-0 z-[130] flex flex-col font-mono text-[#e2e8f0] bg-[#020408] transition-transform duration-500 ease-out will-change-transform overflow-hidden ${
               labVisible ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'
             }`}
-            style={{ backgroundImage: 'linear-gradient(180deg, #020408 0%, #040812 55%, #020409 100%)' }}
           >
-            {/* Ambient grid + scanlines */}
+            {/* Background Artwork + Clear Scrim + Coordinate Grid */}
             <div
-              className="pointer-events-none absolute inset-0 opacity-20"
+              className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+              style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute inset-0 opacity-25"
               style={{
                 backgroundImage:
                   'linear-gradient(rgba(0,240,255,0.032) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.032) 1px, transparent 1px)',
-                backgroundSize: '40px 40px',
+                backgroundSize: '44px 44px',
               }}
               aria-hidden="true"
             />
@@ -334,12 +342,12 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
             />
 
             {/* Experiment Header */}
-            <header className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-800/85 bg-[#03060b]/95 shrink-0">
+            <header className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-black/40 backdrop-blur-md shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={() => backToLabHub(true)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-[#04080f] border border-slate-800/90 text-[#94a3b8] hover:text-[#ffaa00] hover:border-[#ffaa00]/50 transition-all shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-white/[0.04] border border-white/15 text-zinc-300 hover:text-amber-300 hover:border-amber-400/50 transition-all shrink-0"
                   aria-label="Back to AI Lab"
                   title="Back to AI Lab"
                 >
@@ -352,10 +360,10 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
                 </div>
 
                 <div className="min-w-0">
-                  <h2 className="text-xs sm:text-sm font-bold text-[#e2e8f0] uppercase tracking-[0.16em] truncate">
+                  <h2 className={`text-xs sm:text-sm font-bold ${activeStyle.text} uppercase tracking-[0.16em] truncate`}>
                     {activeMeta.name}
                   </h2>
-                  <p className="text-[10px] text-[#94a3b8] truncate hidden sm:block">
+                  <p className="text-[10px] text-zinc-300 truncate hidden sm:block">
                     {activeMeta.teaser}
                   </p>
                 </div>
@@ -390,7 +398,7 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
             </main>
 
             {/* Footer */}
-            <footer className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-2.5 border-t border-slate-800/85 bg-[#020408] shrink-0 text-[9.5px] text-[#64748b]">
+            <footer className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-2.5 border-t border-white/10 bg-black/35 backdrop-blur-sm shrink-0 text-[9.5px] text-zinc-400">
               <div className="flex items-center gap-2">
                 <Activity size={11} className="text-[#00f0ff]" />
                 <span>{activeMeta.category} · LIVE API</span>

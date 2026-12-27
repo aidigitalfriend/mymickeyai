@@ -71,7 +71,7 @@ const NETWORK_BADGE: Record<CardNetwork, string> = {
   Discover: 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00]',
   JCB: 'bg-[#0c0614] border-violet-400/45 text-violet-300',
   UnionPay: 'bg-[#140507] border-red-500/45 text-red-400',
-  Unknown: 'bg-[#04080f] border-slate-700 text-[#94a3b8]',
+  Unknown: 'bg-black/20 border-slate-700 text-[#94a3b8]',
 };
 
 export const BinCheckerTool: React.FC = () => {
@@ -153,7 +153,7 @@ export const BinCheckerTool: React.FC = () => {
               value={rawInput}
               onChange={(e) => setRawInput(e.target.value.replace(/[^\d\s]/g, '').slice(0, 23))}
               placeholder="Enter 6–8 digit BIN (e.g., 424242) or test number"
-              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] tabular-nums tracking-wider focus:border-[#ffaa00]/60 focus:outline-none"
+              className="w-full bg-black/25 border border-white/15 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] tabular-nums tracking-wider focus:border-[#ffaa00]/60 focus:outline-none"
             />
           </div>
           <button
@@ -181,7 +181,7 @@ export const BinCheckerTool: React.FC = () => {
                 setRawInput(item.val);
                 handleLookup(item.val);
               }}
-              className="px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/90 text-[#94a3b8] hover:text-[#ffaa00] hover:border-[#ffaa00]/45 transition-colors"
+              className="px-2.5 py-1 rounded-md bg-black/25 border border-white/15 text-[#94a3b8] hover:text-[#ffaa00] hover:border-[#ffaa00]/45 transition-colors"
             >
               {item.label}
             </button>
@@ -585,7 +585,7 @@ export const DeviceFingerprintTool: React.FC = () => {
             </HudCard>
 
             <HudCard accent={report.webrtcStatus === 'LEAK DETECTED' ? 'red' : 'emerald'} className="lg:col-span-2 p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#e2e8f0]">
                   <Wifi size={15} className={report.webrtcStatus === 'LEAK DETECTED' ? 'text-red-400' : 'text-[#00ff88]'} />
                   WebRTC IP Leak Test
@@ -623,13 +623,13 @@ export const DeviceFingerprintTool: React.FC = () => {
               )}
 
               {report.leak ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800/75 text-[10.5px]">
-                  <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/10 text-[10.5px]">
+                  <div className="p-3 rounded-lg bg-black/25 border border-white/10">
                     <div className="text-[#64748b] text-[9.5px] uppercase">Exit Node IP</div>
                     <div className="text-[#e2e8f0] font-bold mt-1">{report.leak.publicIp}</div>
                     <div className="text-[10px] text-[#94a3b8] mt-0.5">{report.leak.isp}</div>
                   </div>
-                  <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85 flex items-center justify-between">
+                  <div className="p-3 rounded-lg bg-black/25 border border-white/10 flex items-center justify-between">
                     <div>
                       <div className="text-[#64748b] text-[9.5px] uppercase">Exit Flags</div>
                       <div className="text-[10px] text-[#cbd5e1] mt-1">
@@ -644,7 +644,7 @@ export const DeviceFingerprintTool: React.FC = () => {
                   </div>
                 </div>
               ) : leakError ? (
-                <div className="pt-2 border-t border-slate-800/75">
+                <div className="pt-2 border-t border-white/10">
                   <ApiErrorCard
                     status={leakError.status}
                     message={leakError.message}
@@ -664,14 +664,14 @@ export const DeviceFingerprintTool: React.FC = () => {
                 <Eye size={14} /> Canvas & WebGL SHA-256 Fingerprints
               </div>
               <div className="space-y-3 text-[10.5px]">
-                <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85 space-y-1">
+                <div className="p-3 rounded-lg bg-black/25 border border-white/10 space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-[#64748b]">Canvas 2D SHA-256</span>
                     <CopyButton value={report.canvasHash} label="Copy" compact />
                   </div>
                   <code className="block text-[10px] text-[#00f0ff] break-all">{report.canvasHash}</code>
                 </div>
-                <div className="p-3 rounded-lg bg-[#020408] border border-slate-800/85 space-y-1">
+                <div className="p-3 rounded-lg bg-black/25 border border-white/10 space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-[#64748b]">WebGL SHA-256</span>
                     <CopyButton value={report.webglHash} label="Copy" compact />
@@ -690,17 +690,17 @@ export const DeviceFingerprintTool: React.FC = () => {
                 <Cpu size={14} /> Hardware, Audio & Locale Profile
               </div>
               <div className="grid grid-cols-2 gap-3 text-[11px]">
-                <div className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">CPU Cores</span><span className="text-[#e2e8f0] font-bold tabular-nums">{report.cpuCores}</span></div>
-                <div className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Device Memory</span><span className="text-[#e2e8f0] font-bold tabular-nums">{report.deviceMemory}</span></div>
-                <div className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Screen / DPR</span><span className="text-[#00f0ff] font-bold tabular-nums text-[10.5px]">{report.screen} · {report.dpr}x</span></div>
-                <div className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]"><Volume2 size={10} className="inline mr-1" />AudioContext</span><span className="text-[#e2e8f0] font-bold tabular-nums">{report.audioRate}</span></div>
-                <div className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Timezone</span><span className="text-[#cbd5e1] truncate block">{report.timezone}</span></div>
-                <div className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Language</span><span className="text-[#cbd5e1] truncate block">{report.language}</span></div>
-                <div className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]">Touch Points</span><span className="text-[#e2e8f0] tabular-nums">{report.touchPoints}</span></div>
-                <div className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80"><span className="block text-[9.5px] text-[#64748b]"><Monitor size={10} className="inline mr-1" />UA Client Hint</span><span className="text-[#cbd5e1] truncate block" title={report.platformHint}>{report.platformHint}</span></div>
+                <div className="p-2.5 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">CPU Cores</span><span className="text-[#e2e8f0] font-bold tabular-nums">{report.cpuCores}</span></div>
+                <div className="p-2.5 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">Device Memory</span><span className="text-[#e2e8f0] font-bold tabular-nums">{report.deviceMemory}</span></div>
+                <div className="p-2.5 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">Screen / DPR</span><span className="text-[#00f0ff] font-bold tabular-nums text-[10.5px]">{report.screen} · {report.dpr}x</span></div>
+                <div className="p-2.5 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]"><Volume2 size={10} className="inline mr-1" />AudioContext</span><span className="text-[#e2e8f0] font-bold tabular-nums">{report.audioRate}</span></div>
+                <div className="p-2.5 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">Timezone</span><span className="text-[#cbd5e1] truncate block">{report.timezone}</span></div>
+                <div className="p-2.5 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">Language</span><span className="text-[#cbd5e1] truncate block">{report.language}</span></div>
+                <div className="p-2.5 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]">Touch Points</span><span className="text-[#e2e8f0] tabular-nums">{report.touchPoints}</span></div>
+                <div className="p-2.5 rounded-lg bg-black/25 border border-white/10"><span className="block text-[9.5px] text-[#64748b]"><Monitor size={10} className="inline mr-1" />UA Client Hint</span><span className="text-[#cbd5e1] truncate block" title={report.platformHint}>{report.platformHint}</span></div>
               </div>
               {report.leak && (
-                <div className="text-[10px] text-[#64748b] pt-1 border-t border-slate-800/75 flex items-center gap-1.5">
+                <div className="text-[10px] text-[#64748b] pt-1 border-t border-white/10 flex items-center gap-1.5">
                   {report.leak.dnsStatus === 'Masked / Secure' ? (
                     <CheckCircle2 size={12} className="text-[#00ff88]" />
                   ) : (

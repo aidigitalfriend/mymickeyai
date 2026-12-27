@@ -121,7 +121,7 @@ export const DebateArenaLab: React.FC = () => {
             onKeyDown={(e) => e.key === 'Enter' && startDebate()}
             placeholder="Propose a topic for Nova vs Blaze..."
             maxLength={180}
-            className="flex-1 bg-[#020408] border border-slate-800/90 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
+            className="flex-1 bg-black/25 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
           />
           <button
             type="button"
@@ -140,7 +140,7 @@ export const DebateArenaLab: React.FC = () => {
               key={t}
               type="button"
               onClick={() => startDebate(t)}
-              className="text-[10px] px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/85 text-[#94a3b8] hover:text-[#ffaa00] hover:border-[#ffaa00]/40 transition-colors"
+              className="text-[10px] px-2.5 py-1 rounded-md bg-black/25 border border-white/10 text-[#94a3b8] hover:text-[#ffaa00] hover:border-[#ffaa00]/40 transition-colors"
             >
               Topic #{i + 1}
             </button>
@@ -197,7 +197,7 @@ export const DebateArenaLab: React.FC = () => {
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[10px] font-bold uppercase tracking-wider transition-all ${
                     active.userVote === 'nova'
                       ? 'bg-[#00f0ff]/20 border-[#00f0ff] text-[#00f0ff]'
-                      : 'bg-[#020408] border-slate-800/90 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45'
+                      : 'bg-black/25 border-white/15 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45'
                   }`}
                 >
                   {active.userVote === 'nova' ? <Check size={12} /> : <ThumbsUp size={12} />}
@@ -228,7 +228,7 @@ export const DebateArenaLab: React.FC = () => {
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[10px] font-bold uppercase tracking-wider transition-all ${
                     active.userVote === 'blaze'
                       ? 'bg-[#ffaa00]/20 border-[#ffaa00] text-[#ffaa00]'
-                      : 'bg-[#020408] border-slate-800/90 text-[#94a3b8] hover:text-[#ffaa00] hover:border-[#ffaa00]/45'
+                      : 'bg-black/25 border-white/15 text-[#94a3b8] hover:text-[#ffaa00] hover:border-[#ffaa00]/45'
                   }`}
                 >
                   {active.userVote === 'blaze' ? <Check size={12} /> : <ThumbsUp size={12} />}
@@ -366,7 +366,7 @@ export const BattleArenaLab: React.FC = () => {
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-[0.14em] border transition-colors ${
                 tab === t.id
                   ? 'bg-[#120c02] border-[#ffaa00]/55 text-[#ffaa00]'
-                  : 'bg-[#020408] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
+                  : 'bg-black/25 border-white/15 text-[#64748b] hover:text-[#e2e8f0]'
               }`}
             >
               <Icon size={12} />
@@ -387,7 +387,7 @@ export const BattleArenaLab: React.FC = () => {
                     className={`px-2.5 py-1 rounded-md border text-[9.5px] font-bold uppercase tracking-widest ${
                       (current ? current.round : round) === r
                         ? 'bg-[#120c02] border-[#ffaa00] text-[#ffaa00]'
-                        : 'bg-[#020408] border-slate-800/90 text-[#64748b]'
+                        : 'bg-black/25 border-white/15 text-[#64748b]'
                     }`}
                   >
                     Round {r}
@@ -409,7 +409,7 @@ export const BattleArenaLab: React.FC = () => {
                       setRightId(FIGHTERS.find((f) => f.id !== next)!.id);
                     }
                   }}
-                  className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] focus:border-[#00f0ff]/55 focus:outline-none"
+                  className="w-full bg-black/25 border border-white/15 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] focus:border-[#00f0ff]/55 focus:outline-none"
                 >
                   {FIGHTERS.map((f) => (
                     <option key={f.id} value={f.id}>
@@ -429,7 +429,7 @@ export const BattleArenaLab: React.FC = () => {
                       setLeftId(FIGHTERS.find((f) => f.id !== next)!.id);
                     }
                   }}
-                  className="w-full bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] focus:border-[#ffaa00]/55 focus:outline-none"
+                  className="w-full bg-black/25 border border-white/15 rounded-lg px-3 py-2 text-xs text-[#e2e8f0] focus:border-[#ffaa00]/55 focus:outline-none"
                 >
                   {FIGHTERS.map((f) => (
                     <option key={f.id} value={f.id}>
@@ -448,7 +448,7 @@ export const BattleArenaLab: React.FC = () => {
                 onKeyDown={(e) => e.key === 'Enter' && runRound()}
                 placeholder={`Challenge ${leftFighter.name} vs ${rightFighter.name} with a prompt...`}
                 maxLength={220}
-                className="flex-1 bg-[#020408] border border-slate-800/90 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
+                className="flex-1 bg-black/25 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#ffaa00]/60 focus:outline-none"
               />
               <button
                 type="button"
@@ -516,7 +516,7 @@ export const BattleArenaLab: React.FC = () => {
                       className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border text-[10.5px] font-bold uppercase tracking-[0.14em] transition-all ${
                         isWinner
                           ? 'bg-[#03120c] border-[#00ff88] text-[#00ff88]'
-                          : 'bg-[#020408] border-slate-800/90 text-[#cbd5e1] hover:border-[#ffaa00]/55 hover:text-[#ffaa00] disabled:opacity-45'
+                          : 'bg-black/25 border-white/15 text-[#cbd5e1] hover:border-[#ffaa00]/55 hover:text-[#ffaa00] disabled:opacity-45'
                       }`}
                     >
                       <Trophy size={13} />

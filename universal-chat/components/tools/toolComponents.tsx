@@ -12,11 +12,11 @@ export const HudCard: React.FC<HudCardProps> = ({ accent = 'cyan', className = '
   const style = TOOL_ACCENT_STYLES[accent];
   return (
     <div
-      className={`relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 shadow-[0_16px_42px_rgba(0,0,0,0.72)] ${className}`}
+      className={`relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] ${className}`}
     >
       <span className={`pointer-events-none absolute top-0 left-0 w-2.5 h-2.5 border-t border-l ${style.corner}`} />
-      <span className={`pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-slate-700/80`} />
-      <span className={`pointer-events-none absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l border-slate-700/80`} />
+      <span className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-white/15" />
+      <span className="pointer-events-none absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l border-white/15" />
       <span className={`pointer-events-none absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r ${style.corner}`} />
       {children}
     </div>
@@ -45,7 +45,7 @@ export const CopyButton: React.FC<CopyButtonProps> = ({ value, label = 'Copy', c
     <button
       type="button"
       onClick={handleCopy}
-      className={`inline-flex items-center gap-1.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-all whitespace-nowrap shrink-0 ${
+      className={`inline-flex items-center gap-1.5 rounded-lg bg-black/25 border border-white/15 text-zinc-300 hover:text-cyan-300 hover:border-cyan-400/45 transition-all whitespace-nowrap shrink-0 ${
         compact ? 'px-2 py-1 text-[9.5px]' : 'px-2.5 py-1.5 text-[10px]'
       } ${className}`}
       aria-label={label}
@@ -75,7 +75,7 @@ export const DownloadButton: React.FC<DownloadButtonProps> = ({
   <button
     type="button"
     onClick={() => downloadTextFile(filename, content, mime)}
-    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[10px] text-[#94a3b8] hover:text-[#00ff88] hover:border-[#00ff88]/45 transition-all whitespace-nowrap shrink-0 ${className}`}
+    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/25 border border-white/15 text-[10px] text-zinc-300 hover:text-emerald-300 hover:border-emerald-400/45 transition-all whitespace-nowrap shrink-0 ${className}`}
   >
     <Download size={12} />
     <span>{label}</span>
@@ -131,8 +131,8 @@ export const ApiErrorCard: React.FC<ApiErrorCardProps> = ({
       : 'Something went wrong while processing your request. Please try again in a moment.';
   return (
     <div
-      className={`rounded-xl border p-4 sm:p-5 space-y-3 bg-[#04080f]/95 ${
-        isMissing ? 'border-[#ffaa00]/45' : 'border-red-500/45'
+      className={`rounded-xl border backdrop-blur-[2px] p-4 sm:p-5 space-y-3 bg-black/20 ${
+        isMissing ? 'border-amber-400/45' : 'border-red-500/45'
       }`}
       role="alert"
     >

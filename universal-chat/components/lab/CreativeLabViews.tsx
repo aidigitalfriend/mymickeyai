@@ -132,7 +132,7 @@ export const ImagePlaygroundLab: React.FC = () => {
               onChange={(e) => setPrompt(e.target.value)}
               rows={3}
               placeholder="Describe the scene, lighting, mood, and composition..."
-              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg p-3 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-fuchsia-400/60 focus:outline-none resize-none"
+              className="w-full bg-black/25 border border-white/15 rounded-lg p-3 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-fuchsia-400/60 focus:outline-none resize-none"
             />
             <div className="flex flex-wrap gap-1.5">
               {IMAGE_EXAMPLES.map((ex, i) => (
@@ -140,7 +140,7 @@ export const ImagePlaygroundLab: React.FC = () => {
                   key={i}
                   type="button"
                   onClick={() => setPrompt(ex)}
-                  className="px-2 py-1 rounded bg-[#020408] border border-slate-800/90 text-[9.5px] text-[#94a3b8] hover:text-fuchsia-300 hover:border-fuchsia-400/45 transition-colors text-left truncate max-w-full"
+                  className="px-2 py-1 rounded bg-black/25 border border-white/15 text-[9.5px] text-[#94a3b8] hover:text-fuchsia-300 hover:border-fuchsia-400/45 transition-colors text-left truncate max-w-full"
                 >
                   {ex.slice(0, 32)}…
                 </button>
@@ -163,7 +163,7 @@ export const ImagePlaygroundLab: React.FC = () => {
                     className={`p-2.5 rounded-lg border text-left transition-all ${
                       active
                         ? 'bg-[#140614] border-fuchsia-400/65 text-fuchsia-200 shadow-[0_0_16px_rgba(244,114,182,0.18)]'
-                        : 'bg-[#020408] border-slate-800/90 text-[#94a3b8] hover:text-[#e2e8f0] hover:border-slate-700'
+                        : 'bg-black/25 border-white/15 text-[#94a3b8] hover:text-[#e2e8f0] hover:border-slate-700'
                     }`}
                   >
                     <div className="text-[11px] font-bold">{tile.id}</div>
@@ -186,7 +186,7 @@ export const ImagePlaygroundLab: React.FC = () => {
         </HudCard>
 
         <HudCard accent="cyan" className="lg:col-span-3 p-5 space-y-4">
-          <div className="relative aspect-[3/2] rounded-xl bg-[#020408] border border-slate-800/90 overflow-hidden flex items-center justify-center">
+          <div className="relative aspect-[3/2] rounded-xl bg-black/25 border border-white/15 overflow-hidden flex items-center justify-center">
             {current ? (
               <img
                 src={current.url}
@@ -202,7 +202,7 @@ export const ImagePlaygroundLab: React.FC = () => {
               </div>
             ) : null}
             {loading && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#020408]/60 backdrop-blur-sm">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/20 backdrop-blur-sm">
                 <Loader2 size={28} className="animate-spin text-fuchsia-400" />
                 <div className="text-xs font-bold uppercase tracking-[0.2em] text-fuchsia-200">
                   Generating live image...
@@ -236,7 +236,7 @@ export const ImagePlaygroundLab: React.FC = () => {
                     setShared(true);
                     window.setTimeout(() => setShared(false), 1600);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#020408] border border-slate-800 text-[#94a3b8] text-[10px] font-bold uppercase tracking-wider hover:text-[#00f0ff] hover:border-[#00f0ff]/45"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-black/25 border border-white/10 text-[#94a3b8] text-[10px] font-bold uppercase tracking-wider hover:text-[#00f0ff] hover:border-[#00f0ff]/45"
                 >
                   {shared ? <Check size={13} className="text-[#00ff88]" /> : <Share2 size={13} />}
                   {shared ? 'Copied' : 'Copy Prompt'}
@@ -263,7 +263,7 @@ export const ImagePlaygroundLab: React.FC = () => {
                   setPrompt(item.prompt);
                   setStyle(item.style);
                 }}
-                className="shrink-0 w-44 rounded-lg bg-[#020408] border border-slate-800/90 hover:border-fuchsia-400/55 overflow-hidden text-left transition-colors"
+                className="shrink-0 w-44 rounded-lg bg-black/25 border border-white/15 hover:border-fuchsia-400/55 overflow-hidden text-left transition-colors"
               >
                 <img src={item.url} alt={item.prompt} className="w-full h-24 object-cover" />
                 <div className="p-2">
@@ -387,7 +387,7 @@ export const MusicGeneratorLab: React.FC = () => {
             onChange={(e) => setPrompt(e.target.value)}
             rows={2}
             placeholder="Describe instruments, tempo, and vibe..."
-            className="w-full bg-[#020408] border border-slate-800/90 rounded-lg p-3 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none resize-none"
+            className="w-full bg-black/25 border border-white/15 rounded-lg p-3 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none resize-none"
           />
         </div>
 
@@ -402,7 +402,7 @@ export const MusicGeneratorLab: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-[10.5px] font-bold border transition-all ${
                   genre === g
                     ? 'bg-[#031018] border-[#00f0ff]/65 text-[#00f0ff] shadow-[0_0_12px_rgba(0,240,255,0.18)]'
-                    : 'bg-[#020408] border-slate-800/90 text-[#94a3b8] hover:text-[#e2e8f0]'
+                    : 'bg-black/25 border-white/15 text-[#94a3b8] hover:text-[#e2e8f0]'
                 }`}
               >
                 {g}
@@ -422,7 +422,7 @@ export const MusicGeneratorLab: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-[10.5px] font-bold border transition-all ${
                   mood === m
                     ? 'bg-[#0c0614] border-violet-400/65 text-violet-300 shadow-[0_0_12px_rgba(167,139,250,0.18)]'
-                    : 'bg-[#020408] border-slate-800/90 text-[#94a3b8] hover:text-[#e2e8f0]'
+                    : 'bg-black/25 border-white/15 text-[#94a3b8] hover:text-[#e2e8f0]'
                 }`}
               >
                 {m}
@@ -431,7 +431,7 @@ export const MusicGeneratorLab: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-white/10">
           <div className="flex-1 space-y-1.5">
             <div className="flex items-center justify-between text-[10.5px]">
               <span className="text-[#94a3b8]">Duration</span>
@@ -483,7 +483,7 @@ export const MusicGeneratorLab: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex items-end justify-center gap-1.5 h-16 px-4 py-3 rounded-lg bg-[#020408] border border-slate-800/90" aria-hidden="true">
+          <div className="flex items-end justify-center gap-1.5 h-16 px-4 py-3 rounded-lg bg-black/25 border border-white/15" aria-hidden="true">
             {Array.from({ length: 24 }, (_, i) => {
               const peak = 28 + ((i * 37) % 62);
               return (

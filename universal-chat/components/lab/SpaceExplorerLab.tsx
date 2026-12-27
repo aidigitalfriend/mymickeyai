@@ -110,7 +110,7 @@ export const SpaceExplorerLab: React.FC = () => {
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[10.5px] font-bold uppercase tracking-wider border transition-colors disabled:opacity-60 ${
                   feed === key
                     ? 'bg-[#031018] border-[#00f0ff]/60 text-[#00f0ff]'
-                    : 'bg-[#020408] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
+                    : 'bg-black/25 border-white/15 text-[#64748b] hover:text-[#e2e8f0]'
                 }`}
               >
                 <Icon size={13} />
@@ -152,9 +152,9 @@ export const SpaceExplorerLab: React.FC = () => {
 
       {data?.feed === 'apod' && data.apod && (
         <HudCard accent="cyan" className="p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-2 pb-2 border-b border-slate-800/80">
+          <div className="flex flex-wrap items-start justify-between gap-2 pb-2 border-b border-white/10">
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-[#e2e8f0]">{data.apod.title}</h3>
+              <h3 className="text-sm sm:text-base font-bold text-cyan-300">{data.apod.title}</h3>
               <p className="text-[10px] text-[#64748b] mt-0.5">
                 {data.apod.date}
                 {data.apod.copyright ? ` · © ${data.apod.copyright}` : ''}
@@ -163,7 +163,7 @@ export const SpaceExplorerLab: React.FC = () => {
             <CopyButton value={JSON.stringify(data.apod, null, 2)} label="Copy JSON" compact />
           </div>
           {data.apod.mediaType === 'image' && isSafeExternalUrl(data.apod.url) && (
-            <div className="rounded-xl overflow-hidden border border-slate-800/90 bg-[#020408]">
+            <div className="rounded-xl overflow-hidden border border-white/15 bg-black/25">
               <img
                 src={data.apod.url}
                 alt={data.apod.title}
@@ -188,9 +188,9 @@ export const SpaceExplorerLab: React.FC = () => {
 
       {data?.feed === 'neo' && data.asteroids && (
         <HudCard accent="amber" className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
             <div>
-              <h3 className="text-sm font-bold text-[#e2e8f0]">Near-Earth Objects ({data.date})</h3>
+              <h3 className="text-sm font-bold text-amber-300">Near-Earth Objects ({data.date})</h3>
               <p className="text-[10px] text-[#64748b] mt-0.5">
                 {data.elementCount ?? data.asteroids.length} tracked approaches today
               </p>
@@ -205,12 +205,12 @@ export const SpaceExplorerLab: React.FC = () => {
                 <div
                   key={a.id}
                   className={`rounded-lg p-3.5 border space-y-2 ${
-                    a.hazardous ? 'bg-[#140507]/85 border-red-500/45' : 'bg-[#020408] border-slate-800/85'
+                    a.hazardous ? 'bg-[#140507]/85 border-red-500/45' : 'bg-black/25 border-white/10'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h4 className="text-xs font-bold text-[#e2e8f0] truncate">{a.name}</h4>
+                      <h4 className={`text-xs font-bold truncate ${a.hazardous ? 'text-rose-300' : 'text-amber-300'}`}>{a.name}</h4>
                       <p className="text-[9.5px] text-[#64748b]">{a.closeApproachDate}</p>
                     </div>
                     {a.hazardous ? (
@@ -248,9 +248,9 @@ export const SpaceExplorerLab: React.FC = () => {
 
       {data?.feed === 'mars' && data.photos && (
         <HudCard accent="violet" className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
             <div>
-              <h3 className="text-sm font-bold text-[#e2e8f0]">Curiosity Mars Rover Feed</h3>
+              <h3 className="text-sm font-bold text-purple-300">Curiosity Mars Rover Feed</h3>
               <p className="text-[10px] text-[#64748b] mt-0.5">
                 Latest {data.photos.length} surface frames from NASA API
               </p>
@@ -262,7 +262,7 @@ export const SpaceExplorerLab: React.FC = () => {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {data.photos.map((photo) => (
-                <div key={photo.id} className="rounded-lg overflow-hidden bg-[#020408] border border-slate-800/85">
+                <div key={photo.id} className="rounded-lg overflow-hidden bg-black/25 border border-white/10">
                   <img
                     src={photo.imgSrc}
                     alt={`${photo.roverName} ${photo.cameraName}`}

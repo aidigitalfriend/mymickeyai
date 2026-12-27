@@ -107,7 +107,7 @@ export const FuturePredictorLab: React.FC = () => {
       <HudCard accent="cyan" className="p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-[#e2e8f0] flex items-center gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-300 flex items-center gap-2">
               <Compass size={14} className="text-[#00f0ff]" />
               Oracle Forecast Query
             </h3>
@@ -126,7 +126,7 @@ export const FuturePredictorLab: React.FC = () => {
             onKeyDown={(e) => e.key === 'Enter' && handlePredict()}
             placeholder="e.g., Autonomous AI coding teams in enterprises"
             maxLength={180}
-            className="flex-1 bg-[#020408] border border-slate-800/90 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none"
+            className="flex-1 bg-black/25 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none"
           />
           <button
             type="button"
@@ -150,7 +150,7 @@ export const FuturePredictorLab: React.FC = () => {
               className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-[0.12em] border transition-colors ${
                 timeframe === tf
                   ? 'bg-[#031018] border-[#00f0ff]/60 text-[#00f0ff]'
-                  : 'bg-[#020408] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
+                  : 'bg-black/25 border-white/15 text-[#64748b] hover:text-[#e2e8f0]'
               }`}
             >
               {tf}
@@ -158,14 +158,14 @@ export const FuturePredictorLab: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800/75">
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/10">
           <span className="text-[9.5px] uppercase tracking-wider text-[#64748b]">Try:</span>
           {FUTURE_EXAMPLES.map((ex) => (
             <button
               key={ex}
               type="button"
               onClick={() => handlePredict(ex)}
-              className="text-[10px] px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/85 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/40 transition-colors"
+              className="text-[10px] px-2.5 py-1 rounded-md bg-black/25 border border-white/10 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/40 transition-colors"
             >
               {ex}
             </button>
@@ -210,7 +210,7 @@ export const FuturePredictorLab: React.FC = () => {
           <p className="text-[10.5px] text-[#94a3b8]">{forecast.topic}</p>
           <h4 className="text-sm sm:text-base font-bold text-[#e2e8f0] leading-relaxed">{forecast.headline}</h4>
           {forecast.newsSignals && forecast.newsSignals.length > 0 && (
-            <div className="pt-3 mt-2 border-t border-slate-800/80 space-y-2">
+            <div className="pt-3 mt-2 border-t border-white/10 space-y-2">
               <div className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-[#00f0ff]">
                 Live News Signals ({forecast.newsSignals.length})
               </div>
@@ -223,7 +223,7 @@ export const FuturePredictorLab: React.FC = () => {
                       href={article.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="block p-2.5 rounded-lg bg-[#020408] border border-slate-800/85 hover:border-[#00f0ff]/45 transition-colors space-y-0.5"
+                      className="block p-2.5 rounded-lg bg-black/25 border border-white/10 hover:border-[#00f0ff]/45 transition-colors space-y-0.5"
                     >
                       <div className="text-[11px] font-semibold text-[#e2e8f0] line-clamp-2">{article.title}</div>
                       <div className="text-[9.5px] text-[#64748b]">
@@ -311,7 +311,7 @@ export const DreamInterpreterLab: React.FC = () => {
         detail="Live analysis"
       />
 
-      <HudCard accent="violet" className="p-5 space-y-4 bg-[#080410]/95">
+      <HudCard accent="violet" className="p-5 space-y-4 bg-black/20 backdrop-blur-[2px]">
         <div>
           <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-violet-300 flex items-center gap-2">
             <MoonStar size={14} />
@@ -328,7 +328,7 @@ export const DreamInterpreterLab: React.FC = () => {
           rows={4}
           maxLength={2500}
           placeholder="Describe your dream in as much detail as you remember..."
-          className="w-full bg-[#04020a] border border-violet-400/25 rounded-lg p-3.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-violet-400/65 focus:outline-none resize-y leading-relaxed"
+          className="w-full bg-black/25 border border-violet-400/25 rounded-lg p-3.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-violet-400/65 focus:outline-none resize-y leading-relaxed"
         />
 
         {error && <p className="text-[11px] text-red-400">{error}</p>}
@@ -341,7 +341,7 @@ export const DreamInterpreterLab: React.FC = () => {
                 key={i}
                 type="button"
                 onClick={() => handleAnalyze(p)}
-                className="text-[10px] px-2.5 py-1 rounded-md bg-[#04020a] border border-slate-800/90 text-[#94a3b8] hover:text-violet-300 hover:border-violet-400/45 transition-colors"
+                className="text-[10px] px-2.5 py-1 rounded-md bg-black/25 border border-white/15 text-[#94a3b8] hover:text-violet-300 hover:border-violet-400/45 transition-colors"
               >
                 Sample #{i + 1}
               </button>
@@ -516,7 +516,7 @@ export const EmotionVisualizerLab: React.FC = () => {
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-[0.14em] border transition-colors ${
                   tab === t.id
                     ? 'bg-[#03120c] border-[#00ff88]/55 text-[#00ff88]'
-                    : 'bg-[#020408] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
+                    : 'bg-black/25 border-white/15 text-[#64748b] hover:text-[#e2e8f0]'
                 }`}
               >
                 <Icon size={12} />
@@ -547,7 +547,7 @@ export const EmotionVisualizerLab: React.FC = () => {
               rows={3}
               maxLength={2000}
               placeholder="Write a thought, message, or journal line to analyze its emotional tone..."
-              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg p-3 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00ff88]/55 focus:outline-none resize-none"
+              className="w-full bg-black/25 border border-white/15 rounded-lg p-3 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00ff88]/55 focus:outline-none resize-none"
             />
             <div className="flex justify-end">
               <button
@@ -606,7 +606,7 @@ export const EmotionVisualizerLab: React.FC = () => {
                   </div>
                   <p className="text-xs sm:text-sm text-[#e2e8f0] leading-relaxed">{current.summary || 'No summary returned.'}</p>
                 </div>
-                <p className="text-[11px] text-[#94a3b8] pt-2 border-t border-slate-800/80 italic">
+                <p className="text-[11px] text-[#94a3b8] pt-2 border-t border-white/10 italic">
                   "{current.text}"
                 </p>
               </HudCard>
@@ -641,7 +641,7 @@ export const EmotionVisualizerLab: React.FC = () => {
                       setCurrent(item);
                       setTab('analyze');
                     }}
-                    className="px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/90 text-[10px] text-[#00f0ff] hover:border-[#00f0ff]/45"
+                    className="px-2.5 py-1 rounded-md bg-black/25 border border-white/15 text-[10px] text-[#00f0ff] hover:border-[#00f0ff]/45"
                   >
                     Inspect
                   </button>
@@ -649,7 +649,7 @@ export const EmotionVisualizerLab: React.FC = () => {
                     type="button"
                     onClick={() => setHistory((prev) => prev.filter((x) => x.id !== item.id))}
                     aria-label="Delete entry"
-                    className="p-1.5 rounded-md bg-[#020408] border border-slate-800/90 text-[#64748b] hover:text-red-400 hover:border-red-500/45"
+                    className="p-1.5 rounded-md bg-black/25 border border-white/15 text-[#64748b] hover:text-red-400 hover:border-red-500/45"
                   >
                     <Trash2 size={12} />
                   </button>

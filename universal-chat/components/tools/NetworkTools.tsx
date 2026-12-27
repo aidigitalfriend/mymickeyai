@@ -111,7 +111,7 @@ export const SpeedTestTool: React.FC = () => {
         )}
 
         {!result && !loading && !apiError && (
-          <div className="p-8 rounded-xl bg-[#020408]/80 border border-slate-800/80 text-center space-y-2.5">
+          <div className="p-8 rounded-xl bg-black/25 border border-white/10 text-center space-y-2.5">
             <Gauge size={28} className="mx-auto text-[#00f0ff]/70" />
             <p className="text-xs text-[#cbd5e1]">
               Click Run Speed Test to measure live download, upload, latency, and jitter telemetry.
@@ -121,10 +121,10 @@ export const SpeedTestTool: React.FC = () => {
 
         {result && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
-            <div className="flex flex-col items-center p-4 rounded-xl bg-[#020408]/80 border border-slate-800/80">
+            <div className="flex flex-col items-center p-4 rounded-xl bg-black/25 border border-white/10">
               <RadialGauge value={result.downloadMbps} max={500} label="Download Speed" unit="Mbps" colorHex="#00f0ff" size={168} />
             </div>
-            <div className="flex flex-col items-center p-4 rounded-xl bg-[#020408]/80 border border-slate-800/80">
+            <div className="flex flex-col items-center p-4 rounded-xl bg-black/25 border border-white/10">
               <RadialGauge value={result.uploadMbps} max={300} label="Upload Speed" unit="Mbps" colorHex="#00ff88" size={168} />
             </div>
           </div>
@@ -223,7 +223,7 @@ export const PingTestTool: React.FC = () => {
             value={host}
             onChange={(e) => setHost(e.target.value)}
             placeholder="Host or IP (e.g., 1.1.1.1, github.com)"
-            className="flex-1 bg-[#020408] border border-slate-800/90 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none"
+            className="flex-1 bg-black/25 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none"
           />
           <button
             type="submit"
@@ -241,7 +241,7 @@ export const PingTestTool: React.FC = () => {
               key={preset}
               type="button"
               onClick={() => runPing(preset)}
-              className="px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/90 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors"
+              className="px-2.5 py-1 rounded-md bg-black/25 border border-white/15 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors"
             >
               {preset}
             </button>
@@ -272,7 +272,7 @@ export const PingTestTool: React.FC = () => {
 
       {result && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border bg-[#04080f] border-slate-800/90">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border bg-black/20 border-white/15">
             <div className="flex items-center gap-3">
               <Activity size={18} className={result.reachable ? 'text-[#00ff88]' : 'text-red-400'} />
               <div>
@@ -309,7 +309,7 @@ export const PingTestTool: React.FC = () => {
             <span className="text-xs font-bold text-[#e2e8f0] uppercase tracking-[0.14em]">RTT Samples</span>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               {result.samples.map((ms, idx) => (
-                <div key={idx} className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80 text-center">
+                <div key={idx} className="p-2.5 rounded-lg bg-black/25 border border-white/10 text-center">
                   <div className="text-[9px] text-[#64748b]">#{idx + 1}</div>
                   <div className="text-xs font-bold tabular-nums text-[#00f0ff] mt-0.5">{result.reachable ? `${ms}ms` : 'timeout'}</div>
                 </div>
@@ -440,7 +440,7 @@ export const IpInfoTool: React.FC = () => {
             value={ipInput}
             onChange={(e) => setIpInput(e.target.value)}
             placeholder="Enter public IP address (e.g., 1.1.1.1, 8.8.8.8)"
-            className="flex-1 bg-[#020408] border border-slate-800/90 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00ff88]/60 focus:outline-none"
+            className="flex-1 bg-black/25 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00ff88]/60 focus:outline-none"
           />
           <button
             type="submit"
@@ -464,7 +464,7 @@ export const IpInfoTool: React.FC = () => {
                 setSharedCopied(true);
                 window.setTimeout(() => setSharedCopied(false), 1600);
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[10px] text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-all"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/25 border border-white/15 text-[10px] text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-all"
             >
               {sharedCopied ? <Check size={12} className="text-[#00ff88]" /> : <Share2 size={12} />}
               <span>{sharedCopied ? 'Coords Copied' : 'Share Location'}</span>
@@ -472,7 +472,7 @@ export const IpInfoTool: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowJson((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[10px] text-violet-300 hover:border-violet-400/55 transition-all"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/25 border border-white/15 text-[10px] text-violet-300 hover:border-violet-400/55 transition-all"
             >
               <Code2 size={12} />
               {showJson ? 'Hide Raw JSON' : 'Raw JSON'}
@@ -539,7 +539,7 @@ export const IpInfoTool: React.FC = () => {
                 <span className="text-[9.5px] font-normal text-[#64748b]">{result.version}</span>
               </div>
               <div
-                className="relative flex-1 mt-3 rounded-lg border border-slate-800/90 flex flex-col items-center justify-center p-4 text-center overflow-hidden"
+                className="relative flex-1 mt-3 rounded-lg border border-white/15 flex flex-col items-center justify-center p-4 text-center overflow-hidden"
                 style={{
                   backgroundImage:
                     'radial-gradient(circle at 50% 50%, rgba(0,240,255,0.14), transparent 60%), linear-gradient(rgba(0,240,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.06) 1px, transparent 1px)',
@@ -559,9 +559,9 @@ export const IpInfoTool: React.FC = () => {
                 <Server size={14} /> Network & ASN
               </div>
               <div className="space-y-2 text-[11px]">
-                <div className="flex justify-between gap-2 border-b border-slate-800/70 pb-1.5"><span className="text-[#64748b]">ISP</span><span className="text-[#e2e8f0] text-right">{result.isp}</span></div>
-                <div className="flex justify-between gap-2 border-b border-slate-800/70 pb-1.5"><span className="text-[#64748b]">Organization</span><span className="text-[#e2e8f0] text-right">{result.org}</span></div>
-                <div className="flex justify-between gap-2 border-b border-slate-800/70 pb-1.5"><span className="text-[#64748b]">ASN</span><span className="text-[#00f0ff] font-bold">{result.asn}</span></div>
+                <div className="flex justify-between gap-2 border-b border-white/10 pb-1.5"><span className="text-[#64748b]">ISP</span><span className="text-[#e2e8f0] text-right">{result.isp}</span></div>
+                <div className="flex justify-between gap-2 border-b border-white/10 pb-1.5"><span className="text-[#64748b]">Organization</span><span className="text-[#e2e8f0] text-right">{result.org}</span></div>
+                <div className="flex justify-between gap-2 border-b border-white/10 pb-1.5"><span className="text-[#64748b]">ASN</span><span className="text-[#00f0ff] font-bold">{result.asn}</span></div>
                 <div className="flex justify-between gap-2"><span className="text-[#64748b]">Reverse Host</span><span className="text-[#cbd5e1] text-right">{result.domain}</span></div>
               </div>
             </HudCard>
@@ -580,7 +580,7 @@ export const IpInfoTool: React.FC = () => {
                   <div
                     key={label}
                     className={`p-2 rounded-lg border ${
-                      flagged ? 'bg-[#140507] border-red-500/45 text-red-400' : 'bg-[#020408] border-slate-800/80 text-[#00ff88]'
+                      flagged ? 'bg-[#140507] border-red-500/45 text-red-400' : 'bg-black/25 border-white/10 text-[#00ff88]'
                     }`}
                   >
                     <div className="font-bold">{label}</div>
@@ -588,7 +588,7 @@ export const IpInfoTool: React.FC = () => {
                   </div>
                 ))}
               </div>
-              <div className="space-y-1.5 text-[10.5px] pt-2 border-t border-slate-800/75">
+              <div className="space-y-1.5 text-[10.5px] pt-2 border-t border-white/10">
                 <div className="flex justify-between gap-2"><span className="text-[#64748b]">Contact</span><span className="text-[#e2e8f0]">{result.abuse.name}</span></div>
                 <div className="flex justify-between gap-2"><span className="text-[#64748b]">Email</span><span className="text-[#00f0ff]">{result.abuse.email}</span></div>
                 <div className="flex justify-between gap-2"><span className="text-[#64748b]">Prefix</span><span className="text-[#cbd5e1] tabular-nums">{result.abuse.network}</span></div>
@@ -602,7 +602,7 @@ export const IpInfoTool: React.FC = () => {
                 <span className="text-[11px] font-bold text-violet-300 uppercase tracking-wider">Raw JSON Dossier</span>
                 <CopyButton value={rawJson} label="Copy JSON" compact />
               </div>
-              <pre className="p-3.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[10.5px] text-[#00f0ff] overflow-x-auto max-h-72 custom-scrollbar">
+              <pre className="p-3.5 rounded-lg bg-black/25 border border-white/15 text-[10.5px] text-[#00f0ff] overflow-x-auto max-h-72 custom-scrollbar">
                 {rawJson}
               </pre>
             </HudCard>
@@ -684,7 +684,7 @@ export const IpNetblocksTool: React.FC = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="IP or ASN (e.g., 1.1.1.1, 8.8.8.8, AS13335)"
-            className="flex-1 bg-[#020408] border border-slate-800/90 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-violet-400/60 focus:outline-none"
+            className="flex-1 bg-black/25 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-violet-400/60 focus:outline-none"
           />
           <button
             type="submit"
@@ -734,7 +734,7 @@ export const IpNetblocksTool: React.FC = () => {
                     <div><span className="block text-[9.5px] text-[#64748b]">Abuse Email</span><span className="text-[#00ff88]">{block.abuse?.[0]?.email || '—'}</span></div>
                   </div>
                   {block.description && block.description.length > 0 && (
-                    <p className="text-[10.5px] text-[#94a3b8] pt-1 border-t border-slate-800/75">
+                    <p className="text-[10.5px] text-[#94a3b8] pt-1 border-t border-white/10">
                       {block.description.join(' · ')}
                     </p>
                   )}
@@ -751,7 +751,7 @@ export const IpNetblocksTool: React.FC = () => {
                 <DownloadButton filename={`netblocks-${query}.json`} content={rawJson} mime="application/json" label="Export JSON" />
               </div>
             </div>
-            <pre className="p-3.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[10.5px] text-[#00f0ff] overflow-x-auto max-h-80 custom-scrollbar">
+            <pre className="p-3.5 rounded-lg bg-black/25 border border-white/15 text-[10.5px] text-[#00f0ff] overflow-x-auto max-h-80 custom-scrollbar">
               {rawJson}
             </pre>
           </HudCard>
@@ -838,7 +838,7 @@ export const WhoisLookupTool: React.FC = () => {
               value={domain}
               onChange={(e) => setDomain(e.target.value)}
               placeholder="Enter domain (e.g., mymickey.ai, github.com)"
-              className="w-full bg-[#020408] border border-slate-800/90 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none"
+              className="w-full bg-black/25 border border-white/15 rounded-lg pl-9 pr-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none"
             />
           </div>
           <button
@@ -857,7 +857,7 @@ export const WhoisLookupTool: React.FC = () => {
               key={preset}
               type="button"
               onClick={() => runLookup(preset)}
-              className="px-2.5 py-1 rounded-md bg-[#020408] border border-slate-800/90 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors"
+              className="px-2.5 py-1 rounded-md bg-black/25 border border-white/15 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-colors"
             >
               {preset}
             </button>
@@ -906,7 +906,7 @@ export const WhoisLookupTool: React.FC = () => {
               ) : (
                 <div className="space-y-1.5">
                   {result.nameservers.map((ns) => (
-                    <div key={ns} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#020408] border border-slate-800/85 text-xs text-[#dbeafe]">
+                    <div key={ns} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-black/25 border border-white/10 text-xs text-[#dbeafe]">
                       <span className="truncate">{ns}</span>
                       <CopyButton value={ns} label="Copy" compact />
                     </div>
@@ -923,7 +923,7 @@ export const WhoisLookupTool: React.FC = () => {
                 <div className="flex justify-between gap-2"><span className="text-[#64748b]">Country</span><span className="text-[#dbeafe]">{result.registrantCountry || '—'}</span></div>
               </div>
               {result.status.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800/80">
+                <div className="flex flex-wrap gap-1.5 pt-2 border-t border-white/10">
                   {result.status.map((st) => (
                     <span key={st} className="px-2 py-0.5 rounded bg-[#0c0614] border border-violet-400/35 text-[9.5px] text-violet-200">
                       {st.split(' ')[0]}
@@ -942,7 +942,7 @@ export const WhoisLookupTool: React.FC = () => {
                 <DownloadButton filename={`whois-${result.domain}.json`} content={rawJson} mime="application/json" label="Export JSON" />
               </div>
             </div>
-            <pre className="p-3.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[10.5px] text-[#00f0ff] overflow-x-auto max-h-64 custom-scrollbar">
+            <pre className="p-3.5 rounded-lg bg-black/25 border border-white/15 text-[10.5px] text-[#00f0ff] overflow-x-auto max-h-64 custom-scrollbar">
               {rawJson}
             </pre>
           </HudCard>

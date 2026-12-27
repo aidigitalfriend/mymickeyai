@@ -119,13 +119,20 @@ export const HelpOverlayShell: React.FC<HelpOverlayShellProps> = ({
       aria-modal="true"
       aria-label={title}
       aria-hidden={!isOpen}
-      className={`fixed inset-0 z-[120] flex flex-col font-mono text-[#e2e8f0] bg-[#020408]/98 backdrop-blur-xl transition-transform duration-500 ease-out will-change-transform overflow-hidden ${
+      className={`fixed inset-0 z-[120] flex flex-col font-mono text-[#e2e8f0] bg-[#020408] transition-transform duration-500 ease-out will-change-transform overflow-hidden ${
         isOpen ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'
       }`}
-      style={{
-        backgroundImage: 'linear-gradient(180deg, #020408 0%, #04070d 55%, #020409 100%)',
-      }}
     >
+      {/* Shared Clear Glass HUD Background Artwork */}
+      <div
+        className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
+        aria-hidden="true"
+      />
       <style>{`
         @keyframes hcViewSweep {
           0% { transform: translateX(-120%); opacity: 0; }
@@ -171,7 +178,7 @@ export const HelpOverlayShell: React.FC<HelpOverlayShellProps> = ({
       />
 
       {/* Top Header */}
-      <header className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-800/85 bg-[#03060b]/95 backdrop-blur-md shrink-0 overflow-hidden">
+      <header className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-black/40 backdrop-blur-md shrink-0 overflow-hidden">
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] overflow-hidden" aria-hidden="true">
           <span
             className={`hc-motion block h-full w-1/3 bg-gradient-to-r from-transparent ${accent.beam} to-transparent`}
@@ -182,7 +189,7 @@ export const HelpOverlayShell: React.FC<HelpOverlayShellProps> = ({
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-[#04080f] border border-slate-800/90 text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/50 hover:bg-[#031018] transition-all shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-black/25 border border-white/15 text-zinc-300 hover:text-[#00f0ff] hover:border-[#00f0ff]/50 hover:bg-black/40 transition-all shrink-0"
             aria-label="Back to Help Center"
             title="Back to Help Center"
           >
@@ -197,10 +204,10 @@ export const HelpOverlayShell: React.FC<HelpOverlayShellProps> = ({
           </div>
 
           <div className="min-w-0">
-            <h1 className="text-[#e2e8f0] font-bold uppercase tracking-[0.2em] text-xs sm:text-sm truncate">
+            <h1 className={`${accent.text} font-bold uppercase tracking-[0.2em] text-xs sm:text-sm truncate`}>
               {title}
             </h1>
-            <p className="text-[9px] text-[#64748b] uppercase tracking-[0.2em] mt-0.5 truncate">
+            <p className="text-[9px] text-zinc-300/75 uppercase tracking-[0.2em] mt-0.5 truncate">
               {subtitle}
             </p>
           </div>
@@ -215,7 +222,7 @@ export const HelpOverlayShell: React.FC<HelpOverlayShellProps> = ({
             onClick={onCloseAll}
             aria-label="Close overlay"
             title="Close"
-            className="p-2 rounded-lg bg-[#04080f] border border-slate-800/90 text-[#64748b] hover:text-red-400 hover:border-red-500/50 hover:bg-[#140507] transition-all"
+            className="p-2 rounded-lg bg-black/25 border border-white/15 text-zinc-300 hover:text-red-400 hover:border-red-500/50 hover:bg-black/40 transition-all"
           >
             <X size={16} />
           </button>
@@ -228,7 +235,7 @@ export const HelpOverlayShell: React.FC<HelpOverlayShellProps> = ({
       </main>
 
       {/* Footer Status Bar */}
-      <footer className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-2.5 border-t border-slate-800/85 bg-[#020408] shrink-0">
+      <footer className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-2.5 border-t border-white/10 bg-black/35 backdrop-blur-sm shrink-0">
         <div className="flex items-center gap-2 text-[9px] text-[#64748b] uppercase tracking-[0.2em]">
           <Activity size={11} className="hc-motion text-[#00ff88] animate-pulse" />
           <span>HELP_CENTER // IN-APP VIEW</span>
@@ -533,7 +540,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
   if (submitSuccess) {
     return (
       <div className="max-w-2xl mx-auto py-8 sm:py-12">
-        <div className="relative rounded-2xl bg-[#04080f]/95 backdrop-blur-md border border-[#00ff88]/40 p-6 sm:p-8 text-center space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.85)]">
+        <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-[#00ff88]/40 p-6 sm:p-8 text-center space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
           <span className="absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00ff88]/85" />
           <span className="absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00f0ff]/60" />
           <span className="absolute bottom-0 left-0 w-3 h-3 border-b border-l border-[#00f0ff]/60" />
@@ -547,22 +554,22 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
             <p className="text-[9px] text-[#00ff88] font-bold uppercase tracking-[0.26em]">
               SENT // DISPATCH CONFIRMED
             </p>
-            <h2 className="text-base sm:text-lg font-bold uppercase tracking-[0.2em] text-[#e2e8f0]">
+            <h2 className="text-base sm:text-lg font-bold uppercase tracking-[0.2em] text-emerald-300">
               Bug Report Logged
             </h2>
-            <p className="text-xs text-[#94a3b8] leading-relaxed max-w-md mx-auto">
+            <p className="text-xs text-zinc-300 leading-relaxed max-w-md mx-auto">
               Queued for triage at <span className="text-[#00f0ff]">support@mymickey.ai</span>.
               Auto-captured browser diagnostics and attachments are bundled with this ticket.
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-lg bg-[#020408] border border-[#00ff88]/35 text-xs">
-            <span className="text-[#64748b] uppercase tracking-widest text-[10px]">Ticket ID:</span>
+          <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-lg bg-black/25 border border-[#00ff88]/35 text-xs">
+            <span className="text-zinc-400 uppercase tracking-widest text-[10px]">Ticket ID:</span>
             <span className="text-[#00ff88] font-bold tracking-[0.2em] tabular-nums">{ticketRef}</span>
             <button
               type="button"
               onClick={() => handleCopyText(ticketRef, setCopiedRef)}
-              className="ml-1 p-1 rounded hover:bg-[#03120c] text-[#64748b] hover:text-[#00ff88] transition-colors"
+              className="ml-1 p-1 rounded hover:bg-[#03120c] text-zinc-400 hover:text-[#00ff88] transition-colors"
               aria-label="Copy bug ticket ID"
               title="Copy ticket ID"
             >
@@ -571,7 +578,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
           </div>
 
           {submittedSummary && (
-            <div className="text-left rounded-xl bg-[#020408]/90 border border-slate-800/90 p-4 space-y-2.5 text-[10.5px]">
+            <div className="text-left rounded-xl bg-black/25 border border-white/10 p-4 space-y-2.5 text-[10.5px]">
               <div className="flex items-center justify-between gap-2 border-b border-slate-800/75 pb-2">
                 <span className="font-bold text-[#e2e8f0] truncate">{submittedSummary.title}</span>
                 <span className={`shrink-0 text-[8.5px] px-2 py-0.5 rounded-full border font-bold uppercase tracking-widest ${SEVERITY_BADGE[submittedSummary.severity]}`}>
@@ -613,18 +620,18 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
     <form onSubmit={handleFormSubmit} noValidate className="space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Main Structured Form */}
-        <div className="lg:col-span-2 relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 sm:p-6 space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
+        <div className="lg:col-span-2 relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 sm:p-6 space-y-5 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
           <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-red-400/80" />
-          <span className="absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-slate-700/80" />
-          <span className="absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l border-slate-700/80" />
+          <span className="absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-white/25" />
+          <span className="absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l border-white/25" />
           <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-[#00f0ff]/75" />
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
             <div>
-              <h2 className="text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
+              <h2 className="text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-rose-300">
                 Incident Report Form
               </h2>
-              <p className="text-[10px] text-[#64748b] mt-1">
+              <p className="text-[10px] text-zinc-300/80 mt-1">
                 Destination: <span className="text-[#00f0ff]">support@mymickey.ai</span> · POST /api/support/bug-report
               </p>
             </div>
@@ -645,7 +652,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                   id="bug-category"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full appearance-none bg-[#020408] border border-slate-800/90 rounded-lg pl-3 pr-8 py-2.5 text-[11px] text-[#e2e8f0] focus:border-[#00f0ff]/55 focus:ring-1 focus:ring-[#00f0ff]/20 focus:outline-none transition-all cursor-pointer"
+                  className="w-full appearance-none bg-black/25 border border-white/15 rounded-lg pl-3 pr-8 py-2.5 text-[11px] text-[#e2e8f0] focus:border-[#00f0ff]/55 focus:ring-1 focus:ring-[#00f0ff]/20 focus:outline-none transition-all cursor-pointer"
                 >
                   {BUG_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat} className="bg-[#03060b] text-[#e2e8f0]">
@@ -667,7 +674,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                   id="bug-severity"
                   value={severity}
                   onChange={(e) => setSeverity(e.target.value as BugSeverity)}
-                  className="w-full appearance-none bg-[#020408] border border-slate-800/90 rounded-lg pl-3 pr-8 py-2.5 text-[11px] text-[#e2e8f0] focus:border-[#00f0ff]/55 focus:ring-1 focus:ring-[#00f0ff]/20 focus:outline-none transition-all cursor-pointer"
+                  className="w-full appearance-none bg-black/25 border border-white/15 rounded-lg pl-3 pr-8 py-2.5 text-[11px] text-[#e2e8f0] focus:border-[#00f0ff]/55 focus:ring-1 focus:ring-[#00f0ff]/20 focus:outline-none transition-all cursor-pointer"
                 >
                   {BUG_SEVERITIES.map((sev) => (
                     <option key={sev} value={sev} className="bg-[#03060b] text-[#e2e8f0]">
@@ -688,7 +695,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                   id="bug-location"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="w-full appearance-none bg-[#020408] border border-slate-800/90 rounded-lg pl-3 pr-8 py-2.5 text-[11px] text-[#e2e8f0] focus:border-[#00f0ff]/55 focus:ring-1 focus:ring-[#00f0ff]/20 focus:outline-none transition-all cursor-pointer"
+                  className="w-full appearance-none bg-black/25 border border-white/15 rounded-lg pl-3 pr-8 py-2.5 text-[11px] text-[#e2e8f0] focus:border-[#00f0ff]/55 focus:ring-1 focus:ring-[#00f0ff]/20 focus:outline-none transition-all cursor-pointer"
                 >
                   {BUG_LOCATIONS.map((loc) => (
                     <option key={loc} value={loc} className="bg-[#03060b] text-[#e2e8f0]">
@@ -719,10 +726,10 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                 if (fieldErrors.title) setFieldErrors((prev) => ({ ...prev, title: '' }));
               }}
               placeholder="Short summary, e.g., Voice mic button unresponsive after switching tabs"
-              className={`w-full bg-[#020408] border rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none focus:ring-1 transition-all ${
+              className={`w-full bg-black/25 border rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-zinc-400 focus:outline-none focus:ring-1 transition-all ${
                 fieldErrors.title
                   ? 'border-red-500/70 focus:border-red-400 focus:ring-red-500/20'
-                  : 'border-slate-800/90 focus:border-[#00f0ff]/55 focus:ring-[#00f0ff]/20'
+                  : 'border-white/15 focus:border-[#00f0ff]/55 focus:ring-[#00f0ff]/20'
               }`}
             />
             {fieldErrors.title && (
@@ -749,10 +756,10 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                 if (fieldErrors.description) setFieldErrors((prev) => ({ ...prev, description: '' }));
               }}
               placeholder="Describe the glitch, unexpected output, or error message you encountered..."
-              className={`w-full h-28 bg-[#020408] border rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none focus:ring-1 transition-all resize-none ${
+              className={`w-full h-28 bg-black/25 border rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-zinc-400 focus:outline-none focus:ring-1 transition-all resize-none ${
                 fieldErrors.description
                   ? 'border-red-500/70 focus:border-red-400 focus:ring-red-500/20'
-                  : 'border-slate-800/90 focus:border-red-500/55 focus:ring-red-500/20'
+                  : 'border-white/15 focus:border-red-500/55 focus:ring-red-500/20'
               }`}
             />
             {fieldErrors.description && (
@@ -773,7 +780,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                 value={stepsToReproduce}
                 onChange={(e) => setStepsToReproduce(e.target.value)}
                 placeholder={'1. Open ChatBox\n2. Upload a file\n3. Click send...'}
-                className="w-full h-24 bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-[11px] text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/50 focus:outline-none transition-all resize-none"
+                className="w-full h-24 bg-black/25 border border-white/15 rounded-lg px-3 py-2 text-[11px] text-[#e2e8f0] placeholder-zinc-400 focus:border-[#00f0ff]/50 focus:outline-none transition-all resize-none"
               />
             </div>
 
@@ -786,7 +793,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                 value={expectedBehavior}
                 onChange={(e) => setExpectedBehavior(e.target.value)}
                 placeholder="What should have happened? Any recommendation to improve it?"
-                className="w-full h-24 bg-[#020408] border border-slate-800/90 rounded-lg px-3 py-2 text-[11px] text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/50 focus:outline-none transition-all resize-none"
+                className="w-full h-24 bg-black/25 border border-white/15 rounded-lg px-3 py-2 text-[11px] text-[#e2e8f0] placeholder-zinc-400 focus:border-[#00f0ff]/50 focus:outline-none transition-all resize-none"
               />
             </div>
           </div>
@@ -833,11 +840,11 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                 }}
                 className={`w-full py-5 px-4 border border-dashed rounded-xl flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
                   isDragging
-                    ? 'border-[#00f0ff]/80 bg-[#031018] text-[#00f0ff] shadow-[0_0_20px_rgba(0,240,255,0.14)]'
-                    : 'border-slate-700/85 bg-[#020408] text-[#64748b] hover:text-[#e2e8f0] hover:border-[#00f0ff]/45 hover:bg-[#031018]/70'
+                    ? 'border-[#00f0ff]/80 bg-cyan-950/30 text-[#00f0ff] shadow-[0_0_20px_rgba(0,240,255,0.14)]'
+                    : 'border-white/20 bg-black/20 text-zinc-300 hover:text-white hover:border-[#00f0ff]/45 hover:bg-black/30'
                 }`}
               >
-                <div className="p-2 rounded-lg bg-[#04080f] border border-slate-800/90">
+                <div className="p-2 rounded-lg bg-black/30 border border-white/15">
                   {isDragging ? <Upload size={16} className="text-[#00f0ff]" /> : <Image size={16} />}
                 </div>
                 <span className="text-[11px] font-bold uppercase tracking-wider">
@@ -860,14 +867,14 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                 {previews.map((item, index) => (
                   <div
                     key={`${item.file.name}-${index}`}
-                    className="relative group rounded-lg bg-[#020408] border border-slate-800/90 overflow-hidden"
+                    className="relative group rounded-lg bg-black/25 border border-white/15 overflow-hidden"
                   >
                     <img
                       src={item.url}
                       alt={`Screenshot ${index + 1}`}
                       className="w-full h-20 object-cover"
                     />
-                    <div className="px-1.5 py-1 flex items-center justify-between gap-1 text-[8.5px] text-[#64748b] bg-[#03060b]/95 border-t border-slate-800/75">
+                    <div className="px-1.5 py-1 flex items-center justify-between gap-1 text-[8.5px] text-zinc-300 bg-black/45 border-t border-white/10">
                       <span className="truncate">{item.file.name}</span>
                       <span className="shrink-0 tabular-nums">{formatFileSize(item.file.size)}</span>
                     </div>
@@ -886,9 +893,9 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
           </div>
 
           {/* Row 6: Optional Reply Email + Submit */}
-          <div className="pt-2 border-t border-slate-800/75 flex flex-col sm:flex-row sm:items-end justify-between gap-3.5">
+          <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-end justify-between gap-3.5">
             <div className="flex-1 space-y-1.5">
-              <label htmlFor="bug-email" className="block text-[9px] text-[#94a3b8] font-bold uppercase tracking-[0.2em]">
+              <label htmlFor="bug-email" className="block text-[9px] text-zinc-300 font-bold uppercase tracking-[0.2em]">
                 | Follow-up Email (optional)
               </label>
               <input
@@ -900,8 +907,8 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                   if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
                 }}
                 placeholder="you@domain.com"
-                className={`w-full bg-[#020408] border rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none transition-all ${
-                  fieldErrors.email ? 'border-red-500/70' : 'border-slate-800/90 focus:border-[#00f0ff]/55'
+                className={`w-full bg-black/25 border rounded-lg px-3 py-2 text-xs text-[#e2e8f0] placeholder-zinc-400 focus:outline-none transition-all ${
+                  fieldErrors.email ? 'border-red-500/70' : 'border-white/15 focus:border-[#00f0ff]/55'
                 }`}
               />
               {fieldErrors.email && <p className="text-[9.5px] text-red-400">{fieldErrors.email}</p>}
@@ -927,7 +934,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
           </div>
 
           {submitError && (
-            <div className="rounded-xl bg-[#0d0609]/95 border border-red-500/45 p-4 space-y-2.5 text-[11px]">
+            <div className="rounded-xl bg-black/25 backdrop-blur-[2px] border border-red-500/45 p-4 space-y-2.5 text-[11px]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-[0.16em] text-[10px] text-red-400">
                   <AlertTriangle size={13} />
@@ -956,7 +963,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
 
         {/* Metadata Sidebar */}
         <aside className="space-y-4">
-          <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-4 space-y-3">
+          <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-4 space-y-3 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
             <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]/75" />
             <span className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#00f0ff]/45" />
             <div className="flex items-center justify-between gap-2">
@@ -995,7 +1002,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
             </p>
           </div>
 
-          <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-4 space-y-2.5">
+          <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-4 space-y-2.5 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
             <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#ffaa00]/65" />
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#ffaa00]">
               <Mail size={13} />
@@ -1020,11 +1027,11 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
       </div>
 
       {/* Auto-Captured Diagnostics Strip */}
-      <div className="relative rounded-xl bg-[#03060a]/95 border border-slate-800/90 p-4 shadow-[inset_0_1px_0_rgba(0,240,255,0.06)]">
+      <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-4 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
         <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-[#00f0ff]/75" />
         <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-[#00ff88]/65" />
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2 text-[9.5px] font-bold uppercase tracking-[0.2em] text-[#00f0ff]">
+          <div className="flex items-center gap-2 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
             <Terminal size={12} />
             Auto-Captured Diagnostics (Read-Only)
           </div>
@@ -1036,7 +1043,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
                 setCopiedDiag
               )
             }
-            className="inline-flex items-center gap-1 text-[9px] px-2 py-1 rounded bg-[#020408] border border-slate-800/90 text-[#64748b] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 uppercase tracking-wider transition-all"
+            className="inline-flex items-center gap-1 text-[9px] px-2 py-1 rounded bg-black/25 border border-white/15 text-zinc-300 hover:text-[#00f0ff] hover:border-[#00f0ff]/45 uppercase tracking-wider transition-all"
           >
             {copiedDiag ? <Check size={10} className="text-[#00ff88]" /> : <Copy size={10} />}
             {copiedDiag ? 'Copied' : 'Copy Snapshot'}
@@ -1054,7 +1061,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
             return (
               <div
                 key={item.label}
-                className="rounded-lg bg-[#020408] border border-slate-800/80 px-3 py-2 min-w-0"
+                className="rounded-lg bg-black/25 border border-white/10 px-3 py-2 min-w-0"
               >
                 <div className="flex items-center gap-1.5 text-[8.5px] text-[#475569] uppercase tracking-[0.18em]">
                   <ItemIcon size={10} className="text-[#00f0ff]/75 shrink-0" />
@@ -1226,10 +1233,10 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-      <div className="lg:col-span-2 relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
+      <div className="lg:col-span-2 relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 sm:p-6 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
         <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-[#00ff88]/80" />
-        <span className="absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-slate-700/80" />
-        <span className="absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l border-slate-700/80" />
+        <span className="absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-white/25" />
+        <span className="absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l border-white/25" />
         <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-[#00f0ff]/75" />
 
         {ticketId ? (
@@ -1242,21 +1249,21 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
               <p className="text-[9px] text-[#00ff88] font-bold uppercase tracking-[0.26em]">
                 SENT // SUPPORT@MYMICKEY.AI
               </p>
-              <h2 className="text-base font-bold uppercase tracking-[0.2em] text-[#e2e8f0]">
+              <h2 className="text-base font-bold uppercase tracking-[0.2em] text-emerald-300">
                 Support Request Received
               </h2>
-              <p className="text-xs text-[#94a3b8] max-w-md mx-auto leading-relaxed">
+              <p className="text-xs text-zinc-300 max-w-md mx-auto leading-relaxed">
                 Dispatched to <span className="text-[#00f0ff]">support@mymickey.ai</span> via live server routing. Save your ticket reference below.
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-lg bg-[#020408] border border-[#00ff88]/40 text-xs">
-              <span className="text-[#64748b] uppercase tracking-widest text-[10px]">Ticket ID:</span>
+            <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-lg bg-black/25 border border-[#00ff88]/40 text-xs">
+              <span className="text-zinc-400 uppercase tracking-widest text-[10px]">Ticket ID:</span>
               <span className="text-[#00ff88] font-bold tracking-[0.2em] tabular-nums">{ticketId}</span>
               <button
                 type="button"
                 onClick={() => handleCopyTicket(ticketId)}
-                className="ml-1 p-1 rounded hover:bg-[#03120c] text-[#64748b] hover:text-[#00ff88] transition-colors"
+                className="ml-1 p-1 rounded hover:bg-[#03120c] text-zinc-400 hover:text-[#00ff88] transition-colors"
                 aria-label="Copy support ticket ID"
                 title="Copy ticket ID"
               >
@@ -1265,7 +1272,7 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
             </div>
 
             {submittedDetails && (
-              <div className="text-left max-w-lg mx-auto rounded-xl bg-[#020408]/90 border border-slate-800/90 p-4 space-y-2.5 text-[10px]">
+              <div className="text-left max-w-lg mx-auto rounded-xl bg-black/25 border border-white/10 p-4 space-y-2.5 text-[10px]">
                 <div className="flex items-center justify-between gap-2 border-b border-slate-800/75 pb-2">
                   <span className="text-[11px] font-bold text-[#e2e8f0] truncate">{submittedDetails.subject}</span>
                   <span
@@ -1315,12 +1322,12 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
           </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
               <div>
-                <h2 className="text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
+                <h2 className="text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-emerald-300">
                   Submit Support Request
                 </h2>
-                <p className="text-[10px] text-[#64748b] mt-1">
+                <p className="text-[10px] text-zinc-300/80 mt-1">
                   POST /api/support/contact → <span className="text-[#00f0ff]">support@mymickey.ai</span>
                 </p>
               </div>
@@ -1344,10 +1351,10 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
                     if (fieldErrors.fullName) setFieldErrors((prev) => ({ ...prev, fullName: '' }));
                   }}
                   placeholder="Alex Mercer"
-                  className={`w-full bg-[#020408] border rounded-lg px-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none focus:ring-1 transition-all ${
+                  className={`w-full bg-black/25 border rounded-lg px-3 py-2.5 text-xs text-[#e2e8f0] placeholder-zinc-400 focus:outline-none focus:ring-1 transition-all ${
                     fieldErrors.fullName
                       ? 'border-red-500/70 focus:ring-red-500/20'
-                      : 'border-slate-800/90 focus:border-[#00ff88]/55 focus:ring-[#00ff88]/15'
+                      : 'border-white/15 focus:border-[#00ff88]/55 focus:ring-[#00ff88]/15'
                   }`}
                 />
                 {fieldErrors.fullName && (
@@ -1370,10 +1377,10 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
                     if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
                   }}
                   placeholder="you@domain.com"
-                  className={`w-full bg-[#020408] border rounded-lg px-3 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none focus:ring-1 transition-all ${
+                  className={`w-full bg-black/25 border rounded-lg px-3 py-2.5 text-xs text-[#e2e8f0] placeholder-zinc-400 focus:outline-none focus:ring-1 transition-all ${
                     fieldErrors.email
                       ? 'border-red-500/70 focus:ring-red-500/20'
-                      : 'border-slate-800/90 focus:border-[#00ff88]/55 focus:ring-[#00ff88]/15'
+                      : 'border-white/15 focus:border-[#00ff88]/55 focus:ring-[#00ff88]/15'
                   }`}
                 />
                 {fieldErrors.email && (
@@ -1395,7 +1402,7 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
                     id="sup-type"
                     value={requestType}
                     onChange={(e) => setRequestType(e.target.value)}
-                    className="w-full appearance-none bg-[#020408] border border-slate-800/90 rounded-lg pl-3 pr-8 py-2.5 text-xs text-[#e2e8f0] focus:border-[#00ff88]/55 focus:outline-none cursor-pointer"
+                    className="w-full appearance-none bg-black/25 border border-white/15 rounded-lg pl-3 pr-8 py-2.5 text-xs text-[#e2e8f0] focus:border-[#00ff88]/55 focus:outline-none cursor-pointer"
                   >
                     {SUPPORT_REQUEST_TYPES.map((type) => (
                       <option key={type} value={type} className="bg-[#03060b] text-[#e2e8f0]">
@@ -1424,7 +1431,7 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
                             : p === 'High'
                               ? 'bg-[#120c02] border-[#ffaa00]/60 text-[#ffaa00] shadow-[0_0_12px_rgba(255,170,0,0.14)]'
                               : 'bg-[#03120c] border-[#00ff88]/60 text-[#00ff88] shadow-[0_0_12px_rgba(0,255,136,0.14)]'
-                          : 'bg-[#020408] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
+                          : 'bg-black/25 border-white/15 text-zinc-300 hover:text-white'
                       }`}
                     >
                       {p}
@@ -1448,10 +1455,10 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
                   if (fieldErrors.subject) setFieldErrors((prev) => ({ ...prev, subject: '' }));
                 }}
                 placeholder="Brief summary of your request"
-                className={`w-full bg-[#020408] border rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none focus:ring-1 transition-all ${
+                className={`w-full bg-black/25 border rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-zinc-400 focus:outline-none focus:ring-1 transition-all ${
                   fieldErrors.subject
                     ? 'border-red-500/70 focus:ring-red-500/20'
-                    : 'border-slate-800/90 focus:border-[#00ff88]/55 focus:ring-[#00ff88]/15'
+                    : 'border-white/15 focus:border-[#00ff88]/55 focus:ring-[#00ff88]/15'
                 }`}
               />
               {fieldErrors.subject && (
@@ -1478,10 +1485,10 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
                   if (fieldErrors.message) setFieldErrors((prev) => ({ ...prev, message: '' }));
                 }}
                 placeholder="Share full details, account info, or error context so our team can respond quickly..."
-                className={`w-full h-32 bg-[#020408] border rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:outline-none focus:ring-1 resize-none transition-all ${
+                className={`w-full h-32 bg-black/25 border rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-zinc-400 focus:outline-none focus:ring-1 resize-none transition-all ${
                   fieldErrors.message
                     ? 'border-red-500/70 focus:ring-red-500/20'
-                    : 'border-slate-800/90 focus:border-[#00ff88]/55 focus:ring-[#00ff88]/15'
+                    : 'border-white/15 focus:border-[#00ff88]/55 focus:ring-[#00ff88]/15'
                 }`}
               />
               {fieldErrors.message && (
@@ -1503,7 +1510,7 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#020408] border border-slate-800/90 text-[10px] text-[#94a3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-all max-w-[260px]"
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-black/25 border border-white/15 text-[10px] text-zinc-300 hover:text-[#00f0ff] hover:border-[#00f0ff]/45 transition-all max-w-[260px]"
                 >
                   <Paperclip size={13} className="shrink-0" />
                   <span className="truncate">
@@ -1538,7 +1545,7 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
             </div>
 
             {apiError && (
-              <div className="rounded-xl bg-[#0d0609]/95 border border-red-500/45 p-4 space-y-2.5 text-[11px]">
+              <div className="rounded-xl bg-black/25 backdrop-blur-[2px] border border-red-500/45 p-4 space-y-2.5 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-[0.16em] text-[10px] text-red-400">
                     <AlertTriangle size={13} />
@@ -1562,7 +1569,7 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
       </div>
 
       <aside className="space-y-4">
-        <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-4 space-y-3">
+        <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-4 space-y-3 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
           <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00ff88]/70" />
           <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#00ff88]">
             <Clock size={13} />
@@ -1588,7 +1595,7 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
           </div>
         </div>
 
-        <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-4 space-y-3">
+        <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-4 space-y-3 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
           <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]/65" />
           <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#00f0ff]">
             <MessageSquare size={13} />
@@ -1601,7 +1608,7 @@ export const LiveSupportView: React.FC<{ userEmail?: string }> = ({ userEmail })
           ) : (
             <div className="space-y-2">
               {recentTickets.map((t) => (
-                <div key={t.id} className="p-2.5 rounded-lg bg-[#020408] border border-slate-800/80 space-y-1">
+                <div key={t.id} className="p-2.5 rounded-lg bg-black/25 border border-white/10 space-y-1">
                   <div className="flex items-center justify-between text-[10px]">
                     <span className="font-bold text-[#e2e8f0] tabular-nums">{t.id}</span>
                     <span className="text-[8px] px-1.5 py-0.5 rounded border uppercase tracking-wider font-bold bg-[#031018] border-[#00f0ff]/40 text-[#00f0ff]">
@@ -1776,7 +1783,7 @@ export const StatsView: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Live Probe Control Strip */}
-      <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
         <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]/75" />
         <div className="flex items-center gap-2.5 flex-wrap">
           <span
@@ -1795,12 +1802,12 @@ export const StatsView: React.FC = () => {
             />
             {!reachable ? 'OFFLINE' : hasAnyAi ? 'ONLINE · MICKEY AI' : 'STANDBY'}
           </span>
-          <span className="text-[9.5px] text-[#64748b] uppercase tracking-wider tabular-nums">
-            SYNC: <span className="text-[#cbd5e1]">{lastUpdated}</span>
+          <span className="text-[9.5px] text-zinc-400 uppercase tracking-wider tabular-nums">
+            SYNC: <span className="text-zinc-200">{lastUpdated}</span>
           </span>
           {reachable && (
-            <span className="text-[9.5px] text-[#64748b] uppercase tracking-wider tabular-nums">
-              UPTIME: <span className="text-[#cbd5e1]">{formatUptime(statusData?.uptime)}</span>
+            <span className="text-[9.5px] text-zinc-400 uppercase tracking-wider tabular-nums">
+              UPTIME: <span className="text-zinc-200">{formatUptime(statusData?.uptime)}</span>
             </span>
           )}
         </div>
@@ -1809,7 +1816,7 @@ export const StatsView: React.FC = () => {
           type="button"
           onClick={fetchStatus}
           disabled={isRefreshing}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#020408] border border-slate-800/90 text-[9.5px] font-bold text-[#94a3b8] hover:text-[#00ff88] hover:border-[#00ff88]/45 uppercase tracking-wider transition-all disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/25 border border-white/15 text-[9.5px] font-bold text-zinc-300 hover:text-[#00ff88] hover:border-[#00ff88]/45 uppercase tracking-wider transition-all disabled:opacity-60"
           aria-label="Refresh telemetry"
         >
           <RefreshCw size={12} className={isRefreshing ? 'animate-spin text-[#00ff88]' : ''} />
@@ -1818,7 +1825,7 @@ export const StatsView: React.FC = () => {
       </div>
 
       {probeError && (
-        <div className="rounded-xl bg-[#0d0609]/95 border border-red-500/45 p-4 flex flex-wrap items-center justify-between gap-3 text-[11px]">
+        <div className="rounded-xl bg-black/25 backdrop-blur-[2px] border border-red-500/45 p-4 flex flex-wrap items-center justify-between gap-3 text-[11px]">
           <div className="flex items-center gap-2 text-red-300">
             <AlertTriangle size={14} className="shrink-0" />
             <span>{probeError}</span>
@@ -1827,7 +1834,7 @@ export const StatsView: React.FC = () => {
             type="button"
             onClick={fetchStatus}
             disabled={isRefreshing}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#020408] border border-red-500/45 text-red-300 hover:border-red-400 text-[9.5px] font-bold uppercase tracking-wider"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-black/25 border border-red-500/45 text-red-300 hover:border-red-400 text-[9.5px] font-bold uppercase tracking-wider"
           >
             <RefreshCw size={11} />
             Retry
@@ -1879,16 +1886,16 @@ export const StatsView: React.FC = () => {
           return (
             <div
               key={kpi.label}
-              className={`relative rounded-xl bg-[#04080f]/95 border ${kpi.border} p-4 space-y-2.5 shadow-[0_14px_36px_rgba(0,0,0,0.7)]`}
+              className={`relative rounded-xl bg-black/15 backdrop-blur-[2px] border ${kpi.border} p-4 space-y-2.5 shadow-[0_14px_42px_rgba(0,0,0,0.45)]`}
             >
               <span className={`absolute top-0 left-0 w-2.5 h-2.5 border-t border-l ${kpi.corner}`} />
               <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r ${kpi.corner}`} />
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] text-[#64748b] uppercase tracking-[0.18em] font-bold">{kpi.label}</span>
+                <span className={`text-[9px] uppercase tracking-[0.18em] font-bold ${kpi.tone}`}>{kpi.label}</span>
                 <KpiIcon size={14} className={kpi.tone} />
               </div>
               <div className={`text-2xl font-bold tabular-nums tracking-tight ${kpi.tone}`}>{kpi.value}</div>
-              <div className="text-[9.5px] text-[#64748b] tracking-wide">{kpi.meta}</div>
+              <div className="text-[9.5px] text-zinc-300/80 tracking-wide">{kpi.meta}</div>
             </div>
           );
         })}
@@ -1914,23 +1921,23 @@ export const StatsView: React.FC = () => {
         ].map((p) => (
           <div
             key={p.name}
-            className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 space-y-3 shadow-[0_16px_40px_rgba(0,0,0,0.65)]"
+            className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 space-y-3 shadow-[0_14px_42px_rgba(0,0,0,0.45)]"
           >
             <span className={`absolute top-0 left-0 w-2.5 h-2.5 border-t border-l ${p.corner}`} />
-            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-slate-700/80" />
+            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-white/25" />
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
                   <Cpu size={15} className={p.accentText} />
-                  <h3 className="text-sm font-bold text-[#e2e8f0] uppercase tracking-[0.16em]">{p.name}</h3>
+                  <h3 className={`text-sm font-bold uppercase tracking-[0.16em] ${p.accentText}`}>{p.name}</h3>
                 </div>
-                <p className="text-[10px] text-[#64748b] mt-1">{p.subtitle}</p>
+                <p className="text-[10px] text-zinc-300/80 mt-1">{p.subtitle}</p>
               </div>
               <span className={`text-[8.5px] px-2.5 py-0.5 rounded-full border font-bold tracking-[0.18em] uppercase ${KEY_BADGE_STYLES[p.state]}`}>
                 {p.state === 'ON' ? 'ONLINE' : p.state === 'NO_KEY' ? 'STANDBY' : 'OFFLINE'}
               </span>
             </div>
-            <p className="text-[10px] text-[#94a3b8] leading-relaxed">
+            <p className="text-[10px] text-zinc-300 leading-relaxed">
               {p.state === 'ON'
                 ? 'Active and ready to respond.'
                 : 'This tier is temporarily unavailable. Please try again shortly.'}
@@ -1940,14 +1947,14 @@ export const StatsView: React.FC = () => {
       </div>
 
       {/* Platform Health Summary */}
-      <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 space-y-3">
+      <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 space-y-3 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
         <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-[#00f0ff]/75" />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
+            <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-300">
               Platform Monitoring
             </h3>
-            <p className="text-[10px] text-[#64748b] mt-0.5">Live service health summary</p>
+            <p className="text-[10px] text-zinc-300/80 mt-0.5">Live service health summary</p>
           </div>
           <span
             className={`text-[8.5px] px-2.5 py-0.5 rounded-full border font-bold tracking-[0.18em] uppercase ${
@@ -1982,12 +1989,12 @@ export const StatsView: React.FC = () => {
       </div>
 
       {/* Real Session Probe Log */}
-      <div className="relative rounded-xl bg-[#03060a]/95 border border-slate-800/90 p-5 space-y-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.7)]">
+      <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 space-y-3.5 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
         <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-[#00ff88]/70" />
         <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-[#00f0ff]/60" />
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-300">
             <Terminal size={14} className="text-[#00ff88]" />
             Session Telemetry Log ({sessionLogs.length})
           </div>
@@ -2006,7 +2013,7 @@ export const StatsView: React.FC = () => {
                         : lvl === 'OK'
                           ? 'bg-[#03120c] border-[#00ff88]/55 text-[#00ff88]'
                           : 'bg-[#031018] border-[#00f0ff]/55 text-[#00f0ff]'
-                    : 'bg-[#020408] border-slate-800/90 text-[#64748b] hover:text-[#e2e8f0]'
+                    : 'bg-black/25 border-white/15 text-zinc-300 hover:text-white'
                 }`}
               >
                 {lvl}
@@ -2017,12 +2024,12 @@ export const StatsView: React.FC = () => {
 
         <div className="space-y-1.5 max-h-60 overflow-y-auto custom-scrollbar pr-1">
           {filteredLogs.length === 0 ? (
-            <p className="text-xs text-[#64748b] py-3">No matching session events recorded yet.</p>
+            <p className="text-xs text-zinc-400 py-3">No matching session events recorded yet.</p>
           ) : (
             filteredLogs.map((log) => (
               <div
                 key={log.id}
-                className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-[#020408] border border-slate-800/75 text-[10.5px]"
+                className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-black/25 border border-white/10 text-[10.5px]"
               >
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${
