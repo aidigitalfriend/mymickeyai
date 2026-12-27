@@ -1033,6 +1033,14 @@ export default function HomePage() {
                 <ul className="space-y-2 text-xs">
                   <li>
                     <Link
+                      href="/terms"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
+                    >
+                      Terms of Service
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
                       href="/privacy"
                       className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
                     >
@@ -1041,10 +1049,26 @@ export default function HomePage() {
                   </li>
                   <li>
                     <Link
-                      href="/terms"
+                      href="/cookies"
                       className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
                     >
-                      Terms of Service
+                      Cookie Policy
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/refunds"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
+                    >
+                      Payments &amp; Refunds
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/reports"
+                      className="inline-flex items-center py-0.5 text-cyan-200 hover:text-white transition-colors"
+                    >
+                      Report an Issue
                     </Link>
                   </li>
                   <li>

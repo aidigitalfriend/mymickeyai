@@ -134,19 +134,37 @@ export default function StandaloneHudShell({
 
       {/* Footer */}
       <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm py-4 px-4 text-center text-[10px] text-slate-400 tracking-[0.14em] uppercase">
-        <span>&copy; {new Date().getFullYear()} My Mickey AI · </span>
-        <Link href="/privacy" className="text-slate-400 hover:text-cyan-300 transition-colors">
-          Privacy Policy
-        </Link>
-        <span> · </span>
-        <Link href="/terms" className="text-slate-400 hover:text-cyan-300 transition-colors">
-          Terms of Service
-        </Link>
-        <span> · </span>
-        <Link href="/delete-account" className="text-slate-400 hover:text-rose-300 transition-colors">
-          Delete Account
-        </Link>
-        <span> · support@mymickey.ai</span>
+        <div className="mx-auto max-w-5xl flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5">
+          <span>&copy; 2026 My Mickey AI</span>
+          <span>·</span>
+          <Link href="/terms" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            Terms
+          </Link>
+          <span>·</span>
+          <Link href="/privacy" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            Privacy
+          </Link>
+          <span>·</span>
+          <Link href="/cookies" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            Cookies
+          </Link>
+          <span>·</span>
+          <Link href="/refunds" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            Refunds
+          </Link>
+          <span>·</span>
+          <Link href="/reports" className="text-slate-300 hover:text-amber-300 transition-colors">
+            Report an Issue
+          </Link>
+          <span>·</span>
+          <Link href="/delete-account" className="text-slate-300 hover:text-rose-300 transition-colors">
+            Delete Account
+          </Link>
+          <span>·</span>
+          <a href="mailto:support@mymickey.ai" className="text-cyan-300 hover:text-white transition-colors">
+            support@mymickey.ai
+          </a>
+        </div>
       </footer>
     </div>
   );

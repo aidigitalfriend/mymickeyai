@@ -580,3 +580,132 @@ export async function sendNewsletterWelcomeEmail(
     text,
   });
 }
+
+/**
+ * 6. Abuse / Policy Report Notification Email — notifies Trust & Safety when a report is filed via /reports.
+ */
+export async function sendReportNotificationEmail(
+  env: EmailEnvMap,
+  params: {
+    referenceCode: string;
+    name: string;
+    email: string;
+    reportType: string;
+    severity: string;
+    moduleOrAgent?: string;
+    incidentTimestamp?: string;
+    description: string;
+    evidence?: string;
+    actionsTaken?: string;
+    contactPreference: string;
+    origin?: string;
+  },
+): Promise<EmailSendResult> {
+  const base = normalizeOrigin(params.origin);
+  const recipient = getEmailEnv(env, 'REPORTS_NOTIFY_EMAIL') || 'support@mymickey.ai';
+
+  const severityBadgeColor =
+    params.severity === 'critical'
+      ? '#fda4af'
+      : params.severity === 'high'
+        ? '#fcd34d'
+        : params.severity === 'medium'
+          ? '#67e8f9'
+          : '#6ee7b7';
+
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#11131b;border:1px solid #262a38;border-radius:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;">
+      <tr>
+        <td style="padding:12px 16px;border-bottom:1px solid #222634;color:#94a3b8;width:34%;">Reference ID</td>
+        <td style="padding:12px 16px;border-bottom:1px solid #222634;color:#67e8f9;font-weight:700;">${escapeHtml(params.referenceCode)}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 16px;border-bottom:1px solid #222634;color:#94a3b8;">Reporter</td>
+        <td style="padding:12px 16px;border-bottom:1px solid #222634;color:#f8fafc;">${escapeHtml(params.name)} &lt;${escapeHtml(params.email)}&gt;</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 16px;border-bottom:1px solid #222634;color:#94a3b8;">Type / Severity</td>
+        <td style="padding:12px 16px;border-bottom:1px solid #222634;color:${severityBadgeColor};font-weight:700;">${escapeHtml(params.reportType)} · ${escapeHtml(params.severity.toUpperCase())}</td>
+      </tr>
+      ${
+        params.moduleOrAgent
+          ? `<tr>
+              <td style="padding:12px 16px;border-bottom:1px solid #222634;color:#94a3b8;">Module / Persona</td>
+              <td style="padding:12px 16px;border-bottom:1px solid #222634;color:#e2e8f0;">${escapeHtml(params.moduleOrAgent)}</td>
+            </tr>`
+          : ''
+      }
+      ${
+        params.incidentTimestamp
+          ? `<tr>
+              <td style="padding:12px 16px;border-bottom:1px solid #222634;color:#94a3b8;">Incident Time</td>
+              <td style="padding:12px 16px;border-bottom:1px solid #222634;color:#e2e8f0;">${escapeHtml(params.incidentTimestamp)}</td>
+            </tr>`
+          : ''
+      }
+      <tr>
+        <td style="padding:12px 16px;color:#94a3b8;">Contact Pref</td>
+        <td style="padding:12px 16px;color:#cbd5e1;">${escapeHtml(params.contactPreference)}</td>
+      </tr>
+    </table>
+    <div style="margin-top:16px;padding:16px 18px;background:#11131b;border:1px solid #262a38;border-radius:12px;">
+      <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#67e8f9;margin-bottom:8px;">
+        DESCRIPTION
+      </div>
+      <div style="color:#dbeafe;font-size:13px;line-height:1.65;white-space:pre-wrap;word-break:break-word;">${escapeHtml(params.description)}</div>
+      ${
+        params.evidence
+          ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid #222634;">
+              <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#c4b5fd;margin-bottom:6px;">
+                EVIDENCE / REFERENCES
+              </div>
+              <div style="color:#cbd5e1;font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;">${escapeHtml(params.evidence)}</div>
+            </div>`
+          : ''
+      }
+      ${
+        params.actionsTaken
+          ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid #222634;">
+              <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#fcd34d;margin-bottom:6px;">
+                ACTIONS ALREADY TAKEN
+              </div>
+              <div style="color:#cbd5e1;font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;">${escapeHtml(params.actionsTaken)}</div>
+            </div>`
+          : ''
+      }
+    </div>`;
+
+  const html = renderHudEmailLayout({
+    origin: base,
+    preheader: `[${params.severity.toUpperCase()}] New My Mickey AI Report ${params.referenceCode}`,
+    badge: `REPORT · ${params.severity.toUpperCase()}`,
+    badgeColor: severityBadgeColor,
+    title: `New Trust & Safety Report (${params.referenceCode})`,
+    intro: `A new abuse, security, or policy violation report was submitted via <strong style="color:#67e8f9;">mymickey.ai/reports</strong> and persisted to D1.`,
+    bodyHtml,
+    primaryCta: { label: 'Open Reports Page', href: `${base}/reports` },
+  });
+
+  const text = [
+    `New My Mickey AI Report: ${params.referenceCode}`,
+    `Reporter: ${params.name} <${params.email}>`,
+    `Type: ${params.reportType} | Severity: ${params.severity.toUpperCase()}`,
+    params.moduleOrAgent ? `Module / Persona: ${params.moduleOrAgent}` : '',
+    params.incidentTimestamp ? `Incident Time: ${params.incidentTimestamp}` : '',
+    `Contact Preference: ${params.contactPreference}`,
+    '',
+    'Description:',
+    params.description,
+    params.evidence ? `\nEvidence:\n${params.evidence}` : '',
+    params.actionsTaken ? `\nActions Taken:\n${params.actionsTaken}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  return sendResendEmail(env, {
+    to: recipient,
+    subject: `[${params.severity.toUpperCase()}] My Mickey AI Report ${params.referenceCode} — ${params.reportType}`,
+    html,
+    text,
+  });
+}

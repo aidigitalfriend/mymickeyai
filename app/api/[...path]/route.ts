@@ -60,6 +60,7 @@ import {
   handleNewsletterSubscribe,
   handleNewsletterUnsubscribe,
 } from '../lib/newsletter';
+import { handleSubmitReport } from '../lib/reports';
 import {
   handleAdvancedIpBlacklist,
   handleAdvancedPingTest,
@@ -5864,6 +5865,11 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   }
   if (path === '/api/newsletter/unsubscribe' && request.method === 'GET') {
     return handleNewsletterUnsubscribe(env, url);
+  }
+
+  // Trust & Safety Reports (/reports)
+  if (path === '/api/reports' && request.method === 'POST') {
+    return handleSubmitReport(request, env, url.origin, runtime.cf);
   }
 
   // Persistent D1 Conversations, Messages & Attachments (/api/conversations/* + /api/sessions/*)
