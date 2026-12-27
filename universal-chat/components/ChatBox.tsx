@@ -3869,8 +3869,63 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         </div>
       </div>
 
-      {/* Token Counter & Tools Bar */}
-      <div className="chat-toolbar-surface relative z-40 overflow-visible border-y border-slate-800/85 bg-[#020408]/95 backdrop-blur-md text-[11px] shadow-[0_-6px_24px_rgba(0,0,0,0.8)]">
+      {/* Footer Overlay Panels — Rendered directly ABOVE the stationary Toolbar so buttons never jump */}
+      {showExportMenu && (
+        <ExportOverlayPanel
+          messageCount={messages.length}
+          onExport={exportChat}
+          onCopyMarkdown={handleCopyExportMarkdown}
+          onClose={closeAllInlinePanels}
+        />
+      )}
+
+      {showKeyboardShortcuts && (
+        <ShortcutsOverlayPanel
+          onTriggerAction={(action) => {
+            if (action === 'focus') {
+              closeAllInlinePanels();
+              inputRef.current?.focus();
+            } else if (action === 'stop') {
+              closeAllInlinePanels();
+              if (isThinking && onStopGeneration) onStopGeneration();
+            } else {
+              toggleInlinePanel(action);
+            }
+          }}
+          onClose={closeAllInlinePanels}
+        />
+      )}
+
+      {showPromptTemplates && (
+        <TemplatesOverlayPanel
+          customTemplates={customTemplates}
+          onTemplatesChange={setCustomTemplates}
+          onApplyTemplate={applyTemplate}
+          onClose={closeAllInlinePanels}
+        />
+      )}
+
+      {showStats && (
+        <StatsOverlayPanel
+          sessionId={activeSessionId || sessionIdRef.current}
+          localSessionStats={sessionStats}
+          localMessageCount={messages.length}
+          localSavedMemoryCount={savedMemoryCount}
+          localSessionCount={totalSessionsCount}
+          onClose={closeAllInlinePanels}
+        />
+      )}
+
+      {showMemoryPanel && (
+        <UnifiedMemoryPanel
+          memory={unifiedMemory}
+          activeSessionId={activeSessionId || sessionIdRef.current}
+          onClose={closeAllInlinePanels}
+        />
+      )}
+
+      {/* Token Counter & Tools Bar — Pinned directly above Composer so switching panels never jumps */}
+      <div className="chat-toolbar-surface flex-shrink-0 relative z-40 overflow-visible border-y border-slate-800/85 bg-[#020408]/95 text-[11px] shadow-[0_-6px_24px_rgba(0,0,0,0.8)]">
         {/* Thin animated electric light-trace along top border */}
         <div className="pointer-events-none absolute top-0 inset-x-0 h-[1px] overflow-hidden" aria-hidden="true">
           <span className="chat-hud-beam block h-full w-1/3 bg-gradient-to-r from-transparent via-[#00f0ff]/65 to-transparent" />
@@ -4051,65 +4106,6 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           )}
         </div>
       </div>
-
-      {/* Export Panel — Header-Safe Multi-Format Export */}
-      {showExportMenu && (
-        <ExportOverlayPanel
-          messageCount={messages.length}
-          onExport={exportChat}
-          onCopyMarkdown={handleCopyExportMarkdown}
-          onClose={closeAllInlinePanels}
-        />
-      )}
-
-      {/* Shortcuts Panel — Searchable & Interactive Quick-Trigger Guide */}
-      {showKeyboardShortcuts && (
-        <ShortcutsOverlayPanel
-          onTriggerAction={(action) => {
-            if (action === 'focus') {
-              closeAllInlinePanels();
-              inputRef.current?.focus();
-            } else if (action === 'stop') {
-              closeAllInlinePanels();
-              if (isThinking && onStopGeneration) onStopGeneration();
-            } else {
-              toggleInlinePanel(action);
-            }
-          }}
-          onClose={closeAllInlinePanels}
-        />
-      )}
-
-      {/* Templates Panel — Cloud D1 Prompt Template Manager */}
-      {showPromptTemplates && (
-        <TemplatesOverlayPanel
-          customTemplates={customTemplates}
-          onTemplatesChange={setCustomTemplates}
-          onApplyTemplate={applyTemplate}
-          onClose={closeAllInlinePanels}
-        />
-      )}
-
-      {/* Stats Panel — Live Cloudflare D1 Workspace Telemetry */}
-      {showStats && (
-        <StatsOverlayPanel
-          sessionId={activeSessionId || sessionIdRef.current}
-          localSessionStats={sessionStats}
-          localMessageCount={messages.length}
-          localSavedMemoryCount={savedMemoryCount}
-          localSessionCount={totalSessionsCount}
-          onClose={closeAllInlinePanels}
-        />
-      )}
-
-      {/* Memory Panel — Cloud D1 User Profile & Memory Vault */}
-      {showMemoryPanel && (
-        <UnifiedMemoryPanel
-          memory={unifiedMemory}
-          activeSessionId={activeSessionId || sessionIdRef.current}
-          onClose={closeAllInlinePanels}
-        />
-      )}
 
       {/* Staged Attachments Preview Tray (Directly Above Input Bar) */}
       {(pendingAttachments.length > 0 || attachmentNotice) && (

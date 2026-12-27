@@ -279,7 +279,7 @@ export const UnifiedMemoryPanel: React.FC<UnifiedMemoryPanelProps> = ({
 
   return (
     <div
-      className="toolbar-panel toolbar-panel--memory relative z-30 flex flex-col min-h-0 max-h-[min(540px,calc(100dvh-14.5rem))] rounded-t-xl border border-[#00f0ff]/30 bg-[#020408]/98 backdrop-blur-md shadow-[0_-12px_36px_rgba(0,0,0,0.9)] overflow-hidden"
+      className="toolbar-panel toolbar-panel--memory relative z-30 flex flex-col min-h-0 max-h-[min(540px,calc(100dvh-14.5rem))] rounded-t-xl border border-[#00f0ff]/30 bg-[#030710] shadow-[0_-12px_36px_rgba(0,0,0,0.9)] overflow-hidden"
       style={{
         backgroundImage:
           'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)',

@@ -60,7 +60,7 @@ function OverlayPanelShell({
 }) {
   return (
     <div
-      className={`toolbar-panel relative z-30 flex flex-col min-h-0 max-h-[min(520px,calc(100dvh-14.5rem))] rounded-t-xl border ${accentClass} bg-[#020408]/98 backdrop-blur-md shadow-[0_-12px_36px_rgba(0,0,0,0.9)] overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-200`}
+      className={`toolbar-panel relative z-30 flex flex-col min-h-0 max-h-[min(520px,calc(100dvh-14.5rem))] rounded-t-xl border ${accentClass} bg-[#030710] shadow-[0_-12px_36px_rgba(0,0,0,0.9)] overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-200`}
       style={{
         backgroundImage:
           'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)',
