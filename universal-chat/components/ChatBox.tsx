@@ -9,17 +9,24 @@ import {
   loadUnifiedMemory,
   createEmptyUnifiedMemory,
   getTotalSavedMemoryCount,
+  hydrateMemoryFromCloud,
+  hydrateTemplatesFromCloud,
   MEMORY_UPDATED_EVENT,
   UNIFIED_MEMORY_STORAGE_KEY,
   loadCustomTemplates,
-  addCustomTemplate,
-  deleteCustomTemplate,
   TEMPLATES_UPDATED_EVENT,
   CUSTOM_TEMPLATES_STORAGE_KEY,
   type UnifiedMemoryState,
   type CustomPromptTemplate,
 } from '../services/unifiedMemoryStore';
 import { UnifiedMemoryPanel } from './chat/UnifiedMemoryPanel';
+import {
+  ExportOverlayPanel,
+  ShortcutsOverlayPanel,
+  TemplatesOverlayPanel,
+  StatsOverlayPanel,
+  type ExportOptions,
+} from './chat/ComposerOverlayPanels';
 import {
   DataModeBadge,
   ThinkingProcessAccordion,
@@ -1728,14 +1735,15 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   }, [closeAllInlinePanels]);
   const [unifiedMemory, setUnifiedMemory] = useState<UnifiedMemoryState>(() => createEmptyUnifiedMemory());
   const [customTemplates, setCustomTemplates] = useState<CustomPromptTemplate[]>([]);
-  const [newTplLabel, setNewTplLabel] = useState('');
-  const [newTplPrompt, setNewTplPrompt] = useState('');
-  const [showAddTemplate, setShowAddTemplate] = useState(false);
 
-  // Sync Unified Memory & Custom Templates from localStorage + cross-session events
+  // Hydrate Unified Memory & Prompt Templates from Cloudflare D1 on mount + keep in sync across events
   useEffect(() => {
     setUnifiedMemory(loadUnifiedMemory());
     setCustomTemplates(loadCustomTemplates());
+    void hydrateMemoryFromCloud().then((cloudMem) => setUnifiedMemory(cloudMem));
+    void hydrateTemplatesFromCloud().then((res) => {
+      if (res.authenticated) setCustomTemplates(res.templates);
+    });
 
     const handleMemSync = () => setUnifiedMemory(loadUnifiedMemory());
     const handleTplSync = () => setCustomTemplates(loadCustomTemplates());
@@ -2213,60 +2221,156 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         e.preventDefault();
         toggleInlinePanel('shortcuts');
       }
+      // Ctrl/Cmd + Shift + E: Toggle export panel
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        toggleInlinePanel('export');
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [inputText, isThinking, editingMessageId, onStopGeneration, closeAllInlinePanels, toggleInlinePanel]);
 
-  // Export chat functionality
-  const exportChat = useCallback((format: 'md' | 'json' | 'txt') => {
-    const chatName = agentSettings.agentName || 'AI Chat';
-    const timestamp = new Date().toISOString().slice(0, 10);
-    let content = '';
-    let filename = '';
-    let mimeType = '';
-
-    if (format === 'md') {
-      content = `# ${chatName} - Chat Export\n\n_Exported: ${new Date().toLocaleString()}_\n\n---\n\n`;
-      messages.forEach(msg => {
-        const role = msg.sender === 'YOU' ? '👤 **You**' : `🤖 **${chatName}**`;
-        content += `### ${role}\n_${msg.timestamp}_\n\n${msg.text}\n\n---\n\n`;
+  const buildMarkdownExport = useCallback(
+    (opts: ExportOptions) => {
+      const chatName = agentSettings.agentName || 'Mickey AI';
+      let md = `# ${chatName} — Conversation Export\n\n`;
+      if (opts.includeTimestamps) md += `_Exported: ${new Date().toLocaleString()}_\n\n`;
+      if (opts.includeMetadata) {
+        md += `- **Workspace:** My Mickey AI (/mint)\n- **Messages:** ${messages.length}\n- **Mode:** ${agentSettings.activeTool || 'chat'}\n\n`;
+      }
+      if (opts.includeSystemNotes && agentSettings.agentId === 'default' && agentSettings.customPrompt?.trim()) {
+        md += `> **System Notes:** ${agentSettings.customPrompt.trim()}\n\n`;
+      }
+      md += `---\n\n`;
+      messages.forEach((msg) => {
+        const role = msg.sender === 'YOU' ? '**You**' : `**${chatName}**`;
+        md += `### ${role}\n`;
+        if (opts.includeTimestamps && msg.timestamp) md += `_${msg.timestamp}_\n\n`;
+        md += `${msg.text}\n\n---\n\n`;
       });
-      filename = `${chatName}-${timestamp}.md`;
-      mimeType = 'text/markdown';
-    } else if (format === 'json') {
-      content = JSON.stringify({
-        chatName,
-        exportedAt: new Date().toISOString(),
-        messages: messages.map(m => ({
-          role: m.sender,
-          content: m.text,
-          timestamp: m.timestamp
-        }))
-      }, null, 2);
-      filename = `${chatName}-${timestamp}.json`;
-      mimeType = 'application/json';
-    } else {
-      content = `${chatName} - Chat Export\nExported: ${new Date().toLocaleString()}\n${'='.repeat(50)}\n\n`;
-      messages.forEach(msg => {
-        const role = msg.sender === 'YOU' ? 'You' : chatName;
-        content += `[${msg.timestamp}] ${role}:\n${msg.text}\n\n`;
-      });
-      filename = `${chatName}-${timestamp}.txt`;
-      mimeType = 'text/plain';
-    }
+      return md;
+    },
+    [messages, agentSettings.agentName, agentSettings.activeTool, agentSettings.agentId, agentSettings.customPrompt],
+  );
 
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setShowExportMenu(false);
-  }, [messages, agentSettings.agentName]);
+  // Multi-format Export chat functionality (Markdown, JSON, Plain Text, PDF/Print)
+  const exportChat = useCallback(
+    (
+      format: 'md' | 'json' | 'txt' | 'pdf',
+      opts: ExportOptions = { includeTimestamps: true, includeMetadata: true, includeSystemNotes: false },
+    ) => {
+      const chatName = agentSettings.agentName || 'Mickey AI';
+      const safeName = chatName.replace(/[^\w-]+/g, '-').toLowerCase() || 'mickey-chat';
+      const dateStamp = new Date().toISOString().slice(0, 10);
+
+      if (format === 'pdf') {
+        const esc = (s: string) =>
+          s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const rowsHtml = messages
+          .map((m) => {
+            const role = m.sender === 'YOU' ? 'You' : chatName;
+            return `<div class="msg ${m.sender === 'YOU' ? 'user' : 'ai'}">
+              <div class="meta"><strong>${esc(role)}</strong>${opts.includeTimestamps && m.timestamp ? ` <span>${esc(m.timestamp)}</span>` : ''}</div>
+              <pre class="body">${esc(m.text)}</pre>
+            </div>`;
+          })
+          .join('');
+        const printWin = window.open('', '_blank', 'width=900,height=700');
+        if (printWin) {
+          printWin.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(chatName)} — Export</title><style>
+            body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;padding:28px;max-width:820px;margin:0 auto;}
+            h1{font-size:20px;margin:0 0 6px;} .sub{color:#475569;font-size:12px;margin-bottom:20px;}
+            .msg{border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;margin-bottom:12px;page-break-inside:avoid;}
+            .msg.user{background:#f8fafc;} .meta{font-size:12px;color:#334155;margin-bottom:6px;display:flex;justify-content:space-between;}
+            .body{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.55;margin:0;}
+          </style></head><body>
+            <h1>${esc(chatName)} — My Mickey AI</h1>
+            <div class="sub">${opts.includeTimestamps ? `Exported ${esc(new Date().toLocaleString())} · ` : ''}${messages.length} messages${opts.includeMetadata ? ` · Mode: ${esc(String(agentSettings.activeTool || 'chat'))}` : ''}</div>
+            ${opts.includeSystemNotes && agentSettings.agentId === 'default' && agentSettings.customPrompt?.trim() ? `<div class="msg"><div class="meta"><strong>System Notes</strong></div><pre class="body">${esc(agentSettings.customPrompt.trim())}</pre></div>` : ''}
+            ${rowsHtml}
+          </body></html>`);
+          printWin.document.close();
+          printWin.focus();
+          printWin.print();
+        }
+        setShowExportMenu(false);
+        return;
+      }
+
+      let content = '';
+      let filename = '';
+      let mimeType = '';
+
+      if (format === 'md') {
+        content = buildMarkdownExport(opts);
+        filename = `${safeName}-${dateStamp}.md`;
+        mimeType = 'text/markdown';
+      } else if (format === 'json') {
+        content = JSON.stringify(
+          {
+            workspace: 'My Mickey AI',
+            chatName,
+            ...(opts.includeTimestamps ? { exportedAt: new Date().toISOString() } : {}),
+            ...(opts.includeMetadata
+              ? {
+                  mode: agentSettings.activeTool || 'chat',
+                  messageCount: messages.length,
+                  estimatedTokens: messages.reduce((sum, m) => sum + Math.ceil(m.text.length / 4), 0),
+                }
+              : {}),
+            ...(opts.includeSystemNotes && agentSettings.agentId === 'default' && agentSettings.customPrompt?.trim()
+              ? { systemNotes: agentSettings.customPrompt.trim() }
+              : {}),
+            messages: messages.map((m) => ({
+              role: m.sender,
+              content: m.text,
+              ...(opts.includeTimestamps ? { timestamp: m.timestamp } : {}),
+            })),
+          },
+          null,
+          2,
+        );
+        filename = `${safeName}-${dateStamp}.json`;
+        mimeType = 'application/json';
+      } else {
+        content = `${chatName} — My Mickey AI Export\n`;
+        if (opts.includeTimestamps) content += `Exported: ${new Date().toLocaleString()}\n`;
+        if (opts.includeMetadata) content += `Messages: ${messages.length} | Mode: ${agentSettings.activeTool || 'chat'}\n`;
+        content += `${'='.repeat(54)}\n\n`;
+        if (opts.includeSystemNotes && agentSettings.agentId === 'default' && agentSettings.customPrompt?.trim()) {
+          content += `[SYSTEM NOTES]\n${agentSettings.customPrompt.trim()}\n\n`;
+        }
+        messages.forEach((msg) => {
+          const role = msg.sender === 'YOU' ? 'You' : chatName;
+          const prefix = opts.includeTimestamps && msg.timestamp ? `[${msg.timestamp}] ` : '';
+          content += `${prefix}${role}:\n${msg.text}\n\n`;
+        });
+        filename = `${safeName}-${dateStamp}.txt`;
+        mimeType = 'text/plain';
+      }
+
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setShowExportMenu(false);
+    },
+    [messages, agentSettings.agentName, agentSettings.activeTool, agentSettings.agentId, agentSettings.customPrompt, buildMarkdownExport],
+  );
+
+  const handleCopyExportMarkdown = useCallback(
+    (opts: ExportOptions) => {
+      const md = buildMarkdownExport(opts);
+      void navigator.clipboard?.writeText(md).catch(() => {});
+    },
+    [buildMarkdownExport],
+  );
 
   // Token estimation (rough approximation: ~4 chars per token for English text)
   const estimateTokens = useCallback((text: string): number => {
@@ -2917,7 +3021,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
   return (
     <main
-      className="chat-workspace relative flex-grow flex flex-col overflow-hidden z-10 bg-[#020408]"
+      className="chat-workspace relative flex-grow flex flex-col min-h-0 overflow-hidden z-10 bg-[#020408]"
     >
       {/* Scoped 60fps GPU-accelerated electric HUD animations */}
       <style>{`
@@ -3948,298 +4052,62 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         </div>
       </div>
 
-      {/* Export Panel - Full Width Inline */}
+      {/* Export Panel — Header-Safe Multi-Format Export */}
       {showExportMenu && (
-        <div className="toolbar-panel toolbar-panel--export relative z-40 rounded-t-xl border border-slate-800/90 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] animate-in fade-in slide-in-from-bottom-2 duration-200"
-          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
-          <div className="grid grid-cols-3 gap-3">
-            <button onClick={() => exportChat('md')} className="toolbar-panel-card relative rounded-lg border border-slate-800/90 bg-[#04080f] p-3.5 transition-all duration-200 hover:border-[#00f0ff]/50 hover:bg-[#061019] flex flex-col items-center gap-2 group" data-tone="violet">
-              <FileText size={19} strokeWidth={1.65} className="toolbar-card-icon" />
-              <span className="toolbar-card-label text-sm font-medium">Markdown</span>
-              <span className="toolbar-card-description text-[10px]">.md format</span>
-            </button>
-            <button onClick={() => exportChat('json')} className="toolbar-panel-card relative rounded-lg border border-slate-800/90 bg-[#04080f] p-3.5 transition-all duration-200 hover:border-[#00f0ff]/50 hover:bg-[#061019] flex flex-col items-center gap-2 group" data-tone="cyan">
-              <Braces size={19} strokeWidth={1.65} className="toolbar-card-icon" />
-              <span className="toolbar-card-label text-sm font-medium">JSON</span>
-              <span className="toolbar-card-description text-[10px]">.json format</span>
-            </button>
-            <button onClick={() => exportChat('txt')} className="toolbar-panel-card relative rounded-lg border border-slate-800/90 bg-[#04080f] p-3.5 transition-all duration-200 hover:border-[#00ff88]/50 hover:bg-[#04110c] flex flex-col items-center gap-2 group" data-tone="emerald">
-              <FileText size={19} strokeWidth={1.65} className="toolbar-card-icon" />
-              <span className="toolbar-card-label text-sm font-medium">Plain Text</span>
-              <span className="toolbar-card-description text-[10px]">.txt format</span>
-            </button>
-          </div>
-        </div>
+        <ExportOverlayPanel
+          messageCount={messages.length}
+          onExport={exportChat}
+          onCopyMarkdown={handleCopyExportMarkdown}
+          onClose={closeAllInlinePanels}
+        />
       )}
 
-      {/* Shortcuts Panel - Full Width Inline */}
+      {/* Shortcuts Panel — Searchable & Interactive Quick-Trigger Guide */}
       {showKeyboardShortcuts && (
-        <div className="toolbar-panel toolbar-panel--shortcuts relative z-40 rounded-t-xl border border-slate-800/90 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[280px] overflow-y-auto custom-scrollbar"
-          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { keys: ['Ctrl', 'Enter'], action: 'Send message', Icon: CornerDownLeft, tone: 'cyan' },
-              { keys: ['Ctrl', 'K'], action: 'Focus input', Icon: Search, tone: 'blue' },
-              { keys: ['Ctrl', 'Shift', 'S'], action: 'Stop generation', Icon: Square, tone: 'rose' },
-              { keys: ['Ctrl', '/'], action: 'Toggle shortcuts', Icon: Keyboard, tone: 'violet' },
-              { keys: ['Escape'], action: 'Close panel / Cancel', Icon: X, tone: 'amber' },
-              { keys: ['Ctrl', 'Shift', 'E'], action: 'Export chat', Icon: FileDown, tone: 'emerald' },
-              { keys: ['↑'], action: 'Previous message', Icon: ArrowUp, tone: 'teal' },
-              { keys: ['↓'], action: 'Next message', Icon: ArrowDown, tone: 'sky' },
-            ].map((shortcut, i) => (
-              <div key={i} className="toolbar-shortcut-card relative flex items-center justify-between py-2.5 px-3 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-[#00f0ff]/45 hover:bg-[#061019]" data-tone={shortcut.tone}>
-                <div className="flex items-center gap-2">
-                  <shortcut.Icon size={15} strokeWidth={1.65} className="toolbar-shortcut-icon" />
-                  <span className="toolbar-shortcut-action text-xs">{shortcut.action}</span>
-                </div>
-                <div className="flex items-center gap-0.5">
-                  {shortcut.keys.map((key, j) => (
-                    <React.Fragment key={j}>
-                      <kbd className="px-1.5 py-0.5 bg-[#020408] border border-slate-700/80 rounded text-[10px] text-[#e2e8f0] font-mono min-w-[22px] text-center">
-                        {key}
-                      </kbd>
-                      {j < shortcut.keys.length - 1 && <span className="text-slate-700 text-[10px]">+</span>}
-                    </React.Fragment>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ShortcutsOverlayPanel
+          onTriggerAction={(action) => {
+            if (action === 'focus') {
+              closeAllInlinePanels();
+              inputRef.current?.focus();
+            } else if (action === 'stop') {
+              closeAllInlinePanels();
+              if (isThinking && onStopGeneration) onStopGeneration();
+            } else {
+              toggleInlinePanel(action);
+            }
+          }}
+          onClose={closeAllInlinePanels}
+        />
       )}
 
-      {/* Templates Panel - Full Width Inline */}
+      {/* Templates Panel — Cloud D1 Prompt Template Manager */}
       {showPromptTemplates && (
-        <div className="toolbar-panel toolbar-panel--templates relative z-40 rounded-t-xl border border-[#00f0ff]/25 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] max-h-[360px] overflow-y-auto custom-scrollbar"
-          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
-
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#94a3b8]">
-              Prompt_Templates <span className="text-[#00f0ff] tabular-nums">({promptTemplates.length + customTemplates.length})</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowAddTemplate((prev) => !prev)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-[10px] bg-[#0c0614] border border-violet-400/45 text-violet-300 hover:border-violet-300 transition-colors"
-            >
-              {showAddTemplate ? <X size={11} /> : <Plus size={11} />}
-              {showAddTemplate ? 'Close' : 'New Template'}
-            </button>
-          </div>
-
-          {showAddTemplate && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!newTplLabel.trim() || !newTplPrompt.trim()) return;
-                const next = addCustomTemplate(newTplLabel, newTplPrompt, 'cyan');
-                setCustomTemplates(next);
-                setNewTplLabel('');
-                setNewTplPrompt('');
-                setShowAddTemplate(false);
-              }}
-              className="mb-3 p-2.5 rounded-lg bg-[#04080f] border border-slate-800/90 space-y-2"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  value={newTplLabel}
-                  onChange={(e) => setNewTplLabel(e.target.value)}
-                  placeholder="Label (e.g. Bug Triage)"
-                  className="bg-[#020408] border border-slate-800 rounded-md px-2.5 py-1.5 text-[11px] text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/55 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  value={newTplPrompt}
-                  onChange={(e) => setNewTplPrompt(e.target.value)}
-                  placeholder="Template prompt text..."
-                  className="sm:col-span-2 bg-[#020408] border border-slate-800 rounded-md px-2.5 py-1.5 text-[11px] text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/55 focus:outline-none"
-                />
-              </div>
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={!newTplLabel.trim() || !newTplPrompt.trim()}
-                  className="flex items-center gap-1 px-3 py-1 rounded font-mono text-[10px] font-semibold bg-[#031018] border border-[#00f0ff]/45 text-[#00f0ff] hover:border-[#00f0ff] disabled:opacity-40"
-                >
-                  <Check size={11} /> Save Template
-                </button>
-              </div>
-            </form>
-          )}
-
-          {customTemplates.length > 0 && (
-            <div className="mb-3">
-              <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-[#00f0ff]/80 mb-1.5">
-                Custom ({customTemplates.length})
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {customTemplates.map((ct) => (
-                  <div
-                    key={ct.id}
-                    className="relative group rounded-lg border border-[#00f0ff]/25 bg-[#031018]/75 hover:border-[#00f0ff]/60 transition-colors"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => applyTemplate(ct.prompt)}
-                      className="w-full flex flex-col items-center gap-1 p-3 text-center"
-                    >
-                      <Sparkles size={15} strokeWidth={1.65} className="text-[#00f0ff]" />
-                      <span className="text-xs font-medium text-[#e2e8f0] truncate w-full">{ct.label}</span>
-                      <span className="text-[9px] text-[#94a3b8] truncate w-full">{ct.prompt}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setCustomTemplates(deleteCustomTemplate(ct.id));
-                      }}
-                      className="absolute top-1 right-1 p-1 rounded text-[#64748b] hover:text-red-400 hover:bg-[#140507] transition-colors"
-                      title="Delete template"
-                    >
-                      <Trash2 size={10} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {promptTemplates.map((t, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => applyTemplate(t.prompt)}
-                className="toolbar-panel-card relative flex flex-col items-center gap-1.5 p-3.5 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-violet-400/50 hover:bg-[#0c0614] group text-center"
-                data-tone={t.tone}
-              >
-                <t.Icon size={17} strokeWidth={1.65} className="toolbar-card-icon" />
-                <span className="toolbar-card-label text-xs font-medium">{t.label}</span>
-                <span className="toolbar-card-description text-[9px] truncate w-full">{t.prompt}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        <TemplatesOverlayPanel
+          customTemplates={customTemplates}
+          onTemplatesChange={setCustomTemplates}
+          onApplyTemplate={applyTemplate}
+          onClose={closeAllInlinePanels}
+        />
       )}
 
-      {/* Stats Panel - Full Width Inline */}
+      {/* Stats Panel — Live Cloudflare D1 Workspace Telemetry */}
       {showStats && (
-        <div className="toolbar-panel toolbar-panel--stats relative z-40 rounded-t-xl border border-slate-800/90 bg-[#020408]/98 backdrop-blur-md p-4 shadow-[0_-12px_36px_rgba(0,0,0,0.88)] animate-in fade-in slide-in-from-bottom-2 duration-200 max-h-[320px] overflow-y-auto custom-scrollbar"
-          style={{ backgroundImage: 'linear-gradient(rgba(0,240,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.02) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#00f0ff]/75" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#00ff88]/75" />
-          {/* Gauges Row */}
-          <div className="grid grid-cols-3 gap-3">
-            {/* Total Messages */}
-            <div className="toolbar-stat-card relative flex flex-col items-center p-3.5 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-[#00f0ff]/45" data-tone="cyan">
-              <div className="flex items-center gap-1.5 mb-2">
-                <MessageSquare size={12} strokeWidth={1.65} className="toolbar-stat-icon" />
-                <span className="toolbar-stat-title text-[10px] uppercase tracking-widest">Messages</span>
-              </div>
-              <span className="text-2xl font-mono font-bold text-[#00f0ff] tabular-nums">{sessionStats.totalMessages}</span>
-              <div className="w-full mt-2 h-1 bg-[#020408] rounded-full overflow-hidden">
-                <div className="h-full bg-[#00f0ff] rounded-full transition-all duration-700" style={{ width: `${Math.min(sessionStats.totalMessages / Math.max(sessionStats.totalMessages, 50) * 100, 100)}%` }} />
-              </div>
-            </div>
-
-            {/* Total Requests */}
-            <div className="toolbar-stat-card relative flex flex-col items-center p-3.5 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-violet-400/45" data-tone="violet">
-              <div className="flex items-center gap-1.5 mb-2">
-                <Activity size={12} strokeWidth={1.65} className="toolbar-stat-icon" />
-                <span className="toolbar-stat-title text-[10px] uppercase tracking-widest">Requests</span>
-              </div>
-              <span className="text-2xl font-mono font-bold text-violet-400 tabular-nums">{sessionStats.totalRequests}</span>
-              <div className="w-full mt-2 h-1 bg-[#020408] rounded-full overflow-hidden">
-                <div className="h-full bg-violet-500 rounded-full transition-all duration-700" style={{ width: `${Math.min(sessionStats.totalRequests / Math.max(sessionStats.totalRequests, 25) * 100, 100)}%` }} />
-              </div>
-            </div>
-
-            {/* Errors */}
-            <div className="toolbar-stat-card relative flex flex-col items-center p-3.5 rounded-lg border border-slate-800/90 bg-[#04080f] transition-all duration-200 hover:border-[#00ff88]/45" data-tone={sessionStats.totalErrors > 0 ? 'rose' : 'emerald'}>
-              <div className="flex items-center gap-1.5 mb-2">
-                <AlertCircle size={12} strokeWidth={1.65} className="toolbar-stat-icon" />
-                <span className="toolbar-stat-title text-[10px] uppercase tracking-widest">Errors</span>
-              </div>
-              <span className={`text-2xl font-mono font-bold tabular-nums ${sessionStats.totalErrors > 0 ? 'text-red-400' : 'text-[#00ff88]'}`}>{sessionStats.totalErrors}</span>
-              <div className="w-full mt-2 h-1 bg-[#020408] rounded-full overflow-hidden">
-                <div className={`h-full rounded-full transition-all duration-700 ${sessionStats.totalErrors > 0 ? 'bg-red-500' : 'bg-[#00ff88]'}`} style={{ width: sessionStats.totalErrors > 0 ? `${Math.min(sessionStats.totalErrors / 10 * 100, 100)}%` : '0%' }} />
-              </div>
-            </div>
-          </div>
-
-          {/* Counters Row */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-            <div className="flex items-center gap-4 flex-wrap">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#64748b] uppercase tracking-widest">Est. Tokens</span>
-                <span className="text-sm font-mono font-bold text-[#00f0ff] tabular-nums">{sessionStats.totalTokensUsed.toLocaleString()}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#64748b] uppercase tracking-wider">Memories</span>
-                <span className="text-sm font-mono font-bold text-fuchsia-300 tabular-nums">{savedMemoryCount}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#64748b] uppercase tracking-wider">Sessions</span>
-                <span className="text-sm font-mono font-bold text-[#ffaa00] tabular-nums">{totalSessionsCount}</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#64748b] uppercase tracking-wider">Avg/Req</span>
-                <span className="text-sm font-mono font-bold text-violet-400 tabular-nums">
-                  {sessionStats.totalRequests > 0 ? Math.round(sessionStats.totalTokensUsed / sessionStats.totalRequests).toLocaleString() : '0'}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#64748b] uppercase tracking-wider">Session</span>
-                <span className={`text-sm font-mono font-bold tabular-nums flex items-center gap-1 ${messages.length > 0 ? 'text-[#00ff88]' : 'text-[#64748b]'}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full inline-block ${messages.length > 0 ? 'bg-[#00ff88]' : 'bg-slate-600'}`} />
-                  {messages.length > 0 ? 'Active' : 'Idle'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Token Usage Log */}
-          <div className="border-t border-slate-800/80 px-4 py-3 max-h-32 overflow-y-auto custom-scrollbar">
-            {sessionStats.requestLog.length > 0 ? (
-              <div className="space-y-1">
-                {sessionStats.requestLog.slice().reverse().slice(0, 20).map((entry, i) => (
-                  <div key={i} className="flex items-center justify-between py-1.5 px-3 text-[11px] bg-[#04080f] border border-slate-800/80 rounded-lg hover:border-[#00f0ff]/30 transition-colors">
-                    <span className="text-[#64748b] font-mono tabular-nums">
-                      {new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      <span className="text-[#00f0ff] font-mono tabular-nums">{entry.tokens} tok</span>
-                      {entry.success ?
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#00ff88]" /> :
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
-                      }
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center font-mono text-[#64748b] text-xs py-2">
-                NO_TRANSMISSIONS // Send a message to start tracking
-              </div>
-            )}
-          </div>
-        </div>
+        <StatsOverlayPanel
+          sessionId={activeSessionId || sessionIdRef.current}
+          localSessionStats={sessionStats}
+          localMessageCount={messages.length}
+          localSavedMemoryCount={savedMemoryCount}
+          localSessionCount={totalSessionsCount}
+          onClose={closeAllInlinePanels}
+        />
       )}
 
-      {/* Memory Panel - Unified Cross-Session Agent Brain */}
+      {/* Memory Panel — Cloud D1 User Profile & Memory Vault */}
       {showMemoryPanel && (
         <UnifiedMemoryPanel
           memory={unifiedMemory}
           activeSessionId={activeSessionId || sessionIdRef.current}
+          onClose={closeAllInlinePanels}
         />
       )}
 

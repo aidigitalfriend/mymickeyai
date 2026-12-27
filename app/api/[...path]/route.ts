@@ -62,6 +62,22 @@ import {
 } from '../lib/newsletter';
 import { handleSubmitReport } from '../lib/reports';
 import {
+  handleClearMemoryVault,
+  handleDeleteMemoryVaultItem,
+  handleDeleteTemplate,
+  handleGetMemoryProfile,
+  handleGetMemoryVault,
+  handleGetTemplates,
+  handleGetWorkspaceStats,
+  handleImportMemoryVault,
+  handlePatchMemoryVaultItem,
+  handlePatchTemplate,
+  handlePostMemoryVault,
+  handlePostTemplate,
+  handlePutMemoryProfile,
+  loadServerUserMemoryContext,
+} from '../lib/memory-workspace';
+import {
   handleAdvancedIpBlacklist,
   handleAdvancedPingTest,
   handleAdvancedPortScanner,
@@ -452,9 +468,17 @@ function formatUnifiedMemoryContext(input: Record<string, unknown>): string {
       if (typeof profile.name === 'string' && profile.name.trim()) pLines.push(`- Name: ${profile.name.trim().slice(0, 80)}`);
       if (typeof profile.age === 'string' && profile.age.trim()) pLines.push(`- Age: ${profile.age.trim().slice(0, 12)}`);
       if (typeof profile.country === 'string' && profile.country.trim()) pLines.push(`- Country/Location: ${profile.country.trim().slice(0, 80)}`);
+      if (typeof profile.timezone === 'string' && profile.timezone.trim()) pLines.push(`- Timezone: ${profile.timezone.trim().slice(0, 64)}`);
       if (typeof profile.preferredLanguage === 'string' && profile.preferredLanguage.trim()) pLines.push(`- Preferred Language: ${profile.preferredLanguage.trim().slice(0, 60)}`);
+      if (typeof profile.profession === 'string' && profile.profession.trim()) pLines.push(`- Profession / Role: ${profile.profession.trim().slice(0, 100)}`);
+      if (typeof profile.techStack === 'string' && profile.techStack.trim()) pLines.push(`- Technical Stack: ${profile.techStack.trim().slice(0, 240)}`);
+      if (typeof profile.expertiseLevel === 'string' && profile.expertiseLevel.trim()) pLines.push(`- Expertise Level: ${profile.expertiseLevel.trim().slice(0, 48)}`);
+      if (typeof profile.communicationStyle === 'string' && profile.communicationStyle.trim()) pLines.push(`- Communication Style: ${profile.communicationStyle.trim().slice(0, 80)}`);
+      if (typeof profile.responseLength === 'string' && profile.responseLength.trim()) pLines.push(`- Preferred Response Length: ${profile.responseLength.trim().slice(0, 48)}`);
+      if (typeof profile.goalsProjects === 'string' && profile.goalsProjects.trim()) pLines.push(`- Goals & Current Projects: ${profile.goalsProjects.trim().slice(0, 600)}`);
+      if (typeof profile.customInstructions === 'string' && profile.customInstructions.trim()) pLines.push(`- Custom User Directive: ${profile.customInstructions.trim().slice(0, 1200)}`);
       if (Array.isArray(profile.customNotes) && profile.customNotes.length > 0) {
-        const notes = profile.customNotes.map((n) => String(n || '').trim()).filter(Boolean).slice(0, 12);
+        const notes = profile.customNotes.map((n) => String(n || '').trim()).filter(Boolean).slice(0, 15);
         if (notes.length) pLines.push(`- Notes & Preferences: ${notes.join(' | ')}`);
       }
       if (pLines.length > 0) {
@@ -462,15 +486,19 @@ function formatUnifiedMemoryContext(input: Record<string, unknown>): string {
       }
     }
     if (Array.isArray(mem.items) && mem.items.length > 0) {
-      lines.push('Remembered Vault Items:');
-      for (const rawItem of mem.items.slice(0, 50)) {
-        if (!rawItem || typeof rawItem !== 'object') continue;
-        const item = rawItem as Record<string, unknown>;
-        const key = String(item.key || 'Note').trim().slice(0, 80);
-        const val = String(item.value || '').trim().slice(0, 260);
-        const cat = String(item.category || 'facts').trim().toUpperCase().slice(0, 24);
-        if (!val) continue;
-        lines.push(`- [${cat}]${item.pinned ? ' [PINNED]' : ''} ${key}: ${val}`);
+      const activeItems = mem.items.filter(
+        (rawItem) => rawItem && typeof rawItem === 'object' && (rawItem as Record<string, unknown>).active !== false,
+      );
+      if (activeItems.length > 0) {
+        lines.push('Remembered Vault Items:');
+        for (const rawItem of activeItems.slice(0, 50)) {
+          const item = rawItem as Record<string, unknown>;
+          const key = String(item.key || 'Note').trim().slice(0, 80);
+          const val = String(item.value || '').trim().slice(0, 260);
+          const cat = String(item.category || 'facts').trim().toUpperCase().slice(0, 24);
+          if (!val) continue;
+          lines.push(`- [${cat}]${item.pinned ? ' [PINNED]' : ''} ${key}: ${val}`);
+        }
       }
     }
     bodyText = lines.join('\n').trim().slice(0, 3200);
@@ -5235,6 +5263,11 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
     if (gateDenied) return gateDenied;
     const chatBody = await readJson(request, MAX_CHAT_JSON_BYTES);
+    // Inject authenticated user's D1 profile & active Memory Vault context on the server
+    const serverMemoryCtx = await loadServerUserMemoryContext(request, env);
+    if (serverMemoryCtx) {
+      chatBody.memoryContext = serverMemoryCtx;
+    }
     const rawChatText = typeof chatBody.message === 'string'
       ? chatBody.message
       : Array.isArray(chatBody.messages)
@@ -5265,9 +5298,11 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
       return missingEnvResponse(['OPENAI_API_KEY'], 'OPENAI_API_KEY is required for live realtime voice sessions.');
     }
     const body = await readJson(request);
+    const serverVoiceMemoryCtx = await loadServerUserMemoryContext(request, env);
     const routeAgentId = realtimeMatch ? decodeURIComponent(realtimeMatch[1]) : String(body.agentId || '');
     const personaCtx = resolvePersonaContext({
       ...body,
+      ...(serverVoiceMemoryCtx ? { memoryContext: serverVoiceMemoryCtx } : {}),
       agentId: body.agentId || routeAgentId,
     });
     const voiceDeliveryDirective = [
@@ -5870,6 +5905,44 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   // Trust & Safety Reports (/reports)
   if (path === '/api/reports' && request.method === 'POST') {
     return handleSubmitReport(request, env, url.origin, runtime.cf);
+  }
+
+  // Cloud-Synced User Profile, Memory Vault, Prompt Templates & Live Workspace Stats (Cloudflare D1)
+  if (path === '/api/memory/profile') {
+    if (request.method === 'GET') return handleGetMemoryProfile(request, env);
+    if (request.method === 'PUT') return handlePutMemoryProfile(request, env);
+    return json({ error: 'Method not allowed' }, 405);
+  }
+  if (path === '/api/memory/vault/import' && request.method === 'POST') {
+    return handleImportMemoryVault(request, env);
+  }
+  if (path === '/api/memory/vault') {
+    if (request.method === 'GET') return handleGetMemoryVault(request, env);
+    if (request.method === 'POST') return handlePostMemoryVault(request, env);
+    if (request.method === 'DELETE') return handleClearMemoryVault(request, env);
+    return json({ error: 'Method not allowed' }, 405);
+  }
+  const vaultItemMatch = path.match(/^\/api\/memory\/vault\/([^/]+)$/);
+  if (vaultItemMatch) {
+    const itemId = decodeURIComponent(vaultItemMatch[1]);
+    if (request.method === 'PATCH') return handlePatchMemoryVaultItem(request, env, itemId);
+    if (request.method === 'DELETE') return handleDeleteMemoryVaultItem(request, env, itemId);
+    return json({ error: 'Method not allowed' }, 405);
+  }
+  if (path === '/api/templates') {
+    if (request.method === 'GET') return handleGetTemplates(request, env);
+    if (request.method === 'POST') return handlePostTemplate(request, env);
+    return json({ error: 'Method not allowed' }, 405);
+  }
+  const tplItemMatch = path.match(/^\/api\/templates\/([^/]+)$/);
+  if (tplItemMatch) {
+    const tplId = decodeURIComponent(tplItemMatch[1]);
+    if (request.method === 'PATCH') return handlePatchTemplate(request, env, tplId);
+    if (request.method === 'DELETE') return handleDeleteTemplate(request, env, tplId);
+    return json({ error: 'Method not allowed' }, 405);
+  }
+  if (path === '/api/workspace/stats' && request.method === 'GET') {
+    return handleGetWorkspaceStats(request, env, url);
   }
 
   // Persistent D1 Conversations, Messages & Attachments (/api/conversations/* + /api/sessions/*)

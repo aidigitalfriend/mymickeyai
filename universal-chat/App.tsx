@@ -2177,7 +2177,7 @@ const App: React.FC<AppProps> = ({
           infoOpen={isInfoHubOpen}
           navOpen={isNavDrawerOpen} mapOpen={isMapPanelOpen}
         />
-        <div className="flex-grow flex relative overflow-hidden z-10">
+        <div className="flex-grow flex min-h-0 relative overflow-hidden z-10">
           {(isLeftPanelOpen || isRightPanelOpen || isHelpPanelOpen || isMapPanelOpen) && (
             <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] z-[50] transition-opacity animate-in fade-in duration-300" onClick={closeAllOuterPanels}></div>
           )}
