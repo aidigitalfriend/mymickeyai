@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import HomeNavActions from './HomeNavActions';
+import HomeNewsletterBar from './HomeNewsletterBar';
 import {
   ArrowRight,
   Brain,
@@ -643,6 +644,8 @@ export default function HomePage() {
       {/* Footer */}
       <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 flex flex-col gap-6">
+          <HomeNewsletterBar />
+
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
             <div className="flex items-center gap-3">
               <img

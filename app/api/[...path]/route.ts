@@ -56,6 +56,10 @@ import {
   linkVisitorToUser,
   recordServerAnalyticsEvent,
 } from '../lib/analytics-d1';
+import {
+  handleNewsletterSubscribe,
+  handleNewsletterUnsubscribe,
+} from '../lib/newsletter';
 
 export const dynamic = 'force-dynamic';
 
@@ -5845,6 +5849,14 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   }
   if (path === '/api/admin/analytics/summary' && request.method === 'GET') {
     return handleAdminAnalyticsSummary(request, env);
+  }
+
+  // Newsletter subscription routes (/home footer bar)
+  if (path === '/api/newsletter/subscribe' && request.method === 'POST') {
+    return handleNewsletterSubscribe(request, env, url.origin, runtime.cf);
+  }
+  if (path === '/api/newsletter/unsubscribe' && request.method === 'GET') {
+    return handleNewsletterUnsubscribe(env, url);
   }
 
   // Persistent D1 Conversations, Messages & Attachments (/api/conversations/* + /api/sessions/*)

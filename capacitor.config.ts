@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   webDir: 'capacitor-www',
   backgroundColor: '#050507',
   server: {
-    url: 'https://mymickey.ai',
+    url: 'https://mymickey.ai/mint',
     cleartext: false,
     androidScheme: 'https',
     errorPath: 'offline.html',

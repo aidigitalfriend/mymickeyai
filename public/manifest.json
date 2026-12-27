@@ -3,7 +3,7 @@
   "name": "My Mickey AI",
   "short_name": "Mickey AI",
   "description": "Private real-time AI chat and voice workspace.",
-  "start_url": "/",
+  "start_url": "/mint",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",

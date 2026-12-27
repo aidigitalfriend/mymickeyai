@@ -98,6 +98,7 @@ function renderHudEmailLayout(opts: {
   primaryCta?: { label: string; href: string };
   secondaryCta?: { label: string; href: string };
   securityNote?: string;
+  footerNoteHtml?: string;
 }): string {
   const base = normalizeOrigin(opts.origin);
   const badgeColor = opts.badgeColor || '#67e8f9';
@@ -214,6 +215,7 @@ function renderHudEmailLayout(opts: {
                 <a href="${escapeHtml(base)}/terms" style="color:#94a3b8;text-decoration:none;">Terms</a>
               </div>
               <div>&copy; 2026 My Mickey AI &mdash; mymickey.ai &middot; support@mymickey.ai</div>
+              ${opts.footerNoteHtml ? `<div style="margin-top:8px;font-size:10.5px;color:#64748b;">${opts.footerNoteHtml}</div>` : ''}
             </td>
           </tr>
         </table>
@@ -510,6 +512,70 @@ export async function sendPasswordChangedEmail(
   return sendResendEmail(env, {
     to: params.to,
     subject: 'Your My Mickey AI Password Was Changed',
+    html,
+    text,
+  });
+}
+
+/**
+ * 5. Newsletter Welcome Email — sent when a visitor subscribes via the /home footer bar.
+ */
+export async function sendNewsletterWelcomeEmail(
+  env: EmailEnvMap,
+  params: { to: string; origin?: string; unsubscribeUrl?: string },
+): Promise<EmailSendResult> {
+  const base = normalizeOrigin(params.origin);
+  const unsubHref = params.unsubscribeUrl || `${base}/home`;
+
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#11131b;border:1px solid #262a38;border-radius:12px;">
+      <tr>
+        <td style="padding:18px 20px;">
+          <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#6ee7b7;margin-bottom:12px;">
+            EXPLORE WHAT&rsquo;S WAITING INSIDE
+          </div>
+          <ul style="margin:0;padding:0 0 0 18px;color:#dbeafe;font-size:13.5px;line-height:1.8;">
+            <li><strong style="color:#67e8f9;">Smart AI Chat (<a href="${escapeHtml(base)}/mint" style="color:#67e8f9;text-decoration:none;">/mint</a>):</strong> Real-time streaming chat, file &amp; vision analysis, image creation, and full-duplex voice calls in one sleek HUD workspace.</li>
+            <li><strong style="color:#6ee7b7;">15+ Live Diagnostic Tools (<a href="${escapeHtml(base)}/tools" style="color:#6ee7b7;text-decoration:none;">/tools</a>):</strong> Real-time threat intel, WHOIS, SPF checks, port scanning, IP recon, speed tests, and market intelligence.</li>
+            <li><strong style="color:#c4b5fd;">AI Lab Experiments (<a href="${escapeHtml(base)}/lab" style="color:#c4b5fd;text-decoration:none;">/lab</a>):</strong> Image Playground, Debate &amp; Battle Arenas, Future Predictor, Dream Interpreter, Music Generator, and NASA Space Explorer.</li>
+          </ul>
+        </td>
+      </tr>
+    </table>`;
+
+  const html = renderHudEmailLayout({
+    origin: base,
+    preheader: 'You are in! Welcome to the My Mickey AI community by Digital Friend Zone.',
+    badge: 'COMMUNITY',
+    badgeColor: '#6ee7b7',
+    title: 'Welcome to My Mickey AI! 🚀',
+    intro:
+      'Thanks so much for joining the <strong style="color:#67e8f9;">My Mickey AI</strong> community by <strong style="color:#e2f1ff;">Digital Friend Zone</strong>! We&rsquo;re thrilled to have you with us — we&rsquo;ll send you fresh feature drops, new edge tools, and AI Lab releases straight to your inbox.',
+    bodyHtml,
+    primaryCta: { label: 'Launch My Mickey AI', href: `${base}/mint` },
+    secondaryCta: { label: 'Explore Home', href: `${base}/home` },
+    footerNoteHtml: `You&rsquo;re receiving this because you subscribed on <a href="${escapeHtml(base)}/home" style="color:#67e8f9;text-decoration:none;">mymickey.ai/home</a>. Want to step out anytime? <a href="${escapeHtml(unsubHref)}" style="color:#94a3b8;text-decoration:underline;">Unsubscribe here</a>.`,
+  });
+
+  const text = [
+    'Welcome to My Mickey AI! 🚀',
+    '',
+    'Thanks for joining the My Mickey AI community by Digital Friend Zone!',
+    'We will keep you posted with new features, live edge tools, and AI Lab releases.',
+    '',
+    'Start exploring right now:',
+    `- Smart AI Chat: ${base}/mint`,
+    `- 15+ Live Diagnostic Tools: ${base}/tools`,
+    `- AI Lab Experiments: ${base}/lab`,
+    '',
+    `Launch My Mickey AI: ${base}/mint`,
+    `Home: ${base}/home`,
+    `Unsubscribe: ${unsubHref}`,
+  ].join('\n');
+
+  return sendResendEmail(env, {
+    to: params.to,
+    subject: 'Welcome to My Mickey AI! 🚀',
     html,
     text,
   });
