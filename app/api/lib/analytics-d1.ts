@@ -443,9 +443,29 @@ export async function handleAnalyticsTrack(
 
   const visitorId = cleanId(body.visitorId) || meta.cookieVisitorId || `v-${crypto.randomUUID()}`;
   const sessionId = cleanId(body.sessionId) || `vs-${crypto.randomUUID()}`;
-  const items = Array.isArray(body.items)
-    ? (body.items as Array<Record<string, unknown>>).slice(0, 60)
-    : [];
+  // Accept both unified `items` array and grouped `{ pageViews, events, planEvents }` batches
+  const normalizedItems: Array<Record<string, unknown>> = [];
+  if (Array.isArray(body.items)) {
+    for (const entry of body.items) {
+      if (entry && typeof entry === 'object') normalizedItems.push(entry as Record<string, unknown>);
+    }
+  }
+  if (Array.isArray(body.pageViews)) {
+    for (const pv of body.pageViews) {
+      if (pv && typeof pv === 'object') normalizedItems.push({ ...(pv as Record<string, unknown>), kind: 'page_view' });
+    }
+  }
+  if (Array.isArray(body.events)) {
+    for (const ev of body.events) {
+      if (ev && typeof ev === 'object') normalizedItems.push({ ...(ev as Record<string, unknown>), kind: 'event' });
+    }
+  }
+  if (Array.isArray(body.planEvents)) {
+    for (const pe of body.planEvents) {
+      if (pe && typeof pe === 'object') normalizedItems.push({ ...(pe as Record<string, unknown>), kind: 'plan_event' });
+    }
+  }
+  const items = normalizedItems.slice(0, 80);
   const now = new Date().toISOString();
 
   try {
@@ -477,7 +497,7 @@ export async function handleAnalyticsTrack(
     for (const item of items) {
       if (!item || typeof item !== 'object') continue;
       const kind = String(item.kind || 'event');
-      const itemTime = cleanStr(item.timestamp, 40) || now;
+      const itemTime = cleanStr(item.timestamp ?? item.createdAt, 40) || now;
 
       if (kind === 'page_view') {
         const pvId = cleanId(item.id) || `pv-${crypto.randomUUID()}`;
