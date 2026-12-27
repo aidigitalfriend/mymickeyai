@@ -156,19 +156,70 @@ export const SpeedTestTool: React.FC = () => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 4. Ping Test (/tools/ping-test)
+// 4. Ping / Reachability Test (/tools/ping-test) — Real DoH + HTTP/TLS Probes
 // ─────────────────────────────────────────────────────────────────────────────
+interface PingDnsRecord {
+  name: string;
+  type: number;
+  typeName: string;
+  ttl: number;
+  data: string;
+}
+
+interface PingSampleDetail {
+  seq: number;
+  ok: boolean;
+  rttMs: number | null;
+  status: number | null;
+  protocol: 'HTTPS' | 'HTTP' | null;
+  server: string | null;
+  cfRay: string | null;
+  pop: string | null;
+  error: string | null;
+  timestamp: string;
+}
+
 interface PingResult {
   host: string;
+  verdict: 'REACHABLE' | 'DEGRADED' | 'BLOCKED (403/WAF)' | 'NXDOMAIN' | 'UNREACHABLE';
   reachable: boolean;
-  avgMs: number;
-  minMs: number;
-  maxMs: number;
+  error: string | null;
+  probeMethod: string;
+  dns: {
+    status: number;
+    statusText: string;
+    lookupMs: number;
+    ipv4: string[];
+    ipv6: string[];
+    records: PingDnsRecord[];
+  };
+  http: {
+    status: number | null;
+    protocol: 'HTTPS' | 'HTTP' | null;
+    server: string | null;
+    cfRay: string | null;
+    pop: string | null;
+  } | null;
+  avgMs: number | null;
+  minMs: number | null;
+  maxMs: number | null;
+  jitterMs: number | null;
   packetLossPct: number;
+  successfulProbes: number;
+  totalProbes: number;
   samples: number[];
+  sampleDetails: PingSampleDetail[];
   checkedAt: string;
   mode: 'live';
 }
+
+const VERDICT_BADGE_MAP: Record<PingResult['verdict'], { cls: string; iconCls: string }> = {
+  REACHABLE: { cls: 'bg-[#03120c] border-[#00ff88]/55 text-[#00ff88]', iconCls: 'text-[#00ff88]' },
+  DEGRADED: { cls: 'bg-[#120c02] border-[#ffaa00]/55 text-[#ffaa00]', iconCls: 'text-[#ffaa00]' },
+  'BLOCKED (403/WAF)': { cls: 'bg-[#120c02] border-amber-400/55 text-amber-300', iconCls: 'text-amber-300' },
+  NXDOMAIN: { cls: 'bg-[#140507] border-red-500/60 text-red-400', iconCls: 'text-red-400' },
+  UNREACHABLE: { cls: 'bg-[#140507] border-red-500/60 text-red-400', iconCls: 'text-red-400' },
+};
 
 export const PingTestTool: React.FC = () => {
   const [host, setHost] = useState('cloudflare.com');
@@ -180,14 +231,14 @@ export const PingTestTool: React.FC = () => {
   const runPing = useCallback(async (raw?: string) => {
     const cleaned = sanitizeTargetHost(raw ?? host);
     if (!isValidHostOrIp(cleaned)) {
-      setError('Enter a valid hostname or IP address.');
+      setError('Enter a valid public domain name (e.g., cloudflare.com) or public IP address.');
       return;
     }
     setError('');
     setApiError(null);
     setHost(cleaned);
     setLoading(true);
-    const resp = await apiPost<PingResult>('/api/tools/ping-test', { host: cleaned });
+    const resp = await apiPost<PingResult>('/api/tools/ping-test', { host: cleaned }, 25000);
     if (!resp.ok) {
       setResult(null);
       setApiError({ status: resp.status, message: resp.error, missingEnv: resp.missingEnv });
@@ -198,16 +249,19 @@ export const PingTestTool: React.FC = () => {
     setLoading(false);
   }, [host]);
 
+  const rawJson = result ? JSON.stringify(result, null, 2) : '';
+  const verdictStyle = result ? VERDICT_BADGE_MAP[result.verdict] || VERDICT_BADGE_MAP.UNREACHABLE : null;
+
   return (
     <div className="space-y-5">
       <DataSourceStrip
         mode={apiError ? (apiError.status === 'MISSING_ENV' ? 'missing_env' : 'unavailable') : 'live'}
         label={
           result
-            ? 'Live reachability probe active'
-            : 'Live HTTP/HTTPS edge reachability & RTT probe ready'
+            ? `Live DoH + HTTP/TLS Edge Reachability (${result.verdict})`
+            : 'Live Cloudflare DoH + HTTP/TLS edge reachability probe ready'
         }
-        detail="Mickey Edge Probe"
+        detail="HTTP/TLS Probe · Not Raw ICMP"
       />
 
       <HudCard accent="cyan" className="p-5 space-y-4">
@@ -222,7 +276,7 @@ export const PingTestTool: React.FC = () => {
             type="text"
             value={host}
             onChange={(e) => setHost(e.target.value)}
-            placeholder="Host or IP (e.g., 1.1.1.1, github.com)"
+            placeholder="Host or IP (e.g., cloudflare.com, github.com, 1.1.1.1)"
             className="flex-1 bg-black/25 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none"
           />
           <button
@@ -231,12 +285,12 @@ export const PingTestTool: React.FC = () => {
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#031018] border border-[#00f0ff]/55 text-[#00f0ff] text-[11px] font-bold uppercase tracking-wider hover:border-[#00f0ff] transition-all disabled:opacity-50 whitespace-nowrap"
           >
             {loading ? <Loader2 size={14} className="animate-spin" /> : <Radio size={14} />}
-            {loading ? 'Pinging...' : 'Ping Host'}
+            {loading ? 'Probing...' : 'Run Probe'}
           </button>
         </form>
         <div className="flex flex-wrap items-center gap-2 text-[10px]">
           <span className="text-[#64748b]">Quick hosts:</span>
-          {['cloudflare.com', '1.1.1.1', '8.8.8.8', 'github.com'].map((preset) => (
+          {['cloudflare.com', 'github.com', '1.1.1.1', '8.8.8.8'].map((preset) => (
             <button
               key={preset}
               type="button"
@@ -265,58 +319,163 @@ export const PingTestTool: React.FC = () => {
         <HudCard accent="cyan" className="p-8 text-center space-y-3">
           <Activity size={28} className="mx-auto text-[#00f0ff]/70" />
           <p className="text-xs text-[#cbd5e1]">
-            Click Ping Host to measure real round-trip latency and reachability across 4 live probes.
+            Resolves live DNS (A/AAAA via Cloudflare DoH) then executes 4 real HTTPS/HTTP HEAD reachability probes with RTT, jitter, and header telemetry.
           </p>
         </HudCard>
       )}
 
-      {result && (
-        <>
+      {result && verdictStyle && (
+        <div className="space-y-4">
+          {/* Verdict Banner */}
           <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border bg-black/20 border-white/15">
-            <div className="flex items-center gap-3">
-              <Activity size={18} className={result.reachable ? 'text-[#00ff88]' : 'text-red-400'} />
-              <div>
-                <div className="text-xs font-bold text-[#e2e8f0]">{result.host}</div>
-                <div className="text-[10px] text-[#64748b]">Last checked {result.checkedAt}</div>
+            <div className="flex items-center gap-3 min-w-0">
+              <Activity size={18} className={verdictStyle.iconCls} />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#e2e8f0] truncate">{result.host}</div>
+                <div className="text-[10px] text-[#94a3b8] mt-0.5">
+                  Checked {result.checkedAt} · {result.successfulProbes}/{result.totalProbes} probes responded
+                </div>
               </div>
             </div>
-            <span
-              className={`px-3 py-1 rounded-md border text-[10.5px] font-bold uppercase tracking-wider ${
-                result.reachable
-                  ? 'bg-[#03120c] border-[#00ff88]/50 text-[#00ff88]'
-                  : 'bg-[#140507] border-red-500/50 text-red-400'
-              }`}
-            >
-              {result.reachable ? 'ONLINE' : 'OFFLINE'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`px-3 py-1 rounded-md border text-[10.5px] font-bold uppercase tracking-wider ${verdictStyle.cls}`}>
+                {result.verdict}
+              </span>
+              <CopyButton value={rawJson} label="Copy JSON" compact />
+              <DownloadButton filename={`ping-${result.host}.json`} content={rawJson} mime="application/json" label="Export" />
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {result.error && (
+            <div className="p-3.5 rounded-xl bg-[#140507]/85 border border-red-500/45 text-xs text-red-300 flex items-start gap-2.5">
+              <ShieldAlert size={15} className="shrink-0 mt-0.5 text-red-400" />
+              <span>{result.error}</span>
+            </div>
+          )}
+
+          {/* Timing & Loss KPIs */}
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             {[
-              { label: 'Average RTT', value: `${result.avgMs} ms`, color: 'text-[#00f0ff]' },
-              { label: 'Minimum RTT', value: `${result.minMs} ms`, color: 'text-[#00ff88]' },
-              { label: 'Maximum RTT', value: `${result.maxMs} ms`, color: 'text-[#ffaa00]' },
-              { label: 'Packet Loss', value: `${result.packetLossPct}%`, color: result.packetLossPct > 0 ? 'text-red-400' : 'text-[#00ff88]' },
+              { label: 'DNS Lookup', value: `${result.dns.lookupMs} ms`, color: 'text-violet-300' },
+              { label: 'Avg RTT', value: result.avgMs !== null ? `${result.avgMs} ms` : '—', color: result.avgMs !== null ? 'text-[#00f0ff]' : 'text-slate-500' },
+              { label: 'Min / Max', value: result.minMs !== null && result.maxMs !== null ? `${result.minMs} / ${result.maxMs} ms` : '—', color: result.minMs !== null ? 'text-[#00ff88]' : 'text-slate-500' },
+              { label: 'Jitter', value: result.jitterMs !== null ? `${result.jitterMs} ms` : '—', color: result.jitterMs !== null ? 'text-[#ffaa00]' : 'text-slate-500' },
+              { label: 'Probe Loss', value: `${result.packetLossPct}%`, color: result.packetLossPct > 0 ? 'text-red-400' : 'text-[#00ff88]' },
             ].map((kpi) => (
-              <HudCard key={kpi.label} accent="cyan" className="p-4">
-                <div className="text-[10px] text-[#64748b]">{kpi.label}</div>
-                <div className={`text-2xl font-bold tabular-nums mt-1 ${kpi.color}`}>{kpi.value}</div>
+              <HudCard key={kpi.label} accent="cyan" className="p-3.5">
+                <div className="text-[10px] text-[#64748b] uppercase tracking-wider">{kpi.label}</div>
+                <div className={`text-lg sm:text-xl font-bold tabular-nums mt-1 ${kpi.color}`}>{kpi.value}</div>
               </HudCard>
             ))}
           </div>
 
-          <HudCard accent="emerald" className="p-5 space-y-3">
-            <span className="text-xs font-bold text-[#e2e8f0] uppercase tracking-[0.14em]">RTT Samples</span>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-              {result.samples.map((ms, idx) => (
-                <div key={idx} className="p-2.5 rounded-lg bg-black/25 border border-white/10 text-center">
-                  <div className="text-[9px] text-[#64748b]">#{idx + 1}</div>
-                  <div className="text-xs font-bold tabular-nums text-[#00f0ff] mt-0.5">{result.reachable ? `${ms}ms` : 'timeout'}</div>
+          {/* DNS Resolution + HTTP/Edge Metadata */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <HudCard accent="violet" className="p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-purple-300">
+                  DNS Resolution (Cloudflare DoH)
+                </span>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                  result.dns.statusText === 'NOERROR' || result.dns.statusText === 'DIRECT_IP'
+                    ? 'border-[#00ff88]/40 text-[#00ff88] bg-[#03120c]'
+                    : 'border-red-500/45 text-red-400 bg-[#140507]'
+                }`}>
+                  {result.dns.statusText}
+                </span>
+              </div>
+              {result.dns.records.length === 0 ? (
+                <p className="text-xs text-red-300/90">No public A or AAAA records returned.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {result.dns.records.slice(0, 6).map((rec, idx) => (
+                    <div key={`${rec.data}-${idx}`} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-black/25 border border-white/10 text-[11px]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-1.5 py-0.5 rounded bg-violet-950/50 border border-violet-400/35 text-[9.5px] font-bold text-violet-300 shrink-0">
+                          {rec.typeName}
+                        </span>
+                        <span className="text-[#e2e8f0] tabular-nums truncate">{rec.data}</span>
+                      </div>
+                      <span className="text-[10px] text-[#64748b] tabular-nums shrink-0">TTL {rec.ttl}s</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </HudCard>
-        </>
+              )}
+            </HudCard>
+
+            <HudCard accent="emerald" className="p-4 space-y-2.5">
+              <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-emerald-300">
+                HTTP / Edge Telemetry
+              </span>
+              {result.http ? (
+                <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+                  <div className="p-2.5 rounded-lg bg-black/25 border border-white/10">
+                    <span className="block text-[9.5px] text-[#64748b]">HTTP Status</span>
+                    <span className="font-bold text-[#00f0ff] tabular-nums">{result.http.status ?? '—'}</span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-black/25 border border-white/10">
+                    <span className="block text-[9.5px] text-[#64748b]">Protocol</span>
+                    <span className="font-bold text-[#00ff88]">{result.http.protocol || '—'}</span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-black/25 border border-white/10">
+                    <span className="block text-[9.5px] text-[#64748b]">Server Header</span>
+                    <span className="text-[#e2e8f0] truncate block">{result.http.server || 'Not disclosed'}</span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-black/25 border border-white/10">
+                    <span className="block text-[9.5px] text-[#64748b]">CF-Ray / Edge POP</span>
+                    <span className="text-[#cbd5e1] truncate block tabular-nums">
+                      {result.http.pop ? `${result.http.pop} (${result.http.cfRay?.slice(0, 10)})` : result.http.cfRay || 'Direct Origin'}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-[#94a3b8]">No HTTP/TLS response received from target host.</p>
+              )}
+              <p className="text-[10px] text-[#64748b] pt-1 border-t border-white/10">{result.probeMethod}</p>
+            </HudCard>
+          </div>
+
+          {/* Individual Probe Samples Table */}
+          {result.sampleDetails.length > 0 && (
+            <HudCard accent="cyan" className="p-4 space-y-2.5">
+              <span className="text-[10.5px] font-bold text-cyan-300 uppercase tracking-[0.14em]">
+                Per-Probe Sample Breakdown ({result.sampleDetails.length})
+              </span>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[11px] border-collapse">
+                  <thead>
+                    <tr className="border-b border-white/10 text-[9.5px] uppercase text-[#64748b]">
+                      <th className="py-2 pr-3">#</th>
+                      <th className="py-2 pr-3">Result</th>
+                      <th className="py-2 pr-3">Proto</th>
+                      <th className="py-2 pr-3">HTTP</th>
+                      <th className="py-2 pr-3">RTT</th>
+                      <th className="py-2">Timestamp (UTC)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {result.sampleDetails.map((s) => (
+                      <tr key={s.seq}>
+                        <td className="py-2 pr-3 text-[#64748b] tabular-nums">#{s.seq}</td>
+                        <td className="py-2 pr-3">
+                          <span className={s.ok ? 'text-[#00ff88] font-bold' : 'text-red-400 font-bold'}>
+                            {s.ok ? 'OK' : s.error || 'FAILED'}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-3 text-[#cbd5e1]">{s.protocol || '—'}</td>
+                        <td className="py-2 pr-3 text-[#00f0ff] tabular-nums">{s.status ?? '—'}</td>
+                        <td className="py-2 pr-3 font-bold tabular-nums text-[#e2e8f0]">
+                          {s.ok && s.rttMs !== null ? `${s.rttMs} ms` : 'timeout'}
+                        </td>
+                        <td className="py-2 text-[#64748b] tabular-nums">{s.timestamp.replace('T', ' ').slice(0, 19)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </HudCard>
+          )}
+        </div>
       )}
     </div>
   );

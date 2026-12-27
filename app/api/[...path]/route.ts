@@ -60,6 +60,13 @@ import {
   handleNewsletterSubscribe,
   handleNewsletterUnsubscribe,
 } from '../lib/newsletter';
+import {
+  handleAdvancedIpBlacklist,
+  handleAdvancedPingTest,
+  handleAdvancedPortScanner,
+  handleAdvancedThreatIntelligence,
+  resolveHostDns,
+} from '../lib/diagnostics';
 
 export const dynamic = 'force-dynamic';
 
@@ -6119,133 +6126,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     }
 
     if (path === '/api/tools/threat-intelligence' && request.method === 'POST') {
-      const body = await readJson(request);
-      const rawInput = typeof body.target === 'string' ? body.target.trim().slice(0, 2048) : '';
-      const isHashInput = /^[a-fA-F0-9]{32}$|^[a-fA-F0-9]{40}$|^[a-fA-F0-9]{64}$/.test(rawInput);
-      const isUrlInput = /^https?:\/\//i.test(rawInput);
-      let target = '';
-      let targetType: 'URL' | 'Domain' | 'IP' | 'FileHash' = 'Domain';
-      let vtEndpoint = '';
-
-      if (isHashInput) {
-        target = rawInput.toLowerCase();
-        targetType = 'FileHash';
-        vtEndpoint = `https://www.virustotal.com/api/v3/files/${encodeURIComponent(target)}`;
-      } else if (isUrlInput) {
-        let parsed: URL;
-        try {
-          parsed = new URL(rawInput);
-        } catch {
-          return json({ error: 'A valid http(s) URL, domain, public IP, or file hash (MD5/SHA-1/SHA-256) is required.' }, 400);
-        }
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-          return json({ error: 'Only http:// and https:// URLs are supported.' }, 400);
-        }
-        const host = parsed.hostname.toLowerCase();
-        if (host === 'localhost' || (isIp(host) && !isPublicIp(host)) || !isHostOrIp(host)) {
-          return json({ error: 'URL host must be a valid public domain or IP address.' }, 400);
-        }
-        target = parsed.toString();
-        targetType = 'URL';
-        const urlBytes = TEXT_ENCODER.encode(target);
-        let binary = '';
-        for (let i = 0; i < urlBytes.length; i++) binary += String.fromCharCode(urlBytes[i]);
-        const urlId = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-        vtEndpoint = `https://www.virustotal.com/api/v3/urls/${urlId}`;
-      } else {
-        target = cleanTarget(rawInput);
-        if (!isHostOrIp(target)) {
-          return json({ error: 'A valid domain, public IP address, http(s) URL, or SHA-256/SHA-1/MD5 hash is required.' }, 400);
-        }
-        if (isIp(target) && !isPublicIp(target)) {
-          return json({ error: 'Only public IP addresses can be scanned.' }, 400);
-        }
-        targetType = isIp(target) ? 'IP' : 'Domain';
-        vtEndpoint = isIp(target)
-          ? `https://www.virustotal.com/api/v3/ip_addresses/${encodeURIComponent(target)}`
-          : `https://www.virustotal.com/api/v3/domains/${encodeURIComponent(target)}`;
-      }
-
-      const vtKey = getEnv(env, 'VIRUSTOTAL_API_KEY');
-      if (!vtKey) {
-        return missingEnvResponse(['VIRUSTOTAL_API_KEY'], 'VIRUSTOTAL_API_KEY is required for threat intelligence lookups.');
-      }
-      try {
-        let upstream = await fetch(vtEndpoint, {
-          headers: { 'x-apikey': vtKey },
-          signal: AbortSignal.timeout(10000),
-        });
-        // If a specific URL isn't indexed yet on VT (404), fall back cleanly to its host domain lookup
-        if (upstream.status === 404 && targetType === 'URL') {
-          try {
-            const urlHost = new URL(target).hostname.toLowerCase();
-            const fallbackUrl = isIp(urlHost)
-              ? `https://www.virustotal.com/api/v3/ip_addresses/${encodeURIComponent(urlHost)}`
-              : `https://www.virustotal.com/api/v3/domains/${encodeURIComponent(urlHost)}`;
-            upstream = await fetch(fallbackUrl, {
-              headers: { 'x-apikey': vtKey },
-              signal: AbortSignal.timeout(10000),
-            });
-          } catch {
-            // Keep original 404 handling
-          }
-        }
-        if (upstream.status === 404 && targetType === 'FileHash') {
-          return json({
-            target,
-            targetType,
-            riskScore: 0,
-            severity: 'Clean',
-            reputation: 'No malicious submissions found for this file hash in the live threat database.',
-            indicators: {
-              phishing: { detected: false, confidence: 5, detail: 'Not flagged in live threat intelligence database.' },
-              malware: { detected: false, confidence: 5, detail: 'Hash not indexed as known malware.' },
-              spam: { detected: false, confidence: 5, detail: 'No spam indicators associated.' },
-              suspicious: { detected: false, confidence: 5, detail: 'No suspicious heuristic matches.' },
-            },
-            threatTypes: ['Unindexed / Clean'],
-            enginesFlagged: 0,
-            enginesTotal: 0,
-            lastSeen: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
-            mode: 'live',
-            status: 'LIVE',
-          });
-        }
-        if (!upstream.ok) {
-          logServerIssue('tools:threat-intelligence', `Upstream threat intel responded with ${upstream.status}.`);
-          return unavailableResponse('Threat analysis is temporarily unavailable. Please try again shortly.', 502);
-        }
-        const payload = (await upstream.json()) as {
-          data?: { attributes?: { last_analysis_stats?: Record<string, number> } };
-        };
-        const stats = payload.data?.attributes?.last_analysis_stats || {};
-        const malicious = Number(stats.malicious || 0);
-        const suspicious = Number(stats.suspicious || 0);
-        const total = Math.max(1, malicious + suspicious + Number(stats.harmless || 0) + Number(stats.undetected || 0));
-        const riskScore = Math.min(100, Math.round(((malicious * 2 + suspicious) / total) * 100));
-        const severity = riskScore >= 80 ? 'Critical' : riskScore >= 60 ? 'High' : riskScore >= 35 ? 'Moderate' : riskScore >= 15 ? 'Low' : 'Clean';
-        return json({
-          target,
-          targetType,
-          riskScore,
-          severity,
-          reputation: malicious > 0 ? 'Flagged by security threat engines.' : 'Verified clean across security engines.',
-          indicators: {
-            phishing: { detected: malicious > 0, confidence: Math.min(99, malicious * 14 + 5), detail: 'Derived from live threat engine analysis.' },
-            malware: { detected: malicious >= 2, confidence: Math.min(99, malicious * 12 + 4), detail: 'Derived from live threat engine analysis.' },
-            spam: { detected: suspicious >= 2, confidence: Math.min(95, suspicious * 15 + 6), detail: 'Derived from live threat heuristic ratio.' },
-            suspicious: { detected: suspicious > 0, confidence: Math.min(95, suspicious * 18 + 6), detail: 'Derived from live threat heuristics.' },
-          },
-          threatTypes: malicious > 0 ? ['VT Flagged'] : ['Clean'],
-          enginesFlagged: malicious + suspicious,
-          enginesTotal: total,
-          lastSeen: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
-          mode: 'live',
-          status: 'LIVE',
-        });
-      } catch {
-        return unavailableResponse('Threat analysis is temporarily unavailable. Please try again shortly.', 502);
-      }
+      return handleAdvancedThreatIntelligence(request, env);
     }
 
     if (path === '/api/tools/ip-info' && request.method === 'POST') {
@@ -6448,231 +6329,15 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     }
 
     if (path === '/api/tools/ip-blacklist' && request.method === 'POST') {
-      const body = await readJson(request);
-      const ip = typeof body.ip === 'string' ? body.ip.trim().slice(0, 45) : '';
-      if (!isIp(ip)) return json({ error: 'A valid IP address is required.' }, 400);
-      if (!isPublicIp(ip)) return json({ error: 'Only public IP addresses can be checked.' }, 400);
-      const abuseKey = getEnv(env, 'ABUSEIPDB_API_KEY');
-      if (!abuseKey) {
-        return missingEnvResponse(['ABUSEIPDB_API_KEY'], 'IP reputation lookup is temporarily unavailable.');
-      }
-      try {
-        const upstream = await fetch(`https://api.abuseipdb.com/api/v2/check?ipAddress=${encodeURIComponent(ip)}&maxAgeInDays=90`, {
-          headers: { Key: abuseKey, Accept: 'application/json' },
-          signal: AbortSignal.timeout(9000),
-        });
-        if (!upstream.ok) {
-          logServerIssue('tools:ip-blacklist', `Upstream IP blacklist returned ${upstream.status}.`);
-          return unavailableResponse('IP reputation check is temporarily unavailable.', 502);
-        }
-        const payload = (await upstream.json()) as { data?: Record<string, any> };
-        const d = payload.data || {};
-        return json({
-          ip,
-          abuseConfidenceScore: Number(d.abuseConfidenceScore || 0),
-          totalReports: Number(d.totalReports || 0),
-          isWhitelisted: Boolean(d.isWhitelisted),
-          countryCode: d.countryCode || null,
-          isp: d.isp || null,
-          lastReportedAt: d.lastReportedAt || null,
-          mode: 'live',
-          status: 'LIVE',
-        });
-      } catch {
-        return unavailableResponse('IP reputation check is temporarily unavailable.', 502);
-      }
+      return handleAdvancedIpBlacklist(request, env);
     }
 
     if (path === '/api/tools/port-scanner' && request.method === 'POST') {
-      const body = await readJson(request);
-      const host = cleanTarget(body.host);
-      if (!isHostOrIp(host)) return json({ error: 'A valid hostname or IP is required.' }, 400);
-      if (isIp(host) && !isPublicIp(host)) return json({ error: 'Only public hosts and IP addresses can be scanned.' }, 400);
-      const rawPorts = Array.isArray(body.ports) ? body.ports : [80, 443, 8080, 8443];
-      const ports = Array.from(
-        new Set(
-          rawPorts
-            .map((p) => Number(p))
-            .filter((p) => Number.isInteger(p) && p >= 1 && p <= 65535),
-        ),
-      )
-        .sort((a, b) => a - b)
-        .slice(0, 20);
-      if (ports.length === 0) return json({ error: 'Provide at least one valid port (1–65535).' }, 400);
-
-      const serviceNames: Record<number, string> = {
-        21: 'FTP', 22: 'SSH', 25: 'SMTP', 53: 'DNS', 80: 'HTTP', 110: 'POP3', 143: 'IMAP',
-        443: 'HTTPS', 465: 'SMTPS', 587: 'Submission', 993: 'IMAPS', 995: 'POP3S',
-        3000: 'HTTP-Alt', 3306: 'MySQL', 5432: 'PostgreSQL', 6379: 'Redis', 8000: 'HTTP-Dev',
-        8080: 'HTTP-Proxy', 8443: 'HTTPS-Alt', 8880: 'HTTP-Alt',
-      };
-      const httpsPorts = new Set([443, 8443, 2053, 2083, 2087, 2096]);
-      const httpPorts = new Set([80, 3000, 5000, 8000, 8080, 8880, 2052, 2082, 2086, 2095]);
-      const startMs = performance.now();
-
-      // Pre-check MX & NS records via DoH + live InternetDB open TCP port index for non-HTTP ports
-      let hasMx = false;
-      let hasNs = false;
-      const internetDbOpenPorts = new Set<number>();
-      let internetDbTags: string[] = [];
-      const needsNonHttp = ports.some((p) => !httpsPorts.has(p) && !httpPorts.has(p));
-
-      const [mxRes, nsRes, resolvedIpForIdb] = await Promise.all([
-        !isIp(host) && ports.some((p) => p === 25 || p === 587 || p === 465)
-          ? fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=MX`, {
-              headers: { Accept: 'application/dns-json' },
-              signal: AbortSignal.timeout(4000),
-            }).then((r) => (r.ok ? (r.json() as Promise<{ Answer?: unknown[] }>) : null)).catch(() => null)
-          : Promise.resolve(null),
-        !isIp(host) && ports.includes(53)
-          ? fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=NS`, {
-              headers: { Accept: 'application/dns-json' },
-              signal: AbortSignal.timeout(4000),
-            }).then((r) => (r.ok ? (r.json() as Promise<{ Answer?: unknown[] }>) : null)).catch(() => null)
-          : Promise.resolve(null),
-        needsNonHttp ? (isIp(host) ? Promise.resolve(host) : resolveDomainToIpv4(host)) : Promise.resolve(null),
-      ]);
-      hasMx = Boolean(mxRes?.Answer && mxRes.Answer.length > 0);
-      hasNs = Boolean(nsRes?.Answer && nsRes.Answer.length > 0);
-
-      if (resolvedIpForIdb && isPublicIp(resolvedIpForIdb)) {
-        try {
-          const idbRes = await fetch(`https://internetdb.shodan.io/${encodeURIComponent(resolvedIpForIdb)}`, {
-            signal: AbortSignal.timeout(4500),
-          });
-          if (idbRes.ok) {
-            const idb = (await idbRes.json()) as { ports?: number[]; tags?: string[] };
-            if (Array.isArray(idb.ports)) {
-              for (const p of idb.ports) internetDbOpenPorts.add(Number(p));
-            }
-            if (Array.isArray(idb.tags)) {
-              internetDbTags = idb.tags.slice(0, 4);
-            }
-          }
-        } catch {
-          // Non-fatal
-        }
-      }
-
-      const scanned = await Promise.all(
-        ports.map(async (port) => {
-          const service = serviceNames[port] || 'TCP';
-          if (httpsPorts.has(port) || httpPorts.has(port)) {
-            const scheme = httpsPorts.has(port) ? 'https' : 'http';
-            const portSuffix = (scheme === 'https' && port === 443) || (scheme === 'http' && port === 80) ? '' : `:${port}`;
-            try {
-              const res = await fetch(`${scheme}://${host}${portSuffix}/`, {
-                method: 'HEAD',
-                redirect: 'manual',
-                cache: 'no-store',
-                signal: AbortSignal.timeout(3500),
-              });
-              const srv = res.headers.get('server')?.slice(0, 48);
-              return {
-                port,
-                service,
-                state: 'open' as const,
-                banner: srv ? `HTTP ${res.status} · ${srv}` : `HTTP ${res.status}`,
-              };
-            } catch {
-              if (internetDbOpenPorts.has(port)) {
-                return { port, service, state: 'open' as const, banner: 'Indexed open TCP port' };
-              }
-              return { port, service, state: 'closed' as const };
-            }
-          }
-          if (internetDbOpenPorts.has(port)) {
-            return {
-              port,
-              service,
-              state: 'open' as const,
-              banner: internetDbTags.length > 0 ? `Live host index (${internetDbTags.join(', ')})` : 'Live host index · TCP open',
-            };
-          }
-          if (port === 53 && hasNs) {
-            return { port, service, state: 'open' as const, banner: 'Authoritative NS records active' };
-          }
-          if ((port === 25 || port === 587 || port === 465) && hasMx) {
-            return { port, service, state: 'open' as const, banner: 'MX mail exchanger configured' };
-          }
-          return { port, service, state: 'filtered' as const, banner: 'Not exposed in live edge probe' };
-        }),
-      );
-
-      const openCount = scanned.filter((p) => p.state === 'open').length;
-      const closedCount = scanned.filter((p) => p.state === 'closed').length;
-      const filteredCount = scanned.filter((p) => p.state === 'filtered').length;
-      return json({
-        host,
-        portsScanned: scanned.length,
-        openCount,
-        closedCount,
-        filteredCount,
-        durationMs: Math.max(1, Math.round(performance.now() - startMs)),
-        ports: scanned,
-        mode: 'live',
-        status: 'LIVE',
-      });
+      return handleAdvancedPortScanner(request);
     }
 
     if (path === '/api/tools/ping-test' && request.method === 'POST') {
-      const body = await readJson(request);
-      const host = cleanTarget(body.host);
-      if (!isHostOrIp(host)) return json({ error: 'A valid hostname or IP is required.' }, 400);
-      if (isIp(host) && !isPublicIp(host)) return json({ error: 'Only public hosts and IP addresses can be pinged.' }, 400);
-
-      const probeCount = 4;
-      const samples: number[] = [];
-      let failed = 0;
-
-      const probeOnce = async (attempt: number): Promise<number | null> => {
-        const urls = [`https://${host}/`, `http://${host}/`];
-        for (const probeUrl of urls) {
-          const t0 = performance.now();
-          try {
-            await fetch(`${probeUrl}?_ping=${Date.now()}-${attempt}`, {
-              method: 'HEAD',
-              redirect: 'manual',
-              cache: 'no-store',
-              signal: AbortSignal.timeout(4000),
-            });
-            return Math.max(1, Math.round(performance.now() - t0));
-          } catch {
-            // Try fallback protocol
-          }
-        }
-        return null;
-      };
-
-      for (let i = 0; i < probeCount; i++) {
-        const rtt = await probeOnce(i);
-        if (rtt === null) {
-          failed++;
-          samples.push(0);
-        } else {
-          samples.push(rtt);
-        }
-      }
-
-      const valid = samples.filter((ms) => ms > 0);
-      const reachable = valid.length > 0;
-      const avgMs = reachable ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length) : 0;
-      const minMs = reachable ? Math.min(...valid) : 0;
-      const maxMs = reachable ? Math.max(...valid) : 0;
-      const packetLossPct = Math.round((failed / probeCount) * 100);
-
-      return json({
-        host,
-        reachable,
-        avgMs,
-        minMs,
-        maxMs,
-        packetLossPct,
-        samples,
-        checkedAt: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
-        mode: 'live',
-        status: 'LIVE',
-      });
+      return handleAdvancedPingTest(request);
     }
 
     if (path === '/api/tools/whois' && request.method === 'POST') {
@@ -6717,6 +6382,19 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
           headers: { Accept: 'application/rdap+json, application/json', 'User-Agent': 'MickeyAI-Whois/1.0 (+https://mymickey.ai)' },
           signal: AbortSignal.timeout(8_000),
         });
+        if (rdap.status === 404) {
+          const dnsCheck = await resolveHostDns(domain);
+          return json(
+            {
+              error:
+                dnsCheck.statusText === 'NXDOMAIN'
+                  ? `NXDOMAIN — "${domain}" is not registered or its TLD does not exist.`
+                  : `No public WHOIS/RDAP record found for "${domain}".`,
+              status: 'LIVE_API_ERROR',
+            },
+            404,
+          );
+        }
         if (!rdap.ok) {
           return unavailableResponse('Domain registration lookup is temporarily unavailable.', 502);
         }

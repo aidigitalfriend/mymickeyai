@@ -33,12 +33,26 @@ interface ToolFailureState {
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. Threat Intelligence (/tools/threat-intelligence)
 // ─────────────────────────────────────────────────────────────────────────────
+interface ThreatCheckItem {
+  id: string;
+  category: string;
+  label: string;
+  status: 'pass' | 'warn' | 'fail' | 'info' | 'key_required';
+  evidence: string;
+  weight: number;
+}
+
 interface ThreatScanResult {
   target: string;
   targetType: 'Domain' | 'IP' | 'URL' | 'FileHash';
+  resolvedIp?: string | null;
   riskScore: number;
   severity: 'Clean' | 'Low' | 'Moderate' | 'High' | 'Critical';
   reputation: string;
+  checks?: ThreatCheckItem[];
+  redirectChain?: Array<{ url: string; status: number | null; location: string | null; error?: string }>;
+  securityHeaders?: Array<{ name: string; header: string; present: boolean; value: string | null }>;
+  rdap?: { registrar: string | null; createdDate: string | null; ageDays: number | null; status: string[] } | null;
   indicators: {
     phishing: { detected: boolean; confidence: number; detail: string };
     malware: { detected: boolean; confidence: number; detail: string };
@@ -282,6 +296,94 @@ export const ThreatIntelligenceTool: React.FC = () => {
         </div>
       )}
 
+      {/* Transparent Multi-Signal Security Checks Breakdown */}
+      {result && Array.isArray(result.checks) && result.checks.length > 0 && (
+        <HudCard accent="cyan" className="p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-cyan-300">
+              Transparent Security Checks Executed ({result.checks.length})
+            </h3>
+            {result.resolvedIp && (
+              <span className="text-[10px] text-[#94a3b8] tabular-nums">Resolved IP: {result.resolvedIp}</span>
+            )}
+          </div>
+          <div className="divide-y divide-white/10">
+            {result.checks.map((chk) => {
+              const badgeCls =
+                chk.status === 'pass'
+                  ? 'border-[#00ff88]/45 text-[#00ff88] bg-[#03120c]'
+                  : chk.status === 'fail'
+                    ? 'border-red-500/50 text-red-400 bg-[#140507]'
+                    : chk.status === 'warn'
+                      ? 'border-[#ffaa00]/50 text-[#ffaa00] bg-[#120c02]'
+                      : chk.status === 'key_required'
+                        ? 'border-violet-400/50 text-violet-300 bg-[#0c0614]'
+                        : 'border-cyan-400/35 text-cyan-300 bg-[#031018]';
+              const badgeLabel =
+                chk.status === 'key_required' ? 'API KEY NEEDED' : chk.status.toUpperCase();
+              return (
+                <div key={chk.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[9.5px] uppercase tracking-wider text-[#64748b]">{chk.category}</span>
+                      <span className="text-[11px] font-bold text-[#e2e8f0]">{chk.label}</span>
+                    </div>
+                    <p className="text-[10.5px] text-[#94a3b8] break-words">{chk.evidence}</p>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded border text-[9.5px] font-bold uppercase tracking-wider shrink-0 self-start sm:self-center ${badgeCls}`}>
+                    {badgeLabel}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </HudCard>
+      )}
+
+      {/* Security Headers + Redirect Chain */}
+      {result && ((result.securityHeaders && result.securityHeaders.length > 0) || (result.redirectChain && result.redirectChain.length > 0)) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {result.securityHeaders && result.securityHeaders.length > 0 && (
+            <HudCard accent="emerald" className="p-4 space-y-2.5">
+              <h3 className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-emerald-300">
+                HTTP Security Headers Audit
+              </h3>
+              <div className="space-y-1.5">
+                {result.securityHeaders.map((h) => (
+                  <div key={h.header} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-black/25 border border-white/10 text-[10.5px]">
+                    <span className="text-[#cbd5e1] truncate">{h.name}</span>
+                    <span className={h.present ? 'text-[#00ff88] font-bold shrink-0' : 'text-amber-300 font-bold shrink-0'}>
+                      {h.present ? 'PRESENT' : 'MISSING'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </HudCard>
+          )}
+          {result.redirectChain && result.redirectChain.length > 0 && (
+            <HudCard accent="violet" className="p-4 space-y-2.5">
+              <h3 className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-purple-300">
+                Live HTTP/TLS Redirect Chain ({result.redirectChain.length})
+              </h3>
+              <div className="space-y-1.5">
+                {result.redirectChain.map((hop, idx) => (
+                  <div key={`${hop.url}-${idx}`} className="px-3 py-2 rounded-lg bg-black/25 border border-white/10 text-[10.5px] space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#e2e8f0] truncate">{hop.url}</span>
+                      <span className="text-[#00f0ff] font-bold tabular-nums shrink-0">
+                        {hop.status ? `HTTP ${hop.status}` : 'ERR'}
+                      </span>
+                    </div>
+                    {hop.location && <div className="text-[9.5px] text-violet-300 truncate">→ {hop.location}</div>}
+                    {hop.error && <div className="text-[9.5px] text-red-400">{hop.error}</div>}
+                  </div>
+                ))}
+              </div>
+            </HudCard>
+          )}
+        </div>
+      )}
+
       {history.length > 0 && (
         <HudCard accent="violet" className="p-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -429,8 +531,19 @@ export const SpfCheckerTool: React.FC = () => {
       const res = await fetch(endpoint, { headers: { Accept: 'application/dns-json' } });
       if (!res.ok) throw new Error(`DNS query returned status ${res.status}`);
       const data = (await res.json()) as {
+        Status?: number;
         Answer?: Array<{ type: number; data: string }>;
       };
+      if (data.Status === 3) {
+        setResult(null);
+        setError(`NXDOMAIN — "${cleaned}" does not exist in public DNS.`);
+        return;
+      }
+      if (typeof data.Status === 'number' && data.Status !== 0) {
+        setResult(null);
+        setError(`DNS resolution failed for "${cleaned}" (RCODE ${data.Status}).`);
+        return;
+      }
       const txtRecords = (data.Answer || [])
         .filter((a) => a.type === 16)
         .map((a) => a.data.replace(/^"|"$/g, '').replace(/"\s+"/g, ''));
@@ -921,6 +1034,11 @@ interface AbuseIpDbResult {
   countryCode: string | null;
   isp: string | null;
   lastReportedAt: string | null;
+  abuseIpDbConfigured?: boolean;
+  abuseIpDbNote?: string | null;
+  dnsblChecks?: Array<{ provider: string; zone: string; listed: boolean; returnCode: string | null }>;
+  indexedPorts?: number[];
+  indexedVulns?: string[];
   mode: 'live';
 }
 
@@ -1093,8 +1211,29 @@ export const IpBlacklistTool: React.FC = () => {
               <div className="text-[10.5px] text-[#94a3b8] pt-2 border-t border-white/10">
                 Last Reported: <span className="text-[#cbd5e1] tabular-nums">{result.lastReportedAt || 'No reports on record'}</span>
               </div>
+              {result.abuseIpDbNote && (
+                <div className="text-[10px] text-amber-300">{result.abuseIpDbNote}</div>
+              )}
             </HudCard>
           </div>
+
+          {result.dnsblChecks && result.dnsblChecks.length > 0 && (
+            <HudCard accent="cyan" className="p-4 space-y-2.5">
+              <h3 className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-cyan-300">
+                Live Reverse-IP DNSBL Checks ({result.dnsblChecks.length})
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {result.dnsblChecks.map((b) => (
+                  <div key={b.zone} className="px-3 py-2 rounded-lg bg-black/25 border border-white/10 flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="text-[#cbd5e1] truncate">{b.provider}</span>
+                    <span className={b.listed ? 'text-red-400 font-bold' : 'text-[#00ff88] font-bold'}>
+                      {b.listed ? `LISTED (${b.returnCode})` : 'CLEAN'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </HudCard>
+          )}
         </div>
       )}
     </div>
