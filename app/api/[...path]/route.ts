@@ -4397,7 +4397,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   if (path === '/api/billing/portal' && request.method === 'POST') {
     return handleBillingPortal(request, env, url.origin);
   }
-  if (path === '/api/billing/webhook' && request.method === 'POST') {
+  if ((path === '/api/billing/webhook' || path === '/api/webhook') && request.method === 'POST') {
     return handleBillingWebhook(request, env);
   }
 

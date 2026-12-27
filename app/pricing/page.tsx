@@ -1,104 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import {
-  ArrowRight,
-  Check,
-  Clock,
-  Crown,
-  Gift,
-  ShieldCheck,
-  Sparkles,
-  Zap,
-} from 'lucide-react';
+import { Crown } from 'lucide-react';
 import HomeNavActions from '../home/HomeNavActions';
+import PricingPlansClient from './PricingPlansClient';
 
 export const metadata: Metadata = {
   title: 'Pricing — My Mickey AI',
   description:
-    'Start with a 7-Day Free Trial of My Mickey AI, then choose flexible 1-month, 3-month, 6-month, or 1-year plans.',
+    'Start with a 7-Day Free Trial of My Mickey AI, then choose flexible 1-month ($99), 3-month ($199), 6-month ($249), or 1-year ($299) USD plans.',
 };
-
-const PLAN_FEATURES = [
-  '64+ Agent Tools (OSINT, Recon, Crypto & Data)',
-  'Unified Memory Vault across sessions',
-  'AI Lab & Media Generation Studio',
-  'Full-Duplex Live Voice Calls',
-  'Priority Edge Speed & Security',
-] as const;
-
-interface PricingPlan {
-  slug: string;
-  name: string;
-  cycleLabel: string;
-  priceMonthly: string;
-  billedNote: string;
-  badge?: string;
-  bestValue?: boolean;
-  ctaLabel: string;
-  wireClass: string;
-  badgeClass: string;
-  priceClass: string;
-  buttonClass: string;
-}
-
-const PLANS: PricingPlan[] = [
-  {
-    slug: '1-month',
-    name: '1 Month Plan',
-    cycleLabel: 'Monthly Billing',
-    priceMonthly: '$19',
-    billedNote: 'Billed $19 every month · flexible',
-    ctaLabel: 'Choose 1 Month',
-    wireClass: 'from-[#00f0ff]/75 via-cyan-400/35 to-transparent',
-    badgeClass: 'border-slate-700 bg-[#070d18] text-slate-300',
-    priceClass: 'text-[#e2f1ff]',
-    buttonClass:
-      'border-slate-700/90 bg-[#050b16] hover:border-cyan-400/60 hover:text-cyan-200 text-slate-100',
-  },
-  {
-    slug: '3-months',
-    name: '3 Months Plan',
-    cycleLabel: 'Quarterly Billing',
-    priceMonthly: '$16',
-    billedNote: 'Billed $48 every 3 months',
-    badge: 'SAVE 15%',
-    ctaLabel: 'Choose 3 Months',
-    wireClass: 'from-violet-400/80 via-cyan-400/40 to-transparent',
-    badgeClass: 'border-violet-400/45 bg-[#120a20] text-violet-300',
-    priceClass: 'text-violet-200',
-    buttonClass:
-      'border-violet-400/45 bg-[#0e081a] hover:border-violet-300 hover:text-white text-violet-100',
-  },
-  {
-    slug: '6-months',
-    name: '6 Months Plan',
-    cycleLabel: 'Semi-Annual Billing',
-    priceMonthly: '$14',
-    billedNote: 'Billed $84 every 6 months',
-    badge: 'SAVE 26%',
-    ctaLabel: 'Choose 6 Months',
-    wireClass: 'from-[#00ff88]/80 via-emerald-400/40 to-transparent',
-    badgeClass: 'border-emerald-400/45 bg-[#03150d] text-emerald-300',
-    priceClass: 'text-emerald-200',
-    buttonClass:
-      'border-emerald-400/45 bg-[#03150d] hover:border-emerald-300 hover:text-white text-emerald-100',
-  },
-  {
-    slug: '1-year',
-    name: '1 Year Plan',
-    cycleLabel: 'Annual Billing',
-    priceMonthly: '$11',
-    billedNote: 'Billed $132 annually · lowest rate',
-    badge: 'BEST VALUE · SAVE 42%',
-    bestValue: true,
-    ctaLabel: 'Choose 1 Year',
-    wireClass: 'from-[#00f0ff] via-violet-400 to-[#00ff88]',
-    badgeClass: 'border-cyan-400/60 bg-[#031624] text-cyan-200',
-    priceClass: 'text-cyan-300',
-    buttonClass:
-      'border-cyan-400/65 bg-gradient-to-r from-[#042334] via-[#062d42] to-[#042334] hover:border-cyan-300 text-cyan-100 hover:text-white shadow-[0_0_22px_rgba(0,240,255,0.22)]',
-  },
-];
 
 export default function PricingPage() {
   return (
@@ -184,6 +94,9 @@ export default function PricingPage() {
           <Link href="/pricing" className="text-cyan-300 font-bold shrink-0">
             Pricing
           </Link>
+          <Link href="/dashboard" className="hover:text-emerald-300 transition-colors shrink-0">
+            Dashboard
+          </Link>
           <Link href="/login" className="hover:text-cyan-300 transition-colors shrink-0">
             Login
           </Link>
@@ -216,194 +129,19 @@ export default function PricingPage() {
             </p>
           </div>
 
-          {/* 7-Day Free Trial Featured Banner */}
-          <section
-            aria-labelledby="trial-heading"
-            className="relative rounded-2xl bg-[#040a14]/94 backdrop-blur-xl border border-emerald-400/45 shadow-[0_24px_64px_rgba(0,0,0,0.85),0_0_36px_rgba(0,255,136,0.1)] overflow-hidden"
-          >
-            <div
-              className="h-[2px] w-full bg-gradient-to-r from-[#00ff88] via-[#00f0ff] to-violet-400"
-              aria-hidden="true"
-            />
-            <span
-              className="pointer-events-none absolute top-[2px] left-0 h-3.5 w-3.5 border-t border-l border-emerald-300"
-              aria-hidden="true"
-            />
-            <span
-              className="pointer-events-none absolute bottom-0 right-0 h-3.5 w-3.5 border-b border-r border-cyan-300"
-              aria-hidden="true"
-            />
-
-            <div className="p-6 sm:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-              <div className="space-y-3 max-w-2xl">
-                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-emerald-400/45 bg-[#03160e] text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
-                  <Gift size={12} aria-hidden="true" />
-                  <span>INCLUDED FIRST · 7 DAYS FREE</span>
-                </div>
-
-                <h2
-                  id="trial-heading"
-                  className="text-xl sm:text-2xl font-bold tracking-[0.03em] text-[#e2f1ff]"
-                >
-                  Start with a 7-Day Free Trial
-                </h2>
-
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  Experience unrestricted access to all 64+ Agent Tools, Unified Memory Vault, AI
-                  Lab &amp; Media Generation, and Live Voice Calls for 7 full days—then pick any
-                  subscription plan below.
-                </p>
-
-                <div className="flex flex-wrap items-center gap-4 pt-1 text-[11px] text-slate-400">
-                  <span className="inline-flex items-center gap-1.5 text-emerald-300">
-                    <ShieldCheck size={13} aria-hidden="true" />
-                    Full Feature Access
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-cyan-300">
-                    <Clock size={13} aria-hidden="true" />
-                    7 Full Days
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-violet-300">
-                    <Zap size={13} aria-hidden="true" />
-                    Instant Activation
-                  </span>
-                </div>
-              </div>
-
-              <div className="w-full lg:w-auto flex flex-col items-stretch lg:items-end gap-2 shrink-0">
-                <Link
-                  href="/signup?plan=trial"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-emerald-400/65 bg-gradient-to-r from-[#032417] via-[#052f1e] to-[#032417] hover:border-emerald-300 text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-emerald-100 hover:text-white shadow-[0_0_24px_rgba(0,255,136,0.2)] transition-all"
-                >
-                  <Sparkles size={15} className="text-emerald-300" aria-hidden="true" />
-                  <span>Start 7-Day Free Trial</span>
-                  <ArrowRight size={15} aria-hidden="true" />
-                </Link>
-                <span className="text-[10px] text-slate-400 text-center lg:text-right">
-                  Online billing checkout is being connected next.
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* 4 Subscription Plan Cards */}
-          <section aria-labelledby="plans-heading" className="space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
-                  CHOOSE YOUR BILLING CYCLE
-                </div>
-                <h2
-                  id="plans-heading"
-                  className="mt-1 text-xl sm:text-2xl font-bold text-[#e2f1ff]"
-                >
-                  4 Simple Subscription Plans
-                </h2>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Placeholder preview pricing · automated checkout launching next
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
-              {PLANS.map((plan) => (
-                <article
-                  key={plan.slug}
-                  className={`relative rounded-2xl backdrop-blur-xl overflow-hidden flex flex-col justify-between transition-all ${
-                    plan.bestValue
-                      ? 'bg-[#040a16]/95 border border-cyan-400/55 shadow-[0_24px_64px_rgba(0,0,0,0.88),0_0_36px_rgba(0,240,255,0.14)]'
-                      : 'bg-[#040810]/92 border border-slate-800/90 shadow-[0_20px_54px_rgba(0,0,0,0.75)]'
-                  }`}
-                >
-                  <div
-                    className={`${plan.bestValue ? 'h-[2px]' : 'h-[1px]'} w-full bg-gradient-to-r ${plan.wireClass}`}
-                    aria-hidden="true"
-                  />
-                  {plan.bestValue && (
-                    <>
-                      <span
-                        className="pointer-events-none absolute top-[2px] left-0 h-3 w-3 border-t border-l border-cyan-300"
-                        aria-hidden="true"
-                      />
-                      <span
-                        className="pointer-events-none absolute top-[2px] right-0 h-3 w-3 border-t border-r border-emerald-300"
-                        aria-hidden="true"
-                      />
-                    </>
-                  )}
-
-                  <div className="p-6 flex-1 flex flex-col justify-between gap-6">
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between gap-2 min-h-[24px]">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                          {plan.cycleLabel}
-                        </span>
-                        {plan.badge && (
-                          <span
-                            className={`px-2 py-0.5 rounded-full border text-[9px] font-bold uppercase tracking-[0.14em] ${plan.badgeClass}`}
-                          >
-                            {plan.badge}
-                          </span>
-                        )}
-                      </div>
-
-                      <div>
-                        <h3 className="text-lg font-bold text-[#e2f1ff]">{plan.name}</h3>
-                        <div className="mt-2.5 flex items-baseline gap-1">
-                          <span className={`text-3xl font-bold ${plan.priceClass}`}>
-                            {plan.priceMonthly}
-                          </span>
-                          <span className="text-xs text-slate-400">/mo</span>
-                        </div>
-                        <p className="mt-1 text-[11px] text-slate-400">{plan.billedNote}</p>
-                      </div>
-
-                      <ul className="space-y-2.5 pt-4 border-t border-slate-800/80">
-                        {PLAN_FEATURES.map((feature) => (
-                          <li
-                            key={feature}
-                            className="flex items-start gap-2 text-[11.5px] text-slate-300 leading-snug"
-                          >
-                            <Check
-                              size={13}
-                              className="text-emerald-300 shrink-0 mt-0.5"
-                              aria-hidden="true"
-                            />
-                            <span>{feature}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="space-y-2 pt-2">
-                      <Link
-                        href={`/signup?plan=${plan.slug}`}
-                        className={`w-full inline-flex items-center justify-center gap-2 rounded-xl border py-2.5 px-4 text-xs font-bold uppercase tracking-[0.15em] transition-all ${plan.buttonClass}`}
-                      >
-                        <span>{plan.ctaLabel}</span>
-                        <ArrowRight size={13} aria-hidden="true" />
-                      </Link>
-                      <p className="text-center text-[10px] text-slate-500">
-                        Checkout activation coming next
-                      </p>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
+          <PricingPlansClient />
 
           {/* Bottom Account / Return Links */}
           <div className="rounded-2xl border border-slate-800/85 bg-[#040810]/88 backdrop-blur-md p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div className="space-y-1">
               <div className="font-bold text-[#e2f1ff]">Already have a My Mickey AI account?</div>
               <p className="text-slate-400">
-                Sign in to view your dashboard or return to the main overview page.
+                Sign in to manage your subscription or return to the main overview page.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/login"
+                href="/login?next=/pricing"
                 className="px-4 py-2 rounded-lg border border-cyan-400/45 bg-[#03131f] text-cyan-200 hover:border-cyan-300 hover:text-white font-bold uppercase tracking-[0.15em] text-[11px] transition-all"
               >
                 Login
@@ -426,6 +164,9 @@ export default function PricingPage() {
           <nav aria-label="Footer Links" className="flex flex-wrap items-center gap-5">
             <Link href="/home" className="hover:text-cyan-300 transition-colors">
               Home
+            </Link>
+            <Link href="/dashboard" className="hover:text-emerald-300 transition-colors">
+              Dashboard
             </Link>
             <Link href="/login" className="hover:text-cyan-300 transition-colors">
               Login

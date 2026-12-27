@@ -127,9 +127,14 @@ export async function getAuthenticatedUserWithSubscription(
   request: Request,
   env: EnvMap,
 ): Promise<UserSubscriptionContext> {
-  const billingConfigured = Boolean(
-    getEnvValue(env, 'STRIPE_SECRET_KEY') && getEnvValue(env, 'STRIPE_PRICE_ID_PRO'),
+  const hasAnyPrice = Boolean(
+    getEnvValue(env, 'STRIPE_PRICE_ID_1M') ||
+      getEnvValue(env, 'STRIPE_PRICE_ID_3M') ||
+      getEnvValue(env, 'STRIPE_PRICE_ID_6M') ||
+      getEnvValue(env, 'STRIPE_PRICE_ID_1Y') ||
+      getEnvValue(env, 'STRIPE_PRICE_ID_PRO'),
   );
+  const billingConfigured = Boolean(getEnvValue(env, 'STRIPE_SECRET_KEY') && hasAnyPrice);
   const empty: UserSubscriptionContext = {
     authenticated: false,
     billingConfigured,
@@ -245,6 +250,42 @@ export async function handleUserMe(request: Request, env: EnvMap): Promise<Respo
   });
 }
 
+type PlanKey = '1m' | '3m' | '6m' | '1y';
+
+function resolvePlanChoice(rawPlan: unknown): {
+  planKey: PlanKey;
+  envKey: string;
+  planName: string;
+} {
+  const normalized = typeof rawPlan === 'string' ? rawPlan.trim().toLowerCase() : '1m';
+  if (normalized === '3m' || normalized === '3-months' || normalized === 'quarterly') {
+    return {
+      planKey: '3m',
+      envKey: 'STRIPE_PRICE_ID_3M',
+      planName: 'My Mickey AI — 3 Months',
+    };
+  }
+  if (normalized === '6m' || normalized === '6-months' || normalized === 'semiannual') {
+    return {
+      planKey: '6m',
+      envKey: 'STRIPE_PRICE_ID_6M',
+      planName: 'My Mickey AI — 6 Months',
+    };
+  }
+  if (normalized === '1y' || normalized === '1-year' || normalized === 'annual' || normalized === 'yearly') {
+    return {
+      planKey: '1y',
+      envKey: 'STRIPE_PRICE_ID_1Y',
+      planName: 'My Mickey AI — 1 Year',
+    };
+  }
+  return {
+    planKey: '1m',
+    envKey: 'STRIPE_PRICE_ID_1M',
+    planName: 'My Mickey AI — 1 Month',
+  };
+}
+
 export async function handleBillingCheckout(
   request: Request,
   env: EnvMap,
@@ -260,7 +301,8 @@ export async function handleBillingCheckout(
   }
 
   const stripeSecret = getEnvValue(env, 'STRIPE_SECRET_KEY');
-  const priceId = getEnvValue(env, 'STRIPE_PRICE_ID_PRO');
+  const choice = resolvePlanChoice(body.plan ?? body.planKey);
+  const priceId = getEnvValue(env, choice.envKey) || getEnvValue(env, 'STRIPE_PRICE_ID_PRO');
   if (!stripeSecret || !priceId) {
     return jsonResponse(
       { error: 'Billing setup pending', code: 'BILLING_PENDING' },
@@ -271,7 +313,7 @@ export async function handleBillingCheckout(
   const planName =
     typeof body.planName === 'string' && body.planName.trim().length > 0
       ? body.planName.trim().slice(0, 64)
-      : 'Mickey AI Pro';
+      : choice.planName;
 
   const params = new URLSearchParams();
   params.set('mode', 'subscription');
@@ -281,8 +323,11 @@ export async function handleBillingCheckout(
   params.set('cancel_url', `${origin}/payment/cancel`);
   params.set('client_reference_id', ctx.user.id);
   params.set('metadata[user_id]', ctx.user.id);
+  params.set('metadata[plan_key]', choice.planKey);
   params.set('metadata[plan_name]', planName);
+  params.set('subscription_data[trial_period_days]', '7');
   params.set('subscription_data[metadata][user_id]', ctx.user.id);
+  params.set('subscription_data[metadata][plan_key]', choice.planKey);
   params.set('subscription_data[metadata][plan_name]', planName);
   params.set('allow_promotion_codes', 'true');
 

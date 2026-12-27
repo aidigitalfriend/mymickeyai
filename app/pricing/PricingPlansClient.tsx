@@ -1,0 +1,377 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  Clock,
+  Gift,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
+import { useSubscriptions } from '@/contexts/SubscriptionContext';
+
+type PlanKey = '1m' | '3m' | '6m' | '1y';
+
+const PLAN_FEATURES = [
+  '7-Day Free Trial included',
+  '64+ Agent Tools (OSINT, Recon, Crypto & Data)',
+  'Unified Memory Vault across sessions',
+  'AI Lab & Media Generation Studio',
+  'Full-Duplex Live Voice Calls',
+  'Priority Edge Speed & Security',
+] as const;
+
+interface PricingPlan {
+  planKey: PlanKey;
+  name: string;
+  cycleLabel: string;
+  priceDisplay: string;
+  unitLabel: string;
+  effectiveNote: string;
+  badge?: string;
+  bestValue?: boolean;
+  ctaLabel: string;
+  wireClass: string;
+  badgeClass: string;
+  priceClass: string;
+  buttonClass: string;
+}
+
+const PLANS: PricingPlan[] = [
+  {
+    planKey: '1m',
+    name: '1 Month Plan',
+    cycleLabel: 'Monthly Billing',
+    priceDisplay: '$99',
+    unitLabel: 'USD / month',
+    effectiveNote: '7-day free trial, then $99 every month',
+    ctaLabel: 'Choose 1 Month',
+    wireClass: 'from-[#00f0ff]/75 via-cyan-400/35 to-transparent',
+    badgeClass: 'border-slate-700 bg-[#070d18] text-slate-300',
+    priceClass: 'text-[#e2f1ff]',
+    buttonClass:
+      'border-slate-700/90 bg-[#050b16] hover:border-cyan-400/60 hover:text-cyan-200 text-slate-100',
+  },
+  {
+    planKey: '3m',
+    name: '3 Months Plan',
+    cycleLabel: 'Quarterly Billing',
+    priceDisplay: '$199',
+    unitLabel: 'USD / 3 months',
+    effectiveNote: '~$66.33/mo · 7-day free trial included',
+    badge: 'SAVE 33%',
+    ctaLabel: 'Choose 3 Months',
+    wireClass: 'from-violet-400/80 via-cyan-400/40 to-transparent',
+    badgeClass: 'border-violet-400/45 bg-[#120a20] text-violet-300',
+    priceClass: 'text-violet-200',
+    buttonClass:
+      'border-violet-400/45 bg-[#0e081a] hover:border-violet-300 hover:text-white text-violet-100',
+  },
+  {
+    planKey: '6m',
+    name: '6 Months Plan',
+    cycleLabel: 'Semi-Annual Billing',
+    priceDisplay: '$249',
+    unitLabel: 'USD / 6 months',
+    effectiveNote: '~$41.50/mo · 7-day free trial included',
+    badge: 'SAVE 58%',
+    ctaLabel: 'Choose 6 Months',
+    wireClass: 'from-[#00ff88]/80 via-emerald-400/40 to-transparent',
+    badgeClass: 'border-emerald-400/45 bg-[#03150d] text-emerald-300',
+    priceClass: 'text-emerald-200',
+    buttonClass:
+      'border-emerald-400/45 bg-[#03150d] hover:border-emerald-300 hover:text-white text-emerald-100',
+  },
+  {
+    planKey: '1y',
+    name: '1 Year Plan',
+    cycleLabel: 'Annual Billing',
+    priceDisplay: '$299',
+    unitLabel: 'USD / year',
+    effectiveNote: '~$24.92/mo · 7-day free trial included',
+    badge: 'BEST VALUE · SAVE 75%',
+    bestValue: true,
+    ctaLabel: 'Choose 1 Year',
+    wireClass: 'from-[#00f0ff] via-violet-400 to-[#00ff88]',
+    badgeClass: 'border-cyan-400/60 bg-[#031624] text-cyan-200',
+    priceClass: 'text-cyan-300',
+    buttonClass:
+      'border-cyan-400/65 bg-gradient-to-r from-[#042334] via-[#062d42] to-[#042334] hover:border-cyan-300 text-cyan-100 hover:text-white shadow-[0_0_22px_rgba(0,240,255,0.22)]',
+  },
+];
+
+export default function PricingPlansClient() {
+  const { loading, authenticated, isSubscribed, planName, status, user } = useSubscriptions();
+  const [activePlanLoading, setActivePlanLoading] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+
+  const startCheckout = async (planKey: PlanKey, triggerId: string) => {
+    setNotice('');
+    if (!authenticated) {
+      window.location.href = '/login?next=/pricing';
+      return;
+    }
+
+    setActivePlanLoading(triggerId);
+    try {
+      const res = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ plan: planKey }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        url?: string;
+        error?: string;
+        code?: string;
+      };
+      if (res.status === 401 || data.code === 'AUTH_REQUIRED') {
+        window.location.href = '/login?next=/pricing';
+        return;
+      }
+      if (!res.ok || !data.url) {
+        setNotice(data.error || 'Unable to launch checkout right now. Please try again shortly.');
+        setActivePlanLoading(null);
+        return;
+      }
+      window.location.href = data.url;
+    } catch {
+      setNotice('Unable to reach the billing service right now. Please try again shortly.');
+      setActivePlanLoading(null);
+    }
+  };
+
+  return (
+    <div className="space-y-10">
+      {/* Active subscription banner if already subscribed */}
+      {!loading && isSubscribed && (
+        <div className="rounded-2xl border border-emerald-400/45 bg-[#03140c]/92 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 text-xs">
+            <div className="inline-flex items-center gap-2 font-bold uppercase tracking-[0.16em] text-emerald-300">
+              <ShieldCheck size={14} aria-hidden="true" />
+              <span>
+                ACTIVE MEMBERSHIP · {status.toUpperCase()}
+              </span>
+            </div>
+            <p className="text-slate-300">
+              You are currently subscribed to <span className="font-bold text-[#e2f1ff]">{planName}</span>
+              {user?.email ? ` (${user.email})` : ''}.
+            </p>
+          </div>
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-400/60 bg-[#031c12] hover:border-emerald-300 text-emerald-100 hover:text-white text-[11px] font-bold uppercase tracking-[0.16em] transition-all shrink-0"
+          >
+            <span>Manage in Dashboard</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+
+      {notice && (
+        <div className="max-w-2xl mx-auto flex items-start gap-2.5 rounded-xl border border-amber-400/45 bg-[#150e03]/92 p-3.5 text-xs text-amber-200">
+          <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-300" aria-hidden="true" />
+          <span>{notice}</span>
+        </div>
+      )}
+
+      {/* 7-Day Free Trial Featured Banner */}
+      <section
+        aria-labelledby="trial-heading"
+        className="relative rounded-2xl bg-[#040a14]/94 backdrop-blur-xl border border-emerald-400/45 shadow-[0_24px_64px_rgba(0,0,0,0.85),0_0_36px_rgba(0,255,136,0.1)] overflow-hidden"
+      >
+        <div
+          className="h-[2px] w-full bg-gradient-to-r from-[#00ff88] via-[#00f0ff] to-violet-400"
+          aria-hidden="true"
+        />
+        <span
+          className="pointer-events-none absolute top-[2px] left-0 h-3.5 w-3.5 border-t border-l border-emerald-300"
+          aria-hidden="true"
+        />
+        <span
+          className="pointer-events-none absolute bottom-0 right-0 h-3.5 w-3.5 border-b border-r border-cyan-300"
+          aria-hidden="true"
+        />
+
+        <div className="p-6 sm:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-emerald-400/45 bg-[#03160e] text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+              <Gift size={12} aria-hidden="true" />
+              <span>INCLUDED ON EVERY PLAN · 7 DAYS FREE</span>
+            </div>
+
+            <h2
+              id="trial-heading"
+              className="text-xl sm:text-2xl font-bold tracking-[0.03em] text-[#e2f1ff]"
+            >
+              Start with a 7-Day Free Trial
+            </h2>
+
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Experience unrestricted access to all 64+ Agent Tools, Unified Memory Vault, AI Lab
+              &amp; Media Generation, and Live Voice Calls for 7 full days—then continue seamlessly
+              on any plan below.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-4 pt-1 text-[11px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5 text-emerald-300">
+                <ShieldCheck size={13} aria-hidden="true" />
+                Full Feature Access
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-cyan-300">
+                <Clock size={13} aria-hidden="true" />
+                7 Full Days Free
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-violet-300">
+                <Zap size={13} aria-hidden="true" />
+                Cancel Anytime in Dashboard
+              </span>
+            </div>
+          </div>
+
+          <div className="w-full lg:w-auto flex flex-col items-stretch lg:items-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => startCheckout('1m', 'trial')}
+              disabled={loading || activePlanLoading !== null}
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-emerald-400/65 bg-gradient-to-r from-[#032417] via-[#052f1e] to-[#032417] hover:border-emerald-300 text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-emerald-100 hover:text-white shadow-[0_0_24px_rgba(0,255,136,0.2)] transition-all disabled:opacity-55"
+            >
+              {activePlanLoading === 'trial' ? (
+                <Loader2 size={15} className="animate-spin text-emerald-300" aria-hidden="true" />
+              ) : (
+                <Sparkles size={15} className="text-emerald-300" aria-hidden="true" />
+              )}
+              <span>
+                {activePlanLoading === 'trial' ? 'Opening Checkout...' : 'Start 7-Day Free Trial'}
+              </span>
+              {activePlanLoading !== 'trial' && <ArrowRight size={15} aria-hidden="true" />}
+            </button>
+            <span className="text-[10px] text-slate-400 text-center lg:text-right">
+              {authenticated
+                ? `Signed in as ${user?.email}`
+                : 'Sign in or create an account to activate your trial'}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* 4 Subscription Plan Cards */}
+      <section aria-labelledby="plans-heading" className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+              CHOOSE YOUR BILLING CYCLE
+            </div>
+            <h2
+              id="plans-heading"
+              className="mt-1 text-xl sm:text-2xl font-bold text-[#e2f1ff]"
+            >
+              4 Flexible Subscription Plans (USD)
+            </h2>
+          </div>
+          <p className="text-[11px] text-slate-400">
+            All plans include a 7-day free trial and full workspace access
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
+          {PLANS.map((plan) => {
+            const isBusy = activePlanLoading === plan.planKey;
+            return (
+              <article
+                key={plan.planKey}
+                className={`relative rounded-2xl backdrop-blur-xl overflow-hidden flex flex-col justify-between transition-all ${
+                  plan.bestValue
+                    ? 'bg-[#040a16]/95 border border-cyan-400/55 shadow-[0_24px_64px_rgba(0,0,0,0.88),0_0_36px_rgba(0,240,255,0.14)]'
+                    : 'bg-[#040810]/92 border border-slate-800/90 shadow-[0_20px_54px_rgba(0,0,0,0.75)]'
+                }`}
+              >
+                <div
+                  className={`${plan.bestValue ? 'h-[2px]' : 'h-[1px]'} w-full bg-gradient-to-r ${plan.wireClass}`}
+                  aria-hidden="true"
+                />
+                {plan.bestValue && (
+                  <>
+                    <span
+                      className="pointer-events-none absolute top-[2px] left-0 h-3 w-3 border-t border-l border-cyan-300"
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="pointer-events-none absolute top-[2px] right-0 h-3 w-3 border-t border-r border-emerald-300"
+                      aria-hidden="true"
+                    />
+                  </>
+                )}
+
+                <div className="p-6 flex-1 flex flex-col justify-between gap-6">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2 min-h-[24px]">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                        {plan.cycleLabel}
+                      </span>
+                      {plan.badge && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full border text-[9px] font-bold uppercase tracking-[0.14em] ${plan.badgeClass}`}
+                        >
+                          {plan.badge}
+                        </span>
+                      )}
+                    </div>
+
+                    <div>
+                      <h3 className="text-lg font-bold text-[#e2f1ff]">{plan.name}</h3>
+                      <div className="mt-2.5 flex items-baseline gap-1.5">
+                        <span className={`text-3xl font-bold ${plan.priceClass}`}>
+                          {plan.priceDisplay}
+                        </span>
+                        <span className="text-xs text-slate-400">{plan.unitLabel}</span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-400">{plan.effectiveNote}</p>
+                    </div>
+
+                    <ul className="space-y-2.5 pt-4 border-t border-slate-800/80">
+                      {PLAN_FEATURES.map((feature) => (
+                        <li
+                          key={feature}
+                          className="flex items-start gap-2 text-[11.5px] text-slate-300 leading-snug"
+                        >
+                          <Check
+                            size={13}
+                            className="text-emerald-300 shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <span>{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="space-y-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => startCheckout(plan.planKey, plan.planKey)}
+                      disabled={loading || activePlanLoading !== null}
+                      className={`w-full inline-flex items-center justify-center gap-2 rounded-xl border py-2.5 px-4 text-xs font-bold uppercase tracking-[0.15em] transition-all disabled:opacity-55 ${plan.buttonClass}`}
+                    >
+                      {isBusy && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
+                      <span>{isBusy ? 'Redirecting...' : plan.ctaLabel}</span>
+                      {!isBusy && <ArrowRight size={13} aria-hidden="true" />}
+                    </button>
+                    <p className="text-center text-[10px] text-slate-500">
+                      Starts with 7-day free trial
+                    </p>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
