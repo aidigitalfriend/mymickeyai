@@ -25,7 +25,7 @@ export default function PaymentSuccessPage() {
       maxWidthClass="max-w-lg"
     >
       <div className="space-y-5">
-        <div className="rounded-xl border border-emerald-400/40 bg-[#03140c]/85 p-4 flex items-start gap-3">
+        <div className="rounded-xl border border-emerald-400/40 bg-emerald-950/25 backdrop-blur-[2px] p-4 flex items-start gap-3">
           <CheckCircle2 size={20} className="text-emerald-300 shrink-0 mt-0.5" />
           <div className="space-y-1 text-xs">
             <div className="font-bold text-emerald-200 uppercase tracking-[0.14em]">

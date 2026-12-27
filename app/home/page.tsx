@@ -78,7 +78,7 @@ const TOOLS_CATEGORIES = [
     description:
       'Inspect live infrastructure directly from the edge with real-time HTTP reachability, DNS-over-HTTPS queries, domain WHOIS records, IP geolocation, ASN intelligence, and header checks.',
     wireClass: 'from-[#00f0ff]/80 via-cyan-400/45 to-transparent',
-    badgeClass: 'text-cyan-300 border-cyan-400/35 bg-[#031018]',
+    badgeClass: 'text-cyan-300 border-cyan-400/35 bg-black/25',
     chips: ['HTTP Ping', 'DNS Lookup', 'Domain WHOIS', 'IP Geolocation', 'Email Verify'],
   },
   {
@@ -88,7 +88,7 @@ const TOOLS_CATEGORIES = [
     description:
       'Evaluate URLs, domains, IP addresses, and SHA-256 file hashes for malicious signals, abuse confidence scores, and exposed service banners with clean structured telemetry.',
     wireClass: 'from-rose-400/80 via-amber-400/45 to-transparent',
-    badgeClass: 'text-amber-300 border-amber-400/35 bg-[#160d04]',
+    badgeClass: 'text-amber-300 border-amber-400/35 bg-black/25',
     chips: ['SHA-256 Scan', 'URL Reputation', 'IP Abuse Score', 'Port Intel', 'Secret Scanner'],
   },
   {
@@ -98,7 +98,7 @@ const TOOLS_CATEGORIES = [
     description:
       'Pull categorized global news headlines with citations, live equity, forex, and digital asset quotes, live weather telemetry, and built-in pricing and A/B statistical modeling.',
     wireClass: 'from-[#00ff88]/80 via-emerald-400/45 to-transparent',
-    badgeClass: 'text-emerald-300 border-emerald-400/35 bg-[#03140c]',
+    badgeClass: 'text-emerald-300 border-emerald-400/35 bg-black/25',
     chips: ['Market Quotes', 'Live News', 'Weather Telemetry', 'Data Profiler', 'A/B Analyzer'],
   },
   {
@@ -108,7 +108,7 @@ const TOOLS_CATEGORIES = [
     description:
       'Work inside an in-memory virtual workspace with project trees, regex search, unified diffs, static security checks, AES-GCM encryption, SHA hashing, and CSV/HTML/Markdown parsers.',
     wireClass: 'from-violet-400/80 via-cyan-400/45 to-transparent',
-    badgeClass: 'text-violet-300 border-violet-400/35 bg-[#10091c]',
+    badgeClass: 'text-violet-300 border-violet-400/35 bg-black/25',
     chips: ['Virtual Workspace', 'Unified Diff', 'AES-GCM Crypto', 'SHA-256/512', 'CSV & Markdown'],
   },
 ] as const;
@@ -156,7 +156,7 @@ export default function HomePage() {
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/80 via-[#040812]/80 to-[#020408]/92 backdrop-blur-[2px]"
+        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
         aria-hidden="true"
       />
       <div
@@ -170,7 +170,7 @@ export default function HomePage() {
       />
 
       {/* Sticky Glass Navbar */}
-      <header className="sticky top-0 z-50 w-full border-b border-slate-800/85 bg-[#03060c]/90 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.55)]">
+      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/40 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
         <div
           className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/45 to-[#00ff88]/70"
           aria-hidden="true"
@@ -222,7 +222,7 @@ export default function HomePage() {
         {/* Mobile compact nav strip */}
         <nav
           aria-label="Mobile Navigation"
-          className="md:hidden border-t border-slate-800/70 bg-[#02050a]/90 px-4 py-2 flex items-center justify-between gap-3 overflow-x-auto text-[10px] uppercase tracking-[0.15em] text-slate-400"
+          className="md:hidden border-t border-white/10 bg-black/35 px-4 py-2 flex items-center justify-between gap-3 overflow-x-auto text-[10px] uppercase tracking-[0.15em] text-slate-300"
         >
           <a href="#home" className="hover:text-cyan-300 transition-colors shrink-0">
             Home
@@ -255,7 +255,7 @@ export default function HomePage() {
         {/* Hero Section */}
         <section id="home" className="scroll-mt-24 pt-12 pb-14 sm:pt-20 sm:pb-20 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl">
-            <div className="relative rounded-2xl bg-[#040810]/88 backdrop-blur-xl border border-slate-800/90 shadow-[0_28px_72px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(148,163,184,0.08)] overflow-hidden">
+            <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_18px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
               {/* Top electric wire & HUD corner reticles */}
               <div
                 className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/85 via-violet-400/60 to-[#00ff88]/80"
@@ -284,7 +284,7 @@ export default function HomePage() {
               />
 
               <div className="relative px-6 py-10 sm:px-12 sm:py-16 text-center max-w-4xl mx-auto space-y-6">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-[#031018]/90 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88]" aria-hidden="true" />
                   <span>PRIVATE HUD WORKSPACE · EDGE-NATIVE</span>
                 </div>
@@ -314,7 +314,7 @@ export default function HomePage() {
 
                   <a
                     href="#tools"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-slate-700/90 bg-[#050a14]/90 text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-slate-200 hover:border-emerald-400/55 hover:text-emerald-200 transition-all"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-white/15 bg-white/[0.04] text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-slate-100 hover:border-emerald-400/55 hover:text-emerald-200 transition-all"
                   >
                     <Terminal className="h-4 w-4 text-emerald-300" aria-hidden="true" />
                     <span>Explore Tools</span>
@@ -322,8 +322,8 @@ export default function HomePage() {
                 </div>
 
                 {/* Compact HUD telemetry strip */}
-                <div className="pt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-slate-800/80 text-left">
-                  <div className="rounded-xl border border-slate-800/85 bg-[#03070f]/85 px-3.5 py-3">
+                <div className="pt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-white/10 text-left">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
                     <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
                       Tool Suite
                     </div>
@@ -331,7 +331,7 @@ export default function HomePage() {
                       64+ Live Tools
                     </div>
                   </div>
-                  <div className="rounded-xl border border-slate-800/85 bg-[#03070f]/85 px-3.5 py-3">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
                     <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
                       Memory Engine
                     </div>
@@ -339,7 +339,7 @@ export default function HomePage() {
                       Unified Vault
                     </div>
                   </div>
-                  <div className="rounded-xl border border-slate-800/85 bg-[#03070f]/85 px-3.5 py-3">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
                     <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
                       Interaction
                     </div>
@@ -347,7 +347,7 @@ export default function HomePage() {
                       Voice + Vision
                     </div>
                   </div>
-                  <div className="rounded-xl border border-slate-800/85 bg-[#03070f]/85 px-3.5 py-3">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
                     <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
                       Runtime
                     </div>
@@ -389,7 +389,7 @@ export default function HomePage() {
                 return (
                   <article
                     key={item.title}
-                    className="relative rounded-2xl bg-[#040810]/90 backdrop-blur-xl border border-slate-800/90 shadow-[0_18px_48px_rgba(0,0,0,0.7)] overflow-hidden flex flex-col"
+                    className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col"
                   >
                     <div
                       className={`h-[1px] w-full bg-gradient-to-r ${item.wireClass}`}
@@ -425,7 +425,7 @@ export default function HomePage() {
         {/* Tools Hub Showcase Section */}
         <section id="tools" aria-labelledby="tools-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800/80 pb-5">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
                   <Zap className="h-3.5 w-3.5" aria-hidden="true" />
@@ -445,7 +445,7 @@ export default function HomePage() {
 
               <Link
                 href="/"
-                className="inline-flex items-center gap-2 self-start md:self-auto px-4 py-2.5 rounded-xl border border-emerald-400/45 bg-[#03140c]/90 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200 hover:border-emerald-300 hover:text-white transition-all shrink-0"
+                className="inline-flex items-center gap-2 self-start md:self-auto px-4 py-2.5 rounded-xl border border-emerald-400/45 bg-emerald-950/25 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200 hover:border-emerald-300 hover:text-white transition-all shrink-0"
               >
                 <span>Open Tools in App</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -458,7 +458,7 @@ export default function HomePage() {
                 return (
                   <article
                     key={cat.title}
-                    className="relative rounded-2xl bg-[#040810]/92 backdrop-blur-xl border border-slate-800/90 shadow-[0_20px_54px_rgba(0,0,0,0.75)] overflow-hidden flex flex-col justify-between"
+                    className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
                     <div
                       className={`h-[1px] w-full bg-gradient-to-r ${cat.wireClass}`}
@@ -497,7 +497,7 @@ export default function HomePage() {
                         {cat.chips.map((chip) => (
                           <span
                             key={chip}
-                            className="px-2.5 py-1 rounded-md border border-slate-800 bg-[#070d18]/90 text-[10px] tracking-[0.1em] text-slate-300"
+                            className="px-2.5 py-1 rounded-md border border-white/10 bg-white/[0.03] text-[10px] tracking-[0.1em] text-slate-200"
                           >
                             {chip}
                           </span>
@@ -514,7 +514,7 @@ export default function HomePage() {
         {/* AI Lab Showcase Section */}
         <section id="lab" aria-labelledby="lab-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800/80 pb-5">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-300">
                   <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
@@ -534,7 +534,7 @@ export default function HomePage() {
 
               <Link
                 href="/"
-                className="inline-flex items-center gap-2 self-start md:self-auto px-4 py-2.5 rounded-xl border border-violet-400/45 bg-[#10091c]/90 text-[11px] font-bold uppercase tracking-[0.16em] text-violet-200 hover:border-violet-300 hover:text-white transition-all shrink-0"
+                className="inline-flex items-center gap-2 self-start md:self-auto px-4 py-2.5 rounded-xl border border-violet-400/45 bg-violet-950/25 text-[11px] font-bold uppercase tracking-[0.16em] text-violet-200 hover:border-violet-300 hover:text-white transition-all shrink-0"
               >
                 <span>Enter AI Lab</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -547,7 +547,7 @@ export default function HomePage() {
                 return (
                   <article
                     key={mod.code}
-                    className="relative rounded-2xl bg-[#040810]/92 backdrop-blur-xl border border-slate-800/90 shadow-[0_20px_54px_rgba(0,0,0,0.75)] overflow-hidden flex flex-col justify-between"
+                    className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
                     <div
                       className={`h-[1px] w-full bg-gradient-to-r ${mod.wireClass}`}
@@ -572,7 +572,7 @@ export default function HomePage() {
                         </p>
                       </div>
 
-                      <ul className="space-y-2 pt-2 border-t border-slate-800/80">
+                      <ul className="space-y-2 pt-2 border-t border-white/10">
                         {mod.highlights.map((point) => (
                           <li
                             key={point}
@@ -593,7 +593,7 @@ export default function HomePage() {
             </div>
 
             {/* Bottom Launch Callout */}
-            <div className="relative rounded-2xl bg-[#040914]/92 backdrop-blur-xl border border-cyan-500/30 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 overflow-hidden">
+            <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 overflow-hidden">
               <div
                 className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/80"
                 aria-hidden="true"
@@ -622,7 +622,7 @@ export default function HomePage() {
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 border-t border-slate-800/85 bg-[#020408]/94 backdrop-blur-md">
+      <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 flex flex-col gap-6">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
             <div className="flex items-center gap-3">
@@ -669,7 +669,7 @@ export default function HomePage() {
             </nav>
           </div>
 
-          <div className="border-t border-slate-800/75 pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[10px] uppercase tracking-[0.16em] text-slate-500">
+          <div className="border-t border-white/10 pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[10px] uppercase tracking-[0.16em] text-slate-400">
             <span>&copy; 2026 My Mickey AI — mymickey.ai</span>
             <span>support@mymickey.ai</span>
           </div>

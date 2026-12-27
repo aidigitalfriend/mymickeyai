@@ -20,7 +20,7 @@ export default function PricingPage() {
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/82 via-[#040812]/82 to-[#020408]/92 backdrop-blur-[2px]"
+        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
         aria-hidden="true"
       />
       <div
@@ -34,7 +34,7 @@ export default function PricingPage() {
       />
 
       {/* Sticky Glass Navbar */}
-      <header className="sticky top-0 z-50 w-full border-b border-slate-800/85 bg-[#03060c]/90 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.55)]">
+      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/40 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
         <div
           className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/45 to-[#00ff88]/70"
           aria-hidden="true"
@@ -86,7 +86,7 @@ export default function PricingPage() {
         {/* Mobile compact nav strip */}
         <nav
           aria-label="Mobile Navigation"
-          className="md:hidden border-t border-slate-800/70 bg-[#02050a]/90 px-4 py-2 flex items-center justify-between gap-3 overflow-x-auto text-[10px] uppercase tracking-[0.15em] text-slate-400"
+          className="md:hidden border-t border-white/10 bg-black/35 px-4 py-2 flex items-center justify-between gap-3 overflow-x-auto text-[10px] uppercase tracking-[0.15em] text-slate-300"
         >
           <Link href="/home" className="hover:text-cyan-300 transition-colors shrink-0">
             Home
@@ -113,7 +113,7 @@ export default function PricingPage() {
         <div className="mx-auto max-w-6xl space-y-10">
           {/* Page Header */}
           <div className="text-center max-w-3xl mx-auto space-y-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-[#031018]/90 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
               <Crown size={12} aria-hidden="true" />
               <span>MEMBERSHIP PLANS · MY MICKEY AI</span>
             </div>
@@ -132,23 +132,23 @@ export default function PricingPage() {
           <PricingPlansClient />
 
           {/* Bottom Account / Return Links */}
-          <div className="rounded-2xl border border-slate-800/85 bg-[#040810]/88 backdrop-blur-md p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
+          <div className="rounded-2xl border border-white/10 bg-black/15 backdrop-blur-[2px] p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div className="space-y-1">
               <div className="font-bold text-[#e2f1ff]">Already have a My Mickey AI account?</div>
-              <p className="text-slate-400">
+              <p className="text-slate-300/85">
                 Sign in to manage your subscription or return to the main overview page.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Link
                 href="/login?next=/pricing"
-                className="px-4 py-2 rounded-lg border border-cyan-400/45 bg-[#03131f] text-cyan-200 hover:border-cyan-300 hover:text-white font-bold uppercase tracking-[0.15em] text-[11px] transition-all"
+                className="px-4 py-2 rounded-lg border border-cyan-400/45 bg-cyan-950/30 text-cyan-200 hover:border-cyan-300 hover:text-white font-bold uppercase tracking-[0.15em] text-[11px] transition-all"
               >
                 Login
               </Link>
               <Link
                 href="/home"
-                className="px-4 py-2 rounded-lg border border-slate-700/90 bg-[#050b16] text-slate-200 hover:border-slate-500 hover:text-white font-bold uppercase tracking-[0.15em] text-[11px] transition-all"
+                className="px-4 py-2 rounded-lg border border-white/15 bg-white/[0.04] text-slate-200 hover:border-white/30 hover:text-white font-bold uppercase tracking-[0.15em] text-[11px] transition-all"
               >
                 Back to Home
               </Link>
@@ -158,7 +158,7 @@ export default function PricingPage() {
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 border-t border-slate-800/85 bg-[#020408]/94 backdrop-blur-md">
+      <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10.5px] uppercase tracking-[0.15em] text-slate-400">
           <span>&copy; 2026 My Mickey AI — mymickey.ai</span>
           <nav aria-label="Footer Links" className="flex flex-wrap items-center gap-5">

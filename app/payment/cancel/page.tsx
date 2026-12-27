@@ -14,7 +14,7 @@ export default function PaymentCancelPage() {
       maxWidthClass="max-w-lg"
     >
       <div className="space-y-5">
-        <div className="rounded-xl border border-amber-400/35 bg-[#140d03]/85 p-4 flex items-start gap-3">
+        <div className="rounded-xl border border-amber-400/35 bg-amber-950/25 backdrop-blur-[2px] p-4 flex items-start gap-3">
           <XCircle size={20} className="text-amber-300 shrink-0 mt-0.5" />
           <div className="space-y-1 text-xs">
             <div className="font-bold text-amber-200 uppercase tracking-[0.14em]">
@@ -38,7 +38,7 @@ export default function PaymentCancelPage() {
 
           <Link
             href="/home"
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700/90 bg-[#050b16] hover:border-slate-500 text-slate-200 hover:text-white py-3 px-4 text-xs font-bold uppercase tracking-[0.16em] transition-all"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] hover:border-white/30 text-slate-200 hover:text-white py-3 px-4 text-xs font-bold uppercase tracking-[0.16em] transition-all"
           >
             <Home size={14} />
             <span>Back to Home</span>

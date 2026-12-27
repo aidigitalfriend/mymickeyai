@@ -52,10 +52,10 @@ const PLANS: PricingPlan[] = [
     effectiveNote: '7-day free trial, then $99 every month',
     ctaLabel: 'Choose 1 Month',
     wireClass: 'from-[#00f0ff]/75 via-cyan-400/35 to-transparent',
-    badgeClass: 'border-slate-700 bg-[#070d18] text-slate-300',
+    badgeClass: 'border-white/15 bg-black/25 text-slate-200',
     priceClass: 'text-[#e2f1ff]',
     buttonClass:
-      'border-slate-700/90 bg-[#050b16] hover:border-cyan-400/60 hover:text-cyan-200 text-slate-100',
+      'border-white/15 bg-white/[0.04] hover:border-cyan-400/60 hover:text-cyan-200 text-slate-100',
   },
   {
     planKey: '3m',
@@ -67,10 +67,10 @@ const PLANS: PricingPlan[] = [
     badge: 'SAVE 33%',
     ctaLabel: 'Choose 3 Months',
     wireClass: 'from-violet-400/80 via-cyan-400/40 to-transparent',
-    badgeClass: 'border-violet-400/45 bg-[#120a20] text-violet-300',
+    badgeClass: 'border-violet-400/45 bg-violet-950/30 text-violet-300',
     priceClass: 'text-violet-200',
     buttonClass:
-      'border-violet-400/45 bg-[#0e081a] hover:border-violet-300 hover:text-white text-violet-100',
+      'border-violet-400/45 bg-violet-950/25 hover:border-violet-300 hover:text-white text-violet-100',
   },
   {
     planKey: '6m',
@@ -82,10 +82,10 @@ const PLANS: PricingPlan[] = [
     badge: 'SAVE 58%',
     ctaLabel: 'Choose 6 Months',
     wireClass: 'from-[#00ff88]/80 via-emerald-400/40 to-transparent',
-    badgeClass: 'border-emerald-400/45 bg-[#03150d] text-emerald-300',
+    badgeClass: 'border-emerald-400/45 bg-emerald-950/30 text-emerald-300',
     priceClass: 'text-emerald-200',
     buttonClass:
-      'border-emerald-400/45 bg-[#03150d] hover:border-emerald-300 hover:text-white text-emerald-100',
+      'border-emerald-400/45 bg-emerald-950/25 hover:border-emerald-300 hover:text-white text-emerald-100',
   },
   {
     planKey: '1y',
@@ -98,10 +98,10 @@ const PLANS: PricingPlan[] = [
     bestValue: true,
     ctaLabel: 'Choose 1 Year',
     wireClass: 'from-[#00f0ff] via-violet-400 to-[#00ff88]',
-    badgeClass: 'border-cyan-400/60 bg-[#031624] text-cyan-200',
+    badgeClass: 'border-cyan-400/55 bg-cyan-950/35 text-cyan-200',
     priceClass: 'text-cyan-300',
     buttonClass:
-      'border-cyan-400/65 bg-gradient-to-r from-[#042334] via-[#062d42] to-[#042334] hover:border-cyan-300 text-cyan-100 hover:text-white shadow-[0_0_22px_rgba(0,240,255,0.22)]',
+      'border-cyan-400/65 bg-cyan-950/40 hover:bg-cyan-500/20 hover:border-cyan-300 text-cyan-100 hover:text-white shadow-[0_0_22px_rgba(0,240,255,0.2)]',
   },
 ];
 
@@ -150,7 +150,7 @@ export default function PricingPlansClient() {
     <div className="space-y-10">
       {/* Active subscription banner if already subscribed */}
       {!loading && isSubscribed && (
-        <div className="rounded-2xl border border-emerald-400/45 bg-[#03140c]/92 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl border border-emerald-400/40 bg-black/20 backdrop-blur-[2px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1 text-xs">
             <div className="inline-flex items-center gap-2 font-bold uppercase tracking-[0.16em] text-emerald-300">
               <ShieldCheck size={14} aria-hidden="true" />
@@ -174,7 +174,7 @@ export default function PricingPlansClient() {
       )}
 
       {notice && (
-        <div className="max-w-2xl mx-auto flex items-start gap-2.5 rounded-xl border border-amber-400/45 bg-[#150e03]/92 p-3.5 text-xs text-amber-200">
+        <div className="max-w-2xl mx-auto flex items-start gap-2.5 rounded-xl border border-amber-400/45 bg-amber-950/30 backdrop-blur-[2px] p-3.5 text-xs text-amber-200">
           <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-300" aria-hidden="true" />
           <span>{notice}</span>
         </div>
@@ -183,7 +183,7 @@ export default function PricingPlansClient() {
       {/* 7-Day Free Trial Featured Banner */}
       <section
         aria-labelledby="trial-heading"
-        className="relative rounded-2xl bg-[#040a14]/94 backdrop-blur-xl border border-emerald-400/45 shadow-[0_24px_64px_rgba(0,0,0,0.85),0_0_36px_rgba(0,255,136,0.1)] overflow-hidden"
+        className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-emerald-400/35 shadow-[0_18px_50px_rgba(0,0,0,0.5),0_0_32px_rgba(0,255,136,0.08)] overflow-hidden"
       >
         <div
           className="h-[2px] w-full bg-gradient-to-r from-[#00ff88] via-[#00f0ff] to-violet-400"
@@ -200,7 +200,7 @@ export default function PricingPlansClient() {
 
         <div className="p-6 sm:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-emerald-400/45 bg-[#03160e] text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-emerald-400/45 bg-emerald-950/30 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
               <Gift size={12} aria-hidden="true" />
               <span>INCLUDED ON EVERY PLAN · 7 DAYS FREE</span>
             </div>
@@ -285,10 +285,10 @@ export default function PricingPlansClient() {
             return (
               <article
                 key={plan.planKey}
-                className={`relative rounded-2xl backdrop-blur-xl overflow-hidden flex flex-col justify-between transition-all ${
+                className={`relative rounded-2xl backdrop-blur-[2px] overflow-hidden flex flex-col justify-between transition-all ${
                   plan.bestValue
-                    ? 'bg-[#040a16]/95 border border-cyan-400/55 shadow-[0_24px_64px_rgba(0,0,0,0.88),0_0_36px_rgba(0,240,255,0.14)]'
-                    : 'bg-[#040810]/92 border border-slate-800/90 shadow-[0_20px_54px_rgba(0,0,0,0.75)]'
+                    ? 'bg-white/[0.03] border border-cyan-400/40 shadow-[0_18px_50px_rgba(0,0,0,0.55),0_0_32px_rgba(0,240,255,0.1)]'
+                    : 'bg-black/15 border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)]'
                 }`}
               >
                 <div
@@ -334,7 +334,7 @@ export default function PricingPlansClient() {
                       <p className="mt-1 text-[11px] text-slate-400">{plan.effectiveNote}</p>
                     </div>
 
-                    <ul className="space-y-2.5 pt-4 border-t border-slate-800/80">
+                    <ul className="space-y-2.5 pt-4 border-t border-white/10">
                       {PLAN_FEATURES.map((feature) => (
                         <li
                           key={feature}

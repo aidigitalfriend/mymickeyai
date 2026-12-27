@@ -519,7 +519,7 @@ export default function DashboardPage() {
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/82 via-[#040812]/82 to-[#020408]/92 backdrop-blur-[2px]"
+        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
         aria-hidden="true"
       />
       <div
@@ -533,7 +533,7 @@ export default function DashboardPage() {
       />
 
       {/* Sticky Header */}
-      <header className="sticky top-0 z-50 w-full border-b border-slate-800/85 bg-[#03060c]/90 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.55)]">
+      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/40 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
         <div
           className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/45 to-[#00ff88]/70"
           aria-hidden="true"
@@ -564,7 +564,7 @@ export default function DashboardPage() {
             </Link>
             <Link
               href="/"
-              className="px-3 py-1.5 rounded-lg border border-cyan-400/45 bg-[#031018]/90 text-cyan-200 hover:border-cyan-300 hover:text-white transition-colors"
+              className="px-3 py-1.5 rounded-lg border border-cyan-400/45 bg-cyan-950/30 text-cyan-200 hover:border-cyan-300 hover:text-white transition-colors"
             >
               Open App
             </Link>
@@ -575,12 +575,12 @@ export default function DashboardPage() {
       <main className="relative z-10 flex-1 py-8 sm:py-12 px-4 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-6">
           {loading ? (
-            <div className="rounded-2xl bg-[#040810]/92 border border-slate-800/90 p-12 flex flex-col items-center justify-center gap-3 text-xs text-slate-400">
+            <div className="rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-12 flex flex-col items-center justify-center gap-3 text-xs text-slate-300">
               <Loader2 size={22} className="animate-spin text-cyan-300" />
               <span>Loading your My Mickey AI account...</span>
             </div>
           ) : !authenticated || !user ? (
-            <div className="max-w-lg mx-auto relative rounded-2xl bg-[#040810]/94 backdrop-blur-xl border border-slate-800/90 shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden">
+            <div className="max-w-lg mx-auto relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_18px_50px_rgba(0,0,0,0.55)] overflow-hidden">
               <div
                 className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/75"
                 aria-hidden="true"
@@ -648,7 +648,7 @@ export default function DashboardPage() {
                   type="button"
                   onClick={handleSignOut}
                   disabled={logoutLoading}
-                  className="inline-flex items-center gap-2 self-start sm:self-auto px-4 py-2 rounded-xl border border-slate-700/90 bg-[#050a14]/90 hover:border-rose-400/55 hover:text-rose-300 text-slate-300 text-[11px] font-bold uppercase tracking-[0.16em] transition-all disabled:opacity-50"
+                  className="inline-flex items-center gap-2 self-start sm:self-auto px-4 py-2 rounded-xl border border-white/15 bg-white/[0.04] hover:border-rose-400/55 hover:text-rose-300 text-slate-200 text-[11px] font-bold uppercase tracking-[0.16em] transition-all disabled:opacity-50"
                 >
                   {logoutLoading ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />}
                   <span>Sign Out</span>
@@ -659,7 +659,7 @@ export default function DashboardPage() {
               <div
                 role="tablist"
                 aria-label="Dashboard Sections"
-                className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-slate-800/85"
+                className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-white/10"
               >
                 {tabs.map((tab) => {
                   const Icon = tab.icon;
@@ -676,8 +676,8 @@ export default function DashboardPage() {
                       }}
                       className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-t-xl border-b-2 text-[11px] font-bold uppercase tracking-[0.15em] transition-all shrink-0 ${
                         isActive
-                          ? 'border-cyan-400 bg-[#04101c]/90 text-cyan-200'
-                          : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#040810]/60'
+                          ? 'border-cyan-400 bg-white/[0.06] text-cyan-200'
+                          : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-white/[0.03]'
                       }`}
                     >
                       <Icon size={14} />
@@ -689,12 +689,12 @@ export default function DashboardPage() {
 
               {notice && (
                 <div
-                  className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-xs ${
+                  className={`flex items-start gap-2.5 rounded-xl border backdrop-blur-[2px] p-3.5 text-xs ${
                     notice.type === 'error'
-                      ? 'border-rose-500/45 bg-[#160609]/92 text-rose-200'
+                      ? 'border-rose-500/45 bg-rose-950/30 text-rose-200'
                       : notice.type === 'success'
-                        ? 'border-emerald-400/45 bg-[#03140c]/92 text-emerald-200'
-                        : 'border-cyan-400/45 bg-[#03121c]/92 text-cyan-200'
+                        ? 'border-emerald-400/45 bg-emerald-950/25 text-emerald-200'
+                        : 'border-cyan-400/45 bg-cyan-950/25 text-cyan-200'
                   }`}
                 >
                   {notice.type === 'success' ? (
@@ -711,7 +711,7 @@ export default function DashboardPage() {
                 <div className="space-y-6">
                   {/* Summary Metrics */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="relative rounded-2xl bg-[#040810]/92 border border-slate-800/90 p-5 overflow-hidden">
+                    <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 overflow-hidden">
                       <div className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00f0ff]/80 to-transparent" />
                       <div className="flex items-center justify-between text-cyan-300">
                         <span className="text-[10px] font-bold uppercase tracking-[0.18em]">Chats</span>
@@ -725,7 +725,7 @@ export default function DashboardPage() {
                       </div>
                     </div>
 
-                    <div className="relative rounded-2xl bg-[#040810]/92 border border-slate-800/90 p-5 overflow-hidden">
+                    <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 overflow-hidden">
                       <div className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00ff88]/80 to-transparent" />
                       <div className="flex items-center justify-between text-emerald-300">
                         <span className="text-[10px] font-bold uppercase tracking-[0.18em]">Tools Run</span>
@@ -739,7 +739,7 @@ export default function DashboardPage() {
                       </div>
                     </div>
 
-                    <div className="relative rounded-2xl bg-[#040810]/92 border border-slate-800/90 p-5 overflow-hidden">
+                    <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 overflow-hidden">
                       <div className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-violet-400/80 to-transparent" />
                       <div className="flex items-center justify-between text-violet-300">
                         <span className="text-[10px] font-bold uppercase tracking-[0.18em]">AI Lab</span>
@@ -753,7 +753,7 @@ export default function DashboardPage() {
                       </div>
                     </div>
 
-                    <div className="relative rounded-2xl bg-[#040810]/92 border border-slate-800/90 p-5 overflow-hidden">
+                    <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 overflow-hidden">
                       <div className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#ffaa00]/80 to-transparent" />
                       <div className="flex items-center justify-between text-amber-300">
                         <span className="text-[10px] font-bold uppercase tracking-[0.18em]">Voice</span>
@@ -770,7 +770,7 @@ export default function DashboardPage() {
 
                   {/* 7-Day Activity Trend + Account Summary */}
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                    <section className="lg:col-span-2 rounded-2xl bg-[#040810]/92 border border-slate-800/90 p-6 space-y-5">
+                    <section className="lg:col-span-2 rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-6 space-y-5">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                           <Activity size={13} />
@@ -792,7 +792,7 @@ export default function DashboardPage() {
                           return (
                             <div key={day.date} className="flex flex-col items-center gap-1.5 h-full justify-end">
                               <span className="text-[10px] text-cyan-300 font-bold">{day.total}</span>
-                              <div className="w-full max-w-[36px] flex-1 flex items-end bg-[#070d18] rounded-md overflow-hidden border border-slate-800/80">
+                              <div className="w-full max-w-[36px] flex-1 flex items-end bg-white/[0.03] rounded-md overflow-hidden border border-white/10">
                                 <div
                                   className="w-full bg-gradient-to-t from-cyan-500/80 via-violet-400/75 to-emerald-400/80 rounded-t-sm transition-all"
                                   style={{ height: `${day.total > 0 ? pct : 4}%` }}
@@ -810,19 +810,19 @@ export default function DashboardPage() {
                       </div>
                     </section>
 
-                    <section className="rounded-2xl bg-[#040810]/92 border border-slate-800/90 p-6 space-y-4 flex flex-col justify-between">
+                    <section className="rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-6 space-y-4 flex flex-col justify-between">
                       <div className="space-y-3">
                         <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
                           ACCOUNT STATUS
                         </div>
                         <div className="space-y-2 text-xs">
-                          <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                          <div className="flex items-center justify-between border-b border-white/10 pb-2">
                             <span className="text-slate-400">Plan</span>
                             <span className="font-bold text-[#e2f1ff]">
                               {isSubscribed ? planName : 'Free Explorer'}
                             </span>
                           </div>
-                          <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                          <div className="flex items-center justify-between border-b border-white/10 pb-2">
                             <span className="text-slate-400">Renewal</span>
                             <span className="text-slate-200">{formatDate(currentPeriodEnd)}</span>
                           </div>
@@ -868,7 +868,7 @@ export default function DashboardPage() {
               {/* TAB 2: SUBSCRIPTION & INVOICES */}
               {activeTab === 'billing' && (
                 <div className="space-y-6">
-                  <section className="relative rounded-2xl bg-[#040810]/92 border border-slate-800/90 overflow-hidden">
+                  <section className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 overflow-hidden">
                     <div className="h-[1px] w-full bg-gradient-to-r from-[#00ff88]/80 via-[#00f0ff]/60 to-violet-400/60" />
                     <div className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
                       <div className="space-y-2">
@@ -918,8 +918,8 @@ export default function DashboardPage() {
                   </section>
 
                   {/* Invoices Table */}
-                  <section className="rounded-2xl bg-[#040810]/92 border border-slate-800/90 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-800/85 flex items-center justify-between">
+                  <section className="rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 overflow-hidden">
+                    <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
                       <div className="flex items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.18em] text-cyan-300">
                         <FileText size={14} />
                         <span>INVOICES &amp; BILLING HISTORY</span>
@@ -937,7 +937,7 @@ export default function DashboardPage() {
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead>
-                          <tr className="border-b border-slate-800/80 text-[10px] uppercase tracking-[0.16em] text-slate-400 bg-[#02050b]/70">
+                          <tr className="border-b border-white/10 text-[10px] uppercase tracking-[0.16em] text-slate-300 bg-black/25">
                             <th className="px-6 py-3">Date</th>
                             <th className="px-6 py-3">Invoice</th>
                             <th className="px-6 py-3">Amount</th>
@@ -945,7 +945,7 @@ export default function DashboardPage() {
                             <th className="px-6 py-3 text-right">Receipt / PDF</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800/70">
+                        <tbody className="divide-y divide-white/10">
                           {invoicesLoading ? (
                             <tr>
                               <td colSpan={5} className="px-6 py-8 text-center text-slate-400">
@@ -965,7 +965,7 @@ export default function DashboardPage() {
                             </tr>
                           ) : (
                             invoices.map((inv) => (
-                              <tr key={inv.id} className="hover:bg-[#060d19]/70">
+                              <tr key={inv.id} className="hover:bg-white/[0.03]">
                                 <td className="px-6 py-3.5 text-slate-300">{formatDate(inv.createdAt)}</td>
                                 <td className="px-6 py-3.5 font-semibold text-[#e2f1ff]">{inv.number}</td>
                                 <td className="px-6 py-3.5 text-cyan-300 font-bold">
@@ -1014,7 +1014,7 @@ export default function DashboardPage() {
               {activeTab === 'security' && (
                 <div className="space-y-6">
                   {/* 2FA Status & Setup Card */}
-                  <section className="relative rounded-2xl bg-[#040810]/92 border border-slate-800/90 overflow-hidden">
+                  <section className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 overflow-hidden">
                     <div className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/80" />
                     <div className="p-6 space-y-6">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1056,7 +1056,7 @@ export default function DashboardPage() {
 
                       {/* Setup Wizard: QR Code + Manual Secret + 6-Digit Verify */}
                       {!twoFactorEnabled && twoFaSetup && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-slate-800/80">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-white/10">
                           <div className="space-y-4">
                             <div className="text-xs font-bold text-[#e2f1ff]">
                               1. Scan QR Code in Your Authenticator App
@@ -1074,7 +1074,7 @@ export default function DashboardPage() {
                                 Or enter manual setup key:
                               </div>
                               <div className="flex items-center gap-2">
-                                <code className="flex-1 px-3 py-2 rounded-lg border border-slate-800 bg-[#02050b] text-xs text-amber-200 tracking-[0.14em] break-all">
+                                <code className="flex-1 px-3 py-2 rounded-lg border border-white/15 bg-black/25 text-xs text-amber-200 tracking-[0.14em] break-all">
                                   {twoFaSetup.secret}
                                 </code>
                                 <button
@@ -1107,7 +1107,7 @@ export default function DashboardPage() {
                                 value={verifyCode}
                                 onChange={(e) => setVerifyCode(e.target.value)}
                                 placeholder="123456"
-                                className="w-full rounded-xl bg-[#02050b] border border-slate-800/90 pl-10 pr-4 py-3 text-sm tracking-[0.28em] font-bold text-[#e2f1ff] focus:border-cyan-400/65 focus:outline-none"
+                                className="w-full rounded-xl bg-black/25 border border-white/15 pl-10 pr-4 py-3 text-sm tracking-[0.28em] font-bold text-[#e2f1ff] focus:border-cyan-400/65 focus:outline-none"
                               />
                             </div>
                             <div className="flex items-center gap-3">
@@ -1133,7 +1133,7 @@ export default function DashboardPage() {
 
                       {/* One-Time Backup Codes Display */}
                       {freshBackupCodes && freshBackupCodes.length > 0 && (
-                        <div className="rounded-xl border border-amber-400/45 bg-[#120d03]/90 p-5 space-y-4">
+                        <div className="rounded-xl border border-amber-400/40 bg-amber-950/20 backdrop-blur-[2px] p-5 space-y-4">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="space-y-1">
                               <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.18em] text-amber-300">
@@ -1169,7 +1169,7 @@ export default function DashboardPage() {
                             {freshBackupCodes.map((c) => (
                               <code
                                 key={c}
-                                className="px-2.5 py-2 rounded-lg border border-slate-800 bg-[#02050b] text-center text-xs font-bold tracking-[0.14em] text-amber-200"
+                                className="px-2.5 py-2 rounded-lg border border-white/15 bg-black/30 text-center text-xs font-bold tracking-[0.14em] text-amber-200"
                               >
                                 {c}
                               </code>
@@ -1180,10 +1180,10 @@ export default function DashboardPage() {
 
                       {/* Active 2FA Controls: Regenerate Backup Codes & Disable */}
                       {twoFactorEnabled && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-slate-800/80">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-white/10">
                           <form
                             onSubmit={handleRegenerateCodes}
-                            className="rounded-xl border border-slate-800/85 bg-[#02050b]/85 p-4 space-y-3"
+                            className="rounded-xl border border-white/10 bg-black/20 p-4 space-y-3"
                           >
                             <div className="flex items-center justify-between">
                               <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-cyan-300">
@@ -1220,7 +1220,7 @@ export default function DashboardPage() {
 
                           <form
                             onSubmit={handleDisable2fa}
-                            className="rounded-xl border border-rose-500/30 bg-[#120508]/75 p-4 space-y-3"
+                            className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-4 space-y-3"
                           >
                             <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-rose-300">
                               <ShieldAlert size={13} />
@@ -1260,8 +1260,8 @@ export default function DashboardPage() {
               {activeTab === 'sessions' && (
                 <div className="space-y-6">
                   {/* Active Devices */}
-                  <section className="rounded-2xl bg-[#040810]/92 border border-slate-800/90 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-800/85 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <section className="rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 overflow-hidden">
+                    <div className="px-6 py-4 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.18em] text-cyan-300">
                         <Laptop size={14} />
                         <span>ACTIVE SESSIONS &amp; DEVICES ({sessions.length})</span>
@@ -1286,7 +1286,7 @@ export default function DashboardPage() {
                       </div>
                     </div>
 
-                    <div className="divide-y divide-slate-800/70">
+                    <div className="divide-y divide-white/10">
                       {sessionsLoading ? (
                         <div className="p-8 text-center text-xs text-slate-400">
                           <Loader2 size={16} className="animate-spin inline mr-2 text-cyan-300" />
@@ -1300,7 +1300,7 @@ export default function DashboardPage() {
                         sessions.map((s) => (
                           <div
                             key={s.id}
-                            className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#060d19]/65"
+                            className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.03]"
                           >
                             <div className="space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
@@ -1335,8 +1335,8 @@ export default function DashboardPage() {
                   </section>
 
                   {/* Security Activity History Table */}
-                  <section className="rounded-2xl bg-[#040810]/92 border border-slate-800/90 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-800/85 flex items-center justify-between">
+                  <section className="rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 overflow-hidden">
+                    <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
                       <div className="flex items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.18em] text-emerald-300">
                         <ShieldCheck size={14} />
                         <span>SECURITY &amp; LOGIN ACTIVITY LOG</span>
@@ -1354,7 +1354,7 @@ export default function DashboardPage() {
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead>
-                          <tr className="border-b border-slate-800/80 text-[10px] uppercase tracking-[0.16em] text-slate-400 bg-[#02050b]/70">
+                          <tr className="border-b border-white/10 text-[10px] uppercase tracking-[0.16em] text-slate-300 bg-black/25">
                             <th className="px-5 py-3">Event</th>
                             <th className="px-5 py-3">Details</th>
                             <th className="px-5 py-3">IP &amp; Country</th>
@@ -1362,7 +1362,7 @@ export default function DashboardPage() {
                             <th className="px-5 py-3 text-right">Time</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800/70">
+                        <tbody className="divide-y divide-white/10">
                           {securityLogs.length === 0 ? (
                             <tr>
                               <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
@@ -1373,7 +1373,7 @@ export default function DashboardPage() {
                             securityLogs.map((log) => {
                               const badge = getEventBadgeStyle(log.eventType);
                               return (
-                                <tr key={log.id} className="hover:bg-[#060d19]/65">
+                                <tr key={log.id} className="hover:bg-white/[0.03]">
                                   <td className="px-5 py-3 whitespace-nowrap">
                                     <span
                                       className={`px-2 py-0.5 rounded-full border text-[9.5px] font-bold uppercase tracking-[0.12em] ${badge.className}`}
@@ -1409,7 +1409,7 @@ export default function DashboardPage() {
         </div>
       </main>
 
-      <footer className="relative z-10 border-t border-slate-800/80 bg-[#020408]/92 py-5 px-4 text-center text-[10px] uppercase tracking-[0.15em] text-slate-500">
+      <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm py-5 px-4 text-center text-[10px] uppercase tracking-[0.15em] text-slate-400">
         <span>&copy; 2026 My Mickey AI — mymickey.ai · </span>
         <Link href="/home" className="text-slate-400 hover:text-cyan-300 transition-colors">
           Home

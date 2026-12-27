@@ -65,20 +65,20 @@ export default function ForgotPasswordPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-xl bg-[#02050b] border border-slate-800/90 pl-10 pr-3.5 py-2.5 text-xs text-[#e2f1ff] placeholder:text-slate-600 focus:border-cyan-400/65 focus:outline-none transition-colors"
+              className="w-full rounded-xl bg-black/25 border border-white/15 pl-10 pr-3.5 py-2.5 text-xs text-[#e2f1ff] placeholder:text-slate-500 focus:border-cyan-400/65 focus:outline-none transition-colors"
             />
           </div>
         </div>
 
         {error && (
-          <div className="flex items-start gap-2 rounded-xl border border-red-500/45 bg-[#140507]/90 p-3 text-[11px] text-red-300">
+          <div className="flex items-start gap-2 rounded-xl border border-red-500/45 bg-red-950/30 p-3 text-[11px] text-red-200">
             <AlertCircle size={14} className="shrink-0 mt-0.5 text-red-400" />
             <span>{error}</span>
           </div>
         )}
 
         {success && (
-          <div className="flex items-start gap-2 rounded-xl border border-emerald-400/45 bg-[#03120c]/90 p-3 text-[11px] text-emerald-300">
+          <div className="flex items-start gap-2 rounded-xl border border-emerald-400/45 bg-emerald-950/25 p-3 text-[11px] text-emerald-200">
             <CheckCircle2 size={14} className="shrink-0 mt-0.5 text-emerald-400" />
             <span>{success}</span>
           </div>
@@ -94,7 +94,7 @@ export default function ForgotPasswordPage() {
         </button>
       </form>
 
-      <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="pt-4 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
         <Link href="/login" className="text-cyan-300 hover:text-cyan-200 font-bold transition-colors">
           Back to Sign In
         </Link>

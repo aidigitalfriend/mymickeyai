@@ -106,20 +106,20 @@ export default function TwoFactorVerifyPage() {
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder={useBackup ? 'ABCD-EFGH' : '000000'}
-              className="w-full rounded-xl bg-[#02050b] border border-slate-800/90 pl-10 pr-3.5 py-3 text-sm tracking-[0.28em] text-center font-bold text-[#e2f1ff] placeholder:text-slate-600 focus:border-cyan-400/65 focus:outline-none transition-colors"
+              className="w-full rounded-xl bg-black/25 border border-white/15 pl-10 pr-3.5 py-3 text-sm tracking-[0.28em] text-center font-bold text-[#e2f1ff] placeholder:text-slate-500 focus:border-cyan-400/65 focus:outline-none transition-colors"
             />
           </div>
         </div>
 
         {error && (
-          <div className="flex items-start gap-2 rounded-xl border border-red-500/45 bg-[#140507]/90 p-3 text-[11px] text-red-300">
+          <div className="flex items-start gap-2 rounded-xl border border-red-500/45 bg-red-950/30 p-3 text-[11px] text-red-200">
             <AlertCircle size={14} className="shrink-0 mt-0.5 text-red-400" />
             <span>{error}</span>
           </div>
         )}
 
         {success && (
-          <div className="flex items-start gap-2 rounded-xl border border-emerald-400/45 bg-[#03120c]/90 p-3 text-[11px] text-emerald-300">
+          <div className="flex items-start gap-2 rounded-xl border border-emerald-400/45 bg-emerald-950/25 p-3 text-[11px] text-emerald-200">
             <CheckCircle2 size={14} className="shrink-0 mt-0.5 text-emerald-400" />
             <span>{success}</span>
           </div>
@@ -136,7 +136,7 @@ export default function TwoFactorVerifyPage() {
         </button>
       </form>
 
-      <div className="pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px]">
+      <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px]">
         <button
           type="button"
           onClick={() => {

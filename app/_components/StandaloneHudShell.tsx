@@ -25,7 +25,7 @@ export default function StandaloneHudShell({
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/82 via-[#040812]/80 to-[#020408]/90 backdrop-blur-[2px]"
+        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
         aria-hidden="true"
       />
       <div
@@ -39,7 +39,7 @@ export default function StandaloneHudShell({
       />
 
       {/* Sticky Shared Top Bar */}
-      <header className="sticky top-0 z-50 w-full border-b border-slate-800/85 bg-[#03060c]/90 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.55)]">
+      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/40 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
         <div
           className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/45 to-[#00ff88]/70"
           aria-hidden="true"
@@ -76,7 +76,7 @@ export default function StandaloneHudShell({
             </Link>
             <Link
               href="/"
-              className="px-2.5 py-1 rounded-md border border-cyan-400/35 bg-[#031018]/90 text-cyan-300 hover:border-cyan-300 hover:text-white transition-colors"
+              className="px-2.5 py-1 rounded-md border border-cyan-400/35 bg-cyan-950/30 text-cyan-300 hover:border-cyan-300 hover:text-white transition-colors"
             >
               Open App
             </Link>
@@ -87,7 +87,7 @@ export default function StandaloneHudShell({
       {/* Main Centered HUD Card */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10 sm:py-14">
         <div
-          className={`relative w-full ${maxWidthClass} rounded-2xl bg-[#040810]/92 backdrop-blur-xl border border-slate-800/90 shadow-[0_24px_64px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(148,163,184,0.08)] overflow-hidden`}
+          className={`relative w-full ${maxWidthClass} rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_18px_50px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden`}
         >
           {/* Electric top wire accent */}
           <div
@@ -113,7 +113,7 @@ export default function StandaloneHudShell({
 
           <div className="p-6 sm:p-8 space-y-6">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-cyan-400/35 bg-[#031018] text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88]" aria-hidden="true" />
                 <span>{badge}</span>
               </div>
@@ -133,7 +133,7 @@ export default function StandaloneHudShell({
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 border-t border-slate-800/75 bg-[#020408]/90 py-4 px-4 text-center text-[10px] text-slate-500 tracking-[0.14em] uppercase">
+      <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm py-4 px-4 text-center text-[10px] text-slate-400 tracking-[0.14em] uppercase">
         <span>&copy; {new Date().getFullYear()} My Mickey AI · </span>
         <Link href="/privacy" className="text-slate-400 hover:text-cyan-300 transition-colors">
           Privacy Policy

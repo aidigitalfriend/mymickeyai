@@ -102,7 +102,7 @@ export default function LoginPage() {
       <div className="space-y-4">
         <a
           href={googleHref}
-          className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-slate-700/90 bg-[#050b16]/95 hover:border-cyan-400/60 hover:bg-[#071222] text-[#e2f1ff] hover:text-white py-2.5 px-4 text-xs font-bold tracking-[0.12em] transition-all shadow-[0_6px_20px_rgba(0,0,0,0.45)]"
+          className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white/[0.04] hover:border-cyan-400/60 hover:bg-white/[0.08] text-[#e2f1ff] hover:text-white py-2.5 px-4 text-xs font-bold tracking-[0.12em] transition-all shadow-[0_6px_20px_rgba(0,0,0,0.35)]"
         >
           <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -126,11 +126,11 @@ export default function LoginPage() {
         </a>
 
         <div className="relative flex items-center py-0.5">
-          <div className="flex-grow border-t border-slate-800/90" />
+          <div className="flex-grow border-t border-white/10" />
           <span className="mx-3 shrink-0 text-[10px] uppercase tracking-[0.22em] text-slate-500">
             or
           </span>
-          <div className="flex-grow border-t border-slate-800/90" />
+          <div className="flex-grow border-t border-white/10" />
         </div>
       </div>
 
@@ -149,7 +149,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-xl bg-[#02050b] border border-slate-800/90 pl-10 pr-3.5 py-2.5 text-xs text-[#e2f1ff] placeholder:text-slate-600 focus:border-cyan-400/65 focus:outline-none transition-colors"
+              className="w-full rounded-xl bg-black/25 border border-white/15 pl-10 pr-3.5 py-2.5 text-xs text-[#e2f1ff] placeholder:text-slate-500 focus:border-cyan-400/65 focus:outline-none transition-colors"
             />
           </div>
         </div>
@@ -176,7 +176,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
-              className="w-full rounded-xl bg-[#02050b] border border-slate-800/90 pl-10 pr-10 py-2.5 text-xs text-[#e2f1ff] placeholder:text-slate-600 focus:border-cyan-400/65 focus:outline-none transition-colors"
+              className="w-full rounded-xl bg-black/25 border border-white/15 pl-10 pr-10 py-2.5 text-xs text-[#e2f1ff] placeholder:text-slate-500 focus:border-cyan-400/65 focus:outline-none transition-colors"
             />
             <button
               type="button"
@@ -190,14 +190,14 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <div className="flex items-start gap-2 rounded-xl border border-red-500/45 bg-[#140507]/90 p-3 text-[11px] text-red-300">
+          <div className="flex items-start gap-2 rounded-xl border border-red-500/45 bg-red-950/30 p-3 text-[11px] text-red-200">
             <AlertCircle size={14} className="shrink-0 mt-0.5 text-red-400" />
             <span>{error}</span>
           </div>
         )}
 
         {success && (
-          <div className="flex items-start gap-2 rounded-xl border border-emerald-400/45 bg-[#03120c]/90 p-3 text-[11px] text-emerald-300">
+          <div className="flex items-start gap-2 rounded-xl border border-emerald-400/45 bg-emerald-950/25 p-3 text-[11px] text-emerald-200">
             <CheckCircle2 size={14} className="shrink-0 mt-0.5 text-emerald-400" />
             <span>{success}</span>
           </div>
@@ -213,7 +213,7 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="pt-4 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
         <span>New to My Mickey AI?</span>
         <Link
           href={nextPath !== '/dashboard' ? `/signup?next=${encodeURIComponent(nextPath)}` : '/signup'}
