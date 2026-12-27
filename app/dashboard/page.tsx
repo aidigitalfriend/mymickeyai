@@ -126,7 +126,7 @@ export default function DashboardPage() {
     .toUpperCase();
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#020408] text-[#e2f1ff] font-mono flex flex-col">
+    <div className="relative min-h-screen w-full overflow-x-clip bg-[#020408] text-[#e2f1ff] font-mono flex flex-col">
       <div
         className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
         style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
@@ -147,7 +147,7 @@ export default function DashboardPage() {
       />
 
       {/* Sticky Header */}
-      <header className="sticky top-0 z-30 w-full border-b border-slate-800/85 bg-[#03060c]/88 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 w-full border-b border-slate-800/85 bg-[#03060c]/90 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.55)]">
         <div
           className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/45 to-[#00ff88]/70"
           aria-hidden="true"

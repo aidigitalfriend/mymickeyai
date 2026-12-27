@@ -17,7 +17,7 @@ export default function StandaloneHudShell({
   children,
 }: StandaloneHudShellProps) {
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#020408] text-[#e2f1ff] font-mono flex flex-col">
+    <div className="relative min-h-screen w-full overflow-x-clip bg-[#020408] text-[#e2f1ff] font-mono flex flex-col">
       {/* Background artwork + deep-dark smoked glass scrim */}
       <div
         className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
@@ -38,10 +38,14 @@ export default function StandaloneHudShell({
         aria-hidden="true"
       />
 
-      {/* Minimal Top Bar */}
-      <header className="relative z-10 w-full border-b border-slate-800/80 bg-[#03060c]/85 backdrop-blur-md">
+      {/* Sticky Shared Top Bar */}
+      <header className="sticky top-0 z-50 w-full border-b border-slate-800/85 bg-[#03060c]/90 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.55)]">
+        <div
+          className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/45 to-[#00ff88]/70"
+          aria-hidden="true"
+        />
         <div className="mx-auto max-w-5xl px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2.5 group">
+          <Link href="/home" className="flex items-center gap-2.5 group">
             <img
               src="/mickey-icon.png"
               alt="My Mickey AI"
@@ -58,6 +62,12 @@ export default function StandaloneHudShell({
           </Link>
 
           <nav className="flex items-center gap-3 sm:gap-4 text-[10px] uppercase tracking-[0.16em] text-slate-400">
+            <Link href="/home" className="hidden sm:inline hover:text-cyan-300 transition-colors">
+              Home
+            </Link>
+            <Link href="/pricing" className="hover:text-cyan-300 transition-colors">
+              Pricing
+            </Link>
             <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
               Privacy
             </Link>
