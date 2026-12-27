@@ -3,11 +3,13 @@ import Link from 'next/link';
 import HomeNavActions from './HomeNavActions';
 import HomeNewsletterBar from './HomeNewsletterBar';
 import HomeTechMarquee from './HomeTechMarquee';
+import HomeLenisProvider from './motion/HomeLenisProvider';
 import ScrollProgressBar from './motion/ScrollProgressBar';
-import HomeBackdropParallax from './motion/HomeBackdropParallax';
 import ScrollHeroStage from './motion/ScrollHeroStage';
-import ScrollReveal from './motion/ScrollReveal';
-import ScrollParallax from './motion/ScrollParallax';
+import SectionScrollStage from './motion/SectionScrollStage';
+import DirectionalCard, { type CardDirection } from './motion/DirectionalCard';
+import SplitGateReveal from './motion/SplitGateReveal';
+import KineticHeading from './motion/KineticHeading';
 import {
   ArrowRight,
   Brain,
@@ -175,13 +177,30 @@ const LAB_MODULES = [
 
 export default function HomePage() {
   return (
-    <div className="relative min-h-screen w-full overflow-x-clip bg-[#020408] text-[#e2f1ff] font-mono flex flex-col scroll-smooth">
-      {/* Background artwork + deep-dark smoked glass scrim (matches main HUD overlay) */}
+    <HomeLenisProvider>
+    <div className="relative min-h-screen w-full overflow-x-clip bg-[#020408] text-[#e2f1ff] font-mono flex flex-col">
       {/* Razor-thin glowing scroll progress bar */}
       <ScrollProgressBar />
 
-      {/* Background artwork + subtle HUD grid with multi-plane scroll parallax */}
-      <HomeBackdropParallax />
+      {/* Lightweight static fixed background artwork + HUD grid (zero continuous repaints) */}
+      <div
+        className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none fixed inset-0 z-0"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(0,240,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.025) 1px, transparent 1px)',
+          backgroundSize: '44px 44px',
+        }}
+        aria-hidden="true"
+      />
 
       {/* Sticky Glass Navbar */}
       <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/40 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
@@ -266,9 +285,8 @@ export default function HomePage() {
       </header>
 
       <main className="relative z-10 flex-1">
-        {/* Hero Section */}
-        <section id="home" className="scroll-mt-24 pt-12 pb-14 sm:pt-20 sm:pb-20 px-4 sm:px-6">
-          <div className="mx-auto max-w-6xl">
+        {/* Hero Section with Bold Cinematic Exit (scale 1 -> 0.85, upward lift, curtain overlap) */}
+        <ScrollHeroStage>
             <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_18px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
               {/* Top electric wire & HUD corner reticles */}
               <div
@@ -291,20 +309,31 @@ export default function HomePage() {
                 className="pointer-events-none absolute bottom-0 right-0 h-4 w-4 border-b border-r border-emerald-400/75"
                 aria-hidden="true"
               />
-              {/* Reversible Hero parallax stage & ambient radial aura */}
-              <ScrollHeroStage>
+              {/* Subtle static HUD radial aura */}
+              <div
+                className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-72 w-[38rem] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,240,255,0.12)_0%,rgba(167,139,250,0.06)_45%,transparent_75%)]"
+                aria-hidden="true"
+              />
+
               <div className="relative px-6 py-10 sm:px-12 sm:py-16 text-center max-w-4xl mx-auto space-y-6">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88]" aria-hidden="true" />
                   <span>PRIVATE HUD WORKSPACE · EDGE-NATIVE</span>
                 </div>
 
-                <h1 className="text-3xl sm:text-5xl lg:text-[3.35rem] font-bold tracking-[0.03em] leading-[1.12] text-[#e2f1ff]">
-                  One Private Command Center for{' '}
-                  <span className="bg-gradient-to-r from-[#67e8f9] via-[#c4b5fd] to-[#6ee7b7] bg-clip-text text-transparent">
-                    AI Chat, Voice &amp; Live Edge Tools
-                  </span>
-                </h1>
+                <KineticHeading
+                  as="h1"
+                  mode="hero"
+                  className="text-3xl sm:text-5xl lg:text-[3.35rem] font-bold tracking-[0.03em] leading-[1.12] text-[#e2f1ff]"
+                  segments={[
+                    { text: 'One Private Command Center for' },
+                    {
+                      text: 'AI Chat, Voice & Live Edge Tools',
+                      className:
+                        'bg-gradient-to-r from-[#67e8f9] via-[#c4b5fd] to-[#6ee7b7] bg-clip-text text-transparent',
+                    },
+                  ]}
+                />
 
                 <p className="mx-auto max-w-2xl text-sm sm:text-base text-slate-300/90 leading-relaxed">
                   My Mickey AI unites real-time voice conversations, a persistent Unified Memory
@@ -368,45 +397,57 @@ export default function HomePage() {
                   </div>
                 </div>
               </div>
-              </ScrollHeroStage>
             </div>
-          </div>
-        </section>
+        </ScrollHeroStage>
 
-        {/* Double Opposing Tech-Stack Marquee Banner */}
+        {/* Cinematic Rising Curtain Container (rises smoothly over the receding Hero) */}
+        <div className="relative z-20 bg-gradient-to-b from-transparent via-[#020408]/35 to-transparent">
+        {/* Double Opposing Tech-Stack Marquee Banner (100% pure CSS GPU transforms) */}
         <HomeTechMarquee />
 
         {/* Overview / Platform Highlights Section */}
-        <section aria-labelledby="overview-heading" className="py-10 sm:py-14 px-4 sm:px-6">
+        <SectionScrollStage ariaLabelledBy="overview-heading" className="py-10 sm:py-14 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
-            <ScrollReveal yOffset={30}>
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   <Layers className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>SYSTEM OVERVIEW</span>
                 </div>
-                <h2
+                <KineticHeading
+                  as="h2"
                   id="overview-heading"
-                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent"
-                >
-                  Engineered for Speed, Precision &amp; Privacy
-                </h2>
+                  start={0.0}
+                  end={0.32}
+                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em]"
+                  segments={[
+                    {
+                      text: 'Engineered for Speed, Precision & Privacy',
+                      className:
+                        'bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent',
+                    },
+                  ]}
+                />
               </div>
               <p className="max-w-md text-xs sm:text-sm text-zinc-300 leading-relaxed">
                 Every subsystem is built to feel immediate—zero bloated menus, strict privacy
                 defaults, and real execution behind every panel.
               </p>
             </div>
-            </ScrollReveal>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {OVERVIEW_CARDS.map((item, idx) => {
                 const Icon = item.icon;
-                const speeds = [14, -12, 18, -16];
+                const dirs: CardDirection[] = ['left', 'bottom', 'bottom', 'right'];
                 return (
-                  <ScrollParallax key={item.title} ySpeed={speeds[idx % speeds.length]} className="h-full">
-                  <ScrollReveal yOffset={28 + idx * 4} className="h-full">
+                  <DirectionalCard
+                    key={item.title}
+                    direction={dirs[idx % dirs.length]}
+                    index={idx}
+                    baseStart={0.08}
+                    span={0.3}
+                    className="h-full"
+                  >
                   <article
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col"
                   >
@@ -435,30 +476,37 @@ export default function HomePage() {
                       </p>
                     </div>
                   </article>
-                  </ScrollReveal>
-                  </ScrollParallax>
+                  </DirectionalCard>
                 );
               })}
             </div>
           </div>
-        </section>
+        </SectionScrollStage>
 
-        {/* Tools Hub Showcase Section */}
-        <section id="tools" aria-labelledby="tools-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
+        {/* Tools Hub Showcase Section (Split Gate Reveal + Alternating Directional Cards) */}
+        <SectionScrollStage id="tools" ariaLabelledBy="tools-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
-            <ScrollReveal yOffset={32}>
+            <SplitGateReveal accent="emerald" start={0.0} end={0.28}>
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
                   <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>LIVE TOOLS HUB</span>
                 </div>
-                <h2
+                <KineticHeading
+                  as="h2"
                   id="tools-heading"
-                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] bg-gradient-to-r from-emerald-300 via-teal-200 to-cyan-300 bg-clip-text text-transparent"
-                >
-                  Real Diagnostics, Intel &amp; Developer Utilities
-                </h2>
+                  start={0.02}
+                  end={0.34}
+                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em]"
+                  segments={[
+                    {
+                      text: 'Real Diagnostics, Intel & Developer Utilities',
+                      className:
+                        'bg-gradient-to-r from-emerald-300 via-teal-200 to-cyan-300 bg-clip-text text-transparent',
+                    },
+                  ]}
+                />
                 <p className="max-w-2xl text-xs sm:text-sm text-zinc-300 leading-relaxed">
                   Run tools directly from the Tools Hub panel or let Mickey AI invoke them
                   automatically during chat—no mock output, no local setup needed.
@@ -474,14 +522,20 @@ export default function HomePage() {
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
-            </ScrollReveal>
+            </SplitGateReveal>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {TOOLS_CATEGORIES.map((cat, idx) => {
                 const Icon = cat.icon;
                 return (
-                  <ScrollParallax key={cat.title} ySpeed={idx % 2 === 0 ? 16 : -16} className="h-full">
-                  <ScrollReveal yOffset={30} className="h-full">
+                  <DirectionalCard
+                    key={cat.title}
+                    direction={idx % 2 === 0 ? 'left' : 'right'}
+                    index={idx}
+                    baseStart={0.12}
+                    span={0.28}
+                    className="h-full"
+                  >
                   <article
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
@@ -530,30 +584,37 @@ export default function HomePage() {
                       </div>
                     </div>
                   </article>
-                  </ScrollReveal>
-                  </ScrollParallax>
+                  </DirectionalCard>
                 );
               })}
             </div>
           </div>
-        </section>
+        </SectionScrollStage>
 
-        {/* AI Lab Showcase Section */}
-        <section id="lab" aria-labelledby="lab-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
+        {/* AI Lab Showcase Section (Split Gate Reveal + Left/Bottom/Right Cards) */}
+        <SectionScrollStage id="lab" ariaLabelledBy="lab-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
-            <ScrollReveal yOffset={32}>
+            <SplitGateReveal accent="violet" start={0.0} end={0.3}>
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-300">
                   <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>EXPERIMENTAL STUDIO // AI LAB</span>
                 </div>
-                <h2
+                <KineticHeading
+                  as="h2"
                   id="lab-heading"
-                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] bg-gradient-to-r from-purple-300 via-violet-200 to-cyan-300 bg-clip-text text-transparent"
-                >
-                  Create, Explore &amp; Experiment Beyond Standard Chat
-                </h2>
+                  start={0.02}
+                  end={0.34}
+                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em]"
+                  segments={[
+                    {
+                      text: 'Create, Explore & Experiment Beyond Standard Chat',
+                      className:
+                        'bg-gradient-to-r from-purple-300 via-violet-200 to-cyan-300 bg-clip-text text-transparent',
+                    },
+                  ]}
+                />
                 <p className="max-w-2xl text-xs sm:text-sm text-zinc-300 leading-relaxed">
                   Step into dedicated creative and research modules engineered right inside the
                   My Mickey AI interface.
@@ -569,15 +630,21 @@ export default function HomePage() {
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
-            </ScrollReveal>
+            </SplitGateReveal>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               {LAB_MODULES.map((mod, idx) => {
                 const Icon = mod.icon;
-                const labSpeeds = [18, -14, 22];
+                const labDirs: CardDirection[] = ['left', 'bottom', 'right'];
                 return (
-                  <ScrollParallax key={mod.code} ySpeed={labSpeeds[idx % labSpeeds.length]} className="h-full">
-                  <ScrollReveal yOffset={30 + idx * 4} className="h-full">
+                  <DirectionalCard
+                    key={mod.code}
+                    direction={labDirs[idx % labDirs.length]}
+                    index={idx}
+                    baseStart={0.14}
+                    span={0.3}
+                    className="h-full"
+                  >
                   <article
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
@@ -620,18 +687,19 @@ export default function HomePage() {
                       </ul>
                     </div>
                   </article>
-                  </ScrollReveal>
-                  </ScrollParallax>
+                  </DirectionalCard>
                 );
               })}
             </div>
+          </div>
+        </SectionScrollStage>
 
-            {/* Dedicated Preview Sections: Pricing, About (Digital Friend Zone), Privacy, Terms & Data Control */}
-            <div className="pt-8 space-y-6">
+        {/* Dedicated Preview Sections: Pricing, About (Digital Friend Zone), Privacy, Terms & Data Control */}
+        <SectionScrollStage endOffset="end 0.65" className="py-8 sm:py-12 px-4 sm:px-6">
+          <div className="mx-auto max-w-6xl space-y-6">
               {/* 1. Pricing & Plans Preview + 2. About Digital Friend Zone Preview */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <ScrollParallax ySpeed={16} className="h-full">
-                <ScrollReveal yOffset={32} className="h-full">
+                <DirectionalCard direction="left" index={0} baseStart={0.04} span={0.3} className="h-full">
                 <article
                   id="pricing-preview"
                   aria-labelledby="pricing-preview-heading"
@@ -650,12 +718,14 @@ export default function HomePage() {
                       <CreditCard className="h-3 w-3" aria-hidden="true" />
                       <span>PRICING &amp; PLANS // 7-DAY FREE TRIAL</span>
                     </div>
-                    <h2
+                    <KineticHeading
+                      as="h2"
                       id="pricing-preview-heading"
+                      start={0.06}
+                      end={0.36}
                       className="text-xl sm:text-2xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.24)]"
-                    >
-                      Flexible Plans Built for Everyday Edge AI
-                    </h2>
+                      segments={[{ text: 'Flexible Plans Built for Everyday Edge AI' }]}
+                    />
                     <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
                       Start with a full-access 7-day free trial and pick the billing cycle that fits
                       your pace — 1 Month ($99), 3 Months ($199), 6 Months ($249), or Best-Value
@@ -673,11 +743,9 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
-                </ScrollReveal>
-                </ScrollParallax>
+                </DirectionalCard>
 
-                <ScrollParallax ySpeed={-16} className="h-full">
-                <ScrollReveal yOffset={36} className="h-full">
+                <DirectionalCard direction="right" index={1} baseStart={0.04} span={0.3} className="h-full">
                 <article
                   id="about-preview"
                   aria-labelledby="about-preview-heading"
@@ -696,12 +764,14 @@ export default function HomePage() {
                       <Building2 className="h-3 w-3" aria-hidden="true" />
                       <span>ABOUT MY MICKEY AI // DIGITAL FRIEND ZONE</span>
                     </div>
-                    <h2
+                    <KineticHeading
+                      as="h2"
                       id="about-preview-heading"
+                      start={0.1}
+                      end={0.4}
                       className="text-xl sm:text-2xl font-bold text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.24)]"
-                    >
-                      12 Years of Crafting Practical, Human-First AI
-                    </h2>
+                      segments={[{ text: '12 Years of Crafting Practical, Human-First AI' }]}
+                    />
                     <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
                       Built on Digital Friend Zone&rsquo;s 12-year legacy of shipping dependable
                       digital products, My Mickey AI strips away complexity to deliver fast,
@@ -720,14 +790,12 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
-                </ScrollReveal>
-                </ScrollParallax>
+                </DirectionalCard>
               </div>
 
               {/* 3. Privacy Policy + 4. Terms of Service + 5. Account & Data Control */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                <ScrollParallax ySpeed={16} className="h-full">
-                <ScrollReveal yOffset={28} className="h-full">
+                <DirectionalCard direction="left" index={0} baseStart={0.28} span={0.28} className="h-full">
                 <article
                   aria-labelledby="privacy-preview-heading"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
@@ -764,11 +832,9 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
-                </ScrollReveal>
-                </ScrollParallax>
+                </DirectionalCard>
 
-                <ScrollParallax ySpeed={-12} className="h-full">
-                <ScrollReveal yOffset={34} className="h-full">
+                <DirectionalCard direction="bottom" index={1} baseStart={0.28} span={0.28} className="h-full">
                 <article
                   aria-labelledby="terms-preview-heading"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
@@ -805,11 +871,9 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
-                </ScrollReveal>
-                </ScrollParallax>
+                </DirectionalCard>
 
-                <ScrollParallax ySpeed={18} className="h-full">
-                <ScrollReveal yOffset={38} className="h-full">
+                <DirectionalCard direction="right" index={2} baseStart={0.28} span={0.28} className="h-full">
                 <article
                   aria-labelledby="data-control-preview-heading"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
@@ -845,13 +909,15 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
-                </ScrollReveal>
-                </ScrollParallax>
+                </DirectionalCard>
               </div>
-            </div>
+          </div>
+        </SectionScrollStage>
 
-            {/* Bottom Launch Callout */}
-            <ScrollReveal yOffset={28} scaleFrom={0.975}>
+        {/* Bottom Launch Callout (Dedicated SectionScrollStage so gate opens 100% before footer) */}
+        <SectionScrollStage endOffset="end 0.92" className="pt-2 pb-14 px-4 sm:px-6">
+          <div className="mx-auto max-w-6xl">
+            <SplitGateReveal accent="cyan" start={0.05} end={0.62}>
             <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 overflow-hidden">
               <div
                 className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/80"
@@ -861,9 +927,13 @@ export default function HomePage() {
                 <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   READY WHEN YOU ARE
                 </div>
-                <h3 className="text-lg sm:text-xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.22)]">
-                  Start using My Mickey AI immediately—no account gate required.
-                </h3>
+                <KineticHeading
+                  as="h3"
+                  start={0.1}
+                  end={0.7}
+                  className="text-lg sm:text-xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.22)]"
+                  segments={[{ text: 'Start using My Mickey AI immediately—no account gate required.' }]}
+                />
                 <p className="text-xs sm:text-sm text-zinc-300">
                   Jump straight into the live chat workspace, Tools Hub, AI Lab, and voice overlay.
                 </p>
@@ -877,13 +947,14 @@ export default function HomePage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
-            </ScrollReveal>
+            </SplitGateReveal>
           </div>
-        </section>
+        </SectionScrollStage>
+        </div>
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm">
+      <footer className="relative z-20 border-t border-white/10 bg-black/35 backdrop-blur-sm">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 flex flex-col gap-6">
           <HomeNewsletterBar />
 
@@ -942,5 +1013,6 @@ export default function HomePage() {
         </div>
       </footer>
     </div>
+    </HomeLenisProvider>
   );
 }

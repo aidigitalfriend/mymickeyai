@@ -1,6 +1,4 @@
 import React from 'react';
-import ScrollParallax from './motion/ScrollParallax';
-import ScrollReveal from './motion/ScrollReveal';
 
 interface StackItem {
   name: string;
@@ -428,7 +426,7 @@ export default function HomeTechMarquee() {
       aria-label="Powered by and built with modern stack"
       className="py-6 sm:py-8 px-4 sm:px-6"
     >
-      <ScrollReveal yOffset={26} scaleFrom={0.975} className="mx-auto max-w-6xl space-y-3.5">
+      <div className="mx-auto max-w-6xl space-y-3.5">
         <div className="flex items-center justify-center gap-3">
           <span
             className="h-[1px] w-10 sm:w-16 bg-gradient-to-r from-transparent to-cyan-400/50"
@@ -443,21 +441,15 @@ export default function HomeTechMarquee() {
           />
         </div>
 
-        <ScrollParallax ySpeed={10} tiltDeg={2.2}>
-          <div className="relative rounded-2xl border border-white/10 bg-black/15 backdrop-blur-[2px] py-4 px-2 sm:px-3 space-y-3 shadow-[0_14px_38px_rgba(0,0,0,0.4)] overflow-hidden">
-            <div
-              className="pointer-events-none absolute top-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/65 via-violet-400/45 to-[#00ff88]/65"
-              aria-hidden="true"
-            />
-            <ScrollParallax ySpeed={0} xSpeed={-24}>
-              <MarqueeRow items={ROW_1_STACK} direction="left" />
-            </ScrollParallax>
-            <ScrollParallax ySpeed={0} xSpeed={24}>
-              <MarqueeRow items={ROW_2_STACK} direction="right" />
-            </ScrollParallax>
-          </div>
-        </ScrollParallax>
-      </ScrollReveal>
+        <div className="relative rounded-2xl border border-white/10 bg-black/15 backdrop-blur-[2px] py-4 px-2 sm:px-3 space-y-3 shadow-[0_14px_38px_rgba(0,0,0,0.4)] overflow-hidden">
+          <div
+            className="pointer-events-none absolute top-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/65 via-violet-400/45 to-[#00ff88]/65"
+            aria-hidden="true"
+          />
+          <MarqueeRow items={ROW_1_STACK} direction="left" />
+          <MarqueeRow items={ROW_2_STACK} direction="right" />
+        </div>
+      </div>
     </section>
   );
 }
