@@ -1,9 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { User, Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle, UserPlus } from 'lucide-react';
 import StandaloneHudShell from '../_components/StandaloneHudShell';
+import { clearUserMeCache } from '@/contexts/SubscriptionContext';
+
+function getSafeNextPath(): string {
+  if (typeof window === 'undefined') return '/dashboard';
+  const raw = new URLSearchParams(window.location.search).get('next') || '';
+  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/dashboard';
+}
 
 export default function SignupPage() {
   const [name, setName] = useState('');
@@ -14,6 +21,11 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [nextPath, setNextPath] = useState('/dashboard');
+
+  useEffect(() => {
+    setNextPath(getSafeNextPath());
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,10 +57,12 @@ export default function SignupPage() {
         setLoading(false);
         return;
       }
-      setSuccess(data.message || 'Account created cleanly. Redirecting to My Mickey AI...');
+      clearUserMeCache();
+      setSuccess(data.message || 'Account created cleanly. Redirecting...');
+      const target = getSafeNextPath();
       setTimeout(() => {
-        window.location.href = '/';
-      }, 1000);
+        window.location.href = target;
+      }, 750);
     } catch {
       setError('Unable to reach the registration service. Please try again shortly.');
     } finally {
@@ -187,7 +201,10 @@ export default function SignupPage() {
 
       <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
         <span>Already have an account?</span>
-        <Link href="/login" className="text-cyan-300 hover:text-cyan-200 font-bold transition-colors">
+        <Link
+          href={nextPath !== '/dashboard' ? `/login?next=${encodeURIComponent(nextPath)}` : '/login'}
+          className="text-cyan-300 hover:text-cyan-200 font-bold transition-colors"
+        >
           Sign in
         </Link>
       </div>

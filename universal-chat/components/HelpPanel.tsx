@@ -146,6 +146,18 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
     }
   }, [isOpen, activeView, renderedView, closeOverlayView]);
 
+  // Support deep-link opening of Tools Hub or AI Lab from /dashboard
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const view = (event as CustomEvent<{ view?: HelpViewId }>).detail?.view;
+      if (view === 'tools' || view === 'lab') {
+        openView(view);
+      }
+    };
+    window.addEventListener('mickey:open-help-view', handler);
+    return () => window.removeEventListener('mickey:open-help-view', handler);
+  }, [openView]);
+
   // Handle browser Back button (popstate) cleanly inside the app
   useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {

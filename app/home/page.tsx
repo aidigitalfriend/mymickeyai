@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import HomeNavActions from './HomeNavActions';
 import {
   ArrowRight,
   Brain,
@@ -193,7 +194,7 @@ export default function HomePage() {
 
           <nav
             aria-label="Primary Navigation"
-            className="hidden md:flex items-center gap-6 text-[11px] uppercase tracking-[0.16em] text-slate-300"
+            className="hidden md:flex items-center gap-5 text-[11px] uppercase tracking-[0.16em] text-slate-300"
           >
             <a href="#home" className="hover:text-cyan-300 transition-colors">
               Home
@@ -204,6 +205,9 @@ export default function HomePage() {
             <a href="#lab" className="hover:text-cyan-300 transition-colors">
               AI Lab
             </a>
+            <Link href="/pricing" className="hover:text-cyan-300 transition-colors">
+              Pricing
+            </Link>
             <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
               Privacy
             </Link>
@@ -212,13 +216,7 @@ export default function HomePage() {
             </Link>
           </nav>
 
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-cyan-400/50 bg-[#03131e]/95 text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-200 hover:border-cyan-300 hover:bg-cyan-500/20 hover:text-white shadow-[0_0_18px_rgba(0,240,255,0.16)] transition-all shrink-0"
-          >
-            <span>Open App</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+          <HomeNavActions />
         </div>
 
         {/* Mobile compact nav strip */}
@@ -235,6 +233,15 @@ export default function HomePage() {
           <a href="#lab" className="hover:text-cyan-300 transition-colors shrink-0">
             AI Lab
           </a>
+          <Link href="/pricing" className="hover:text-cyan-300 transition-colors shrink-0">
+            Pricing
+          </Link>
+          <Link href="/dashboard" className="hover:text-emerald-300 transition-colors shrink-0">
+            Dashboard
+          </Link>
+          <Link href="/login" className="hover:text-cyan-300 transition-colors shrink-0">
+            Login
+          </Link>
           <Link href="/privacy" className="hover:text-cyan-300 transition-colors shrink-0">
             Privacy
           </Link>
@@ -640,6 +647,12 @@ export default function HomePage() {
             >
               <Link href="/" className="text-cyan-300 hover:text-white transition-colors font-semibold">
                 Open App
+              </Link>
+              <Link href="/pricing" className="hover:text-cyan-300 transition-colors">
+                Pricing
+              </Link>
+              <Link href="/dashboard" className="hover:text-emerald-300 transition-colors">
+                Dashboard
               </Link>
               <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
                 Privacy Policy

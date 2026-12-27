@@ -1,0 +1,648 @@
+const TEXT_ENCODER = new TextEncoder();
+
+export const AUTH_COOKIE_NAME = 'mymickey_auth';
+
+export type EnvMap = Record<string, unknown>;
+
+export interface D1PreparedStatementLike {
+  bind: (...values: unknown[]) => D1PreparedStatementLike;
+  first: <T = Record<string, unknown>>() => Promise<T | null>;
+  run: () => Promise<{ success?: boolean }>;
+}
+
+export interface D1DatabaseLike {
+  prepare: (query: string) => D1PreparedStatementLike;
+}
+
+export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'canceled' | 'inactive';
+
+export interface AuthenticatedUser {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+}
+
+export interface SubscriptionRecord {
+  id: string;
+  user_id: string;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+  plan_name: string;
+  status: SubscriptionStatus;
+  current_period_end: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UserSubscriptionContext {
+  authenticated: boolean;
+  billingConfigured: boolean;
+  user: AuthenticatedUser | null;
+  subscription: SubscriptionRecord | null;
+  isSubscribed: boolean;
+  plan_name: string;
+  status: SubscriptionStatus;
+  current_period_end: string | null;
+  hasBillingPortal: boolean;
+}
+
+function getEnvValue(env: EnvMap, name: string): string | undefined {
+  const fromCf = env[name];
+  if (typeof fromCf === 'string' && fromCf.trim().length > 0) return fromCf.trim();
+  const fromProcess = typeof process !== 'undefined' ? process.env?.[name] : undefined;
+  if (typeof fromProcess === 'string' && fromProcess.trim().length > 0) return fromProcess.trim();
+  return undefined;
+}
+
+export function getD1Database(env: EnvMap): D1DatabaseLike | null {
+  return env.DB && typeof (env.DB as D1DatabaseLike).prepare === 'function'
+    ? (env.DB as D1DatabaseLike)
+    : null;
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', TEXT_ENCODER.encode(value));
+  return toHex(new Uint8Array(digest));
+}
+
+function timingSafeEqualString(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function readCookie(request: Request, cookieName: string): string | null {
+  const header = request.headers.get('cookie') || '';
+  if (!header) return null;
+  const parts = header.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(`${cookieName}=`)) {
+      try {
+        return decodeURIComponent(trimmed.slice(cookieName.length + 1));
+      } catch {
+        return trimmed.slice(cookieName.length + 1);
+      }
+    }
+  }
+  return null;
+}
+
+function jsonResponse(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function normalizeSubscriptionStatus(raw: unknown): SubscriptionStatus {
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (value === 'active') return 'active';
+  if (value === 'trialing') return 'trialing';
+  if (value === 'past_due' || value === 'unpaid') return 'past_due';
+  if (value === 'canceled' || value === 'cancelled') return 'canceled';
+  return 'inactive';
+}
+
+function unixSecondsToIso(val: unknown): string | null {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return new Date(num * 1000).toISOString();
+}
+
+export async function getAuthenticatedUserWithSubscription(
+  request: Request,
+  env: EnvMap,
+): Promise<UserSubscriptionContext> {
+  const billingConfigured = Boolean(
+    getEnvValue(env, 'STRIPE_SECRET_KEY') && getEnvValue(env, 'STRIPE_PRICE_ID_PRO'),
+  );
+  const empty: UserSubscriptionContext = {
+    authenticated: false,
+    billingConfigured,
+    user: null,
+    subscription: null,
+    isSubscribed: false,
+    plan_name: 'free',
+    status: 'inactive',
+    current_period_end: null,
+    hasBillingPortal: false,
+  };
+
+  const db = getD1Database(env);
+  if (!db) return empty;
+
+  const rawToken = readCookie(request, AUTH_COOKIE_NAME);
+  if (!rawToken || rawToken.length < 16 || rawToken.length > 256) return empty;
+
+  try {
+    const tokenHash = await sha256Hex(rawToken);
+    const nowIso = new Date().toISOString();
+    const row = await db
+      .prepare(
+        `SELECT u.id, u.email, u.name, u.role
+         FROM sessions s
+         INNER JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = ? AND s.expires_at > ?
+         LIMIT 1`,
+      )
+      .bind(tokenHash, nowIso)
+      .first<AuthenticatedUser>();
+
+    if (!row || !row.id) return empty;
+
+    let sub: SubscriptionRecord | null = null;
+    try {
+      sub = await db
+        .prepare(
+          `SELECT id, user_id, stripe_customer_id, stripe_subscription_id, plan_name, status, current_period_end, created_at, updated_at
+           FROM subscriptions
+           WHERE user_id = ?
+           ORDER BY
+             CASE WHEN status IN ('active', 'trialing') THEN 0 ELSE 1 END,
+             updated_at DESC
+           LIMIT 1`,
+        )
+        .bind(row.id)
+        .first<SubscriptionRecord>();
+    } catch {
+      sub = null;
+    }
+
+    const status = normalizeSubscriptionStatus(sub?.status);
+    const isSubscribed = status === 'active' || status === 'trialing';
+    const planName = sub?.plan_name || (isSubscribed ? 'Mickey AI Pro' : 'free');
+
+    return {
+      authenticated: true,
+      billingConfigured,
+      user: {
+        id: row.id,
+        email: row.email,
+        name: row.name || row.email.split('@')[0],
+        role: row.role || 'user',
+      },
+      subscription: sub,
+      isSubscribed,
+      plan_name: planName,
+      status,
+      current_period_end: sub?.current_period_end || null,
+      hasBillingPortal: Boolean(sub?.stripe_customer_id),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export async function handleAuthLogout(
+  request: Request,
+  env: EnvMap,
+  isHttps: boolean,
+): Promise<Response> {
+  const db = getD1Database(env);
+  const rawToken = readCookie(request, AUTH_COOKIE_NAME);
+  if (db && rawToken) {
+    try {
+      const tokenHash = await sha256Hex(rawToken);
+      await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
+    } catch {
+      // Ignore cleanup failures on logout
+    }
+  }
+  const secureFlag = isHttps ? '; Secure' : '';
+  const res = jsonResponse({ success: true, message: 'Signed out cleanly.' });
+  res.headers.append(
+    'Set-Cookie',
+    `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`,
+  );
+  return res;
+}
+
+export async function handleUserMe(request: Request, env: EnvMap): Promise<Response> {
+  const ctx = await getAuthenticatedUserWithSubscription(request, env);
+  return jsonResponse({
+    authenticated: ctx.authenticated,
+    billingConfigured: ctx.billingConfigured,
+    user: ctx.user,
+    isSubscribed: ctx.isSubscribed,
+    plan_name: ctx.plan_name,
+    status: ctx.status,
+    current_period_end: ctx.current_period_end,
+    hasBillingPortal: ctx.hasBillingPortal,
+  });
+}
+
+export async function handleBillingCheckout(
+  request: Request,
+  env: EnvMap,
+  origin: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const ctx = await getAuthenticatedUserWithSubscription(request, env);
+  if (!ctx.authenticated || !ctx.user) {
+    return jsonResponse(
+      { error: 'Please sign in to subscribe to My Mickey AI.', code: 'AUTH_REQUIRED' },
+      401,
+    );
+  }
+
+  const stripeSecret = getEnvValue(env, 'STRIPE_SECRET_KEY');
+  const priceId = getEnvValue(env, 'STRIPE_PRICE_ID_PRO');
+  if (!stripeSecret || !priceId) {
+    return jsonResponse(
+      { error: 'Billing setup pending', code: 'BILLING_PENDING' },
+      503,
+    );
+  }
+
+  const planName =
+    typeof body.planName === 'string' && body.planName.trim().length > 0
+      ? body.planName.trim().slice(0, 64)
+      : 'Mickey AI Pro';
+
+  const params = new URLSearchParams();
+  params.set('mode', 'subscription');
+  params.set('line_items[0][price]', priceId);
+  params.set('line_items[0][quantity]', '1');
+  params.set('success_url', `${origin}/payment/success?session_id={CHECKOUT_SESSION_ID}`);
+  params.set('cancel_url', `${origin}/payment/cancel`);
+  params.set('client_reference_id', ctx.user.id);
+  params.set('metadata[user_id]', ctx.user.id);
+  params.set('metadata[plan_name]', planName);
+  params.set('subscription_data[metadata][user_id]', ctx.user.id);
+  params.set('subscription_data[metadata][plan_name]', planName);
+  params.set('allow_promotion_codes', 'true');
+
+  if (ctx.subscription?.stripe_customer_id) {
+    params.set('customer', ctx.subscription.stripe_customer_id);
+  } else {
+    params.set('customer_email', ctx.user.email);
+  }
+
+  try {
+    const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${stripeSecret}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      url?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok || !data.url) {
+      return jsonResponse(
+        { error: 'Unable to initialize checkout right now. Please try again shortly.' },
+        502,
+      );
+    }
+    return jsonResponse({
+      success: true,
+      url: data.url,
+      sessionId: data.id || null,
+    });
+  } catch {
+    return jsonResponse(
+      { error: 'Billing service is temporarily unreachable. Please try again shortly.' },
+      502,
+    );
+  }
+}
+
+export async function handleBillingPortal(
+  request: Request,
+  env: EnvMap,
+  origin: string,
+): Promise<Response> {
+  const ctx = await getAuthenticatedUserWithSubscription(request, env);
+  if (!ctx.authenticated || !ctx.user) {
+    return jsonResponse(
+      { error: 'Please sign in to manage billing.', code: 'AUTH_REQUIRED' },
+      401,
+    );
+  }
+
+  const stripeSecret = getEnvValue(env, 'STRIPE_SECRET_KEY');
+  if (!stripeSecret) {
+    return jsonResponse(
+      { error: 'Billing setup pending', code: 'BILLING_PENDING' },
+      503,
+    );
+  }
+
+  const customerId = ctx.subscription?.stripe_customer_id;
+  if (!customerId) {
+    return jsonResponse(
+      { error: 'No active billing profile found yet. Choose a plan to get started.' },
+      400,
+    );
+  }
+
+  const params = new URLSearchParams();
+  params.set('customer', customerId);
+  params.set('return_url', `${origin}/dashboard`);
+
+  try {
+    const res = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${stripeSecret}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+    });
+    const data = (await res.json().catch(() => ({}))) as { url?: string };
+    if (!res.ok || !data.url) {
+      return jsonResponse(
+        { error: 'Unable to open the billing portal right now. Please try again shortly.' },
+        502,
+      );
+    }
+    return jsonResponse({ success: true, url: data.url });
+  } catch {
+    return jsonResponse(
+      { error: 'Billing portal is temporarily unreachable. Please try again shortly.' },
+      502,
+    );
+  }
+}
+
+async function verifyStripeWebhookSignature(
+  rawBody: string,
+  signatureHeader: string,
+  webhookSecret: string,
+): Promise<boolean> {
+  if (!signatureHeader || !webhookSecret) return false;
+  const parts = signatureHeader.split(',').map((p) => p.trim());
+  let timestamp = '';
+  const signatures: string[] = [];
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (key === 't') timestamp = val;
+    if (key === 'v1' && val) signatures.push(val);
+  }
+  if (!timestamp || signatures.length === 0) return false;
+
+  const tsNum = Number(timestamp);
+  if (!Number.isFinite(tsNum)) return false;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSec - tsNum) > 300) return false;
+
+  const signedPayload = `${timestamp}.${rawBody}`;
+  const key = await crypto.subtle.importKey(
+    'raw',
+    TEXT_ENCODER.encode(webhookSecret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const sigBytes = await crypto.subtle.sign('HMAC', key, TEXT_ENCODER.encode(signedPayload));
+  const expectedHex = toHex(new Uint8Array(sigBytes));
+
+  return signatures.some((sig) => timingSafeEqualString(sig.toLowerCase(), expectedHex.toLowerCase()));
+}
+
+async function upsertSubscriptionRow(
+  db: D1DatabaseLike,
+  params: {
+    userId: string | null;
+    stripeCustomerId: string | null;
+    stripeSubscriptionId: string | null;
+    planName: string;
+    status: SubscriptionStatus;
+    currentPeriodEnd: string | null;
+  },
+): Promise<void> {
+  const now = new Date().toISOString();
+
+  // Attempt to locate existing record by stripe_subscription_id, stripe_customer_id, or user_id
+  let existing: { id: string; user_id: string } | null = null;
+  if (params.stripeSubscriptionId) {
+    existing = await db
+      .prepare('SELECT id, user_id FROM subscriptions WHERE stripe_subscription_id = ? LIMIT 1')
+      .bind(params.stripeSubscriptionId)
+      .first<{ id: string; user_id: string }>();
+  }
+  if (!existing && params.stripeCustomerId) {
+    existing = await db
+      .prepare('SELECT id, user_id FROM subscriptions WHERE stripe_customer_id = ? ORDER BY updated_at DESC LIMIT 1')
+      .bind(params.stripeCustomerId)
+      .first<{ id: string; user_id: string }>();
+  }
+  if (!existing && params.userId) {
+    existing = await db
+      .prepare('SELECT id, user_id FROM subscriptions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1')
+      .bind(params.userId)
+      .first<{ id: string; user_id: string }>();
+  }
+
+  if (existing) {
+    await db
+      .prepare(
+        `UPDATE subscriptions
+         SET stripe_customer_id = COALESCE(?, stripe_customer_id),
+             stripe_subscription_id = COALESCE(?, stripe_subscription_id),
+             plan_name = ?,
+             status = ?,
+             current_period_end = COALESCE(?, current_period_end),
+             updated_at = ?
+         WHERE id = ?`,
+      )
+      .bind(
+        params.stripeCustomerId,
+        params.stripeSubscriptionId,
+        params.planName,
+        params.status,
+        params.currentPeriodEnd,
+        now,
+        existing.id,
+      )
+      .run();
+    return;
+  }
+
+  if (!params.userId) return;
+
+  await db
+    .prepare(
+      `INSERT INTO subscriptions (id, user_id, stripe_customer_id, stripe_subscription_id, plan_name, status, current_period_end, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      params.userId,
+      params.stripeCustomerId,
+      params.stripeSubscriptionId,
+      params.planName,
+      params.status,
+      params.currentPeriodEnd,
+      now,
+      now,
+    )
+    .run();
+}
+
+export async function handleBillingWebhook(request: Request, env: EnvMap): Promise<Response> {
+  const webhookSecret = getEnvValue(env, 'STRIPE_WEBHOOK_SECRET');
+  if (!webhookSecret) {
+    return jsonResponse({ error: 'Billing setup pending' }, 503);
+  }
+  const db = getD1Database(env);
+  if (!db) {
+    return jsonResponse({ error: 'Database unavailable.' }, 503);
+  }
+
+  const rawBody = await request.text();
+  const sigHeader = request.headers.get('stripe-signature') || '';
+  const valid = await verifyStripeWebhookSignature(rawBody, sigHeader, webhookSecret);
+  if (!valid) {
+    return jsonResponse({ error: 'Invalid webhook signature.' }, 400);
+  }
+
+  let event: { type?: string; data?: { object?: Record<string, unknown> } };
+  try {
+    event = JSON.parse(rawBody) as { type?: string; data?: { object?: Record<string, unknown> } };
+  } catch {
+    return jsonResponse({ error: 'Malformed webhook payload.' }, 400);
+  }
+
+  const eventType = event.type || '';
+  const obj = event.data?.object || {};
+  const metadata = (obj.metadata && typeof obj.metadata === 'object'
+    ? obj.metadata
+    : {}) as Record<string, unknown>;
+  const stripeSecret = getEnvValue(env, 'STRIPE_SECRET_KEY');
+
+  try {
+    if (eventType === 'checkout.session.completed') {
+      const userId =
+        (typeof obj.client_reference_id === 'string' && obj.client_reference_id.trim()) ||
+        (typeof metadata.user_id === 'string' && metadata.user_id.trim()) ||
+        null;
+      const customerId = typeof obj.customer === 'string' ? obj.customer : null;
+      const subscriptionId = typeof obj.subscription === 'string' ? obj.subscription : null;
+      let planName =
+        typeof metadata.plan_name === 'string' && metadata.plan_name.trim()
+          ? metadata.plan_name.trim()
+          : 'Mickey AI Pro';
+      let status: SubscriptionStatus = 'active';
+      let currentPeriodEnd: string | null = null;
+
+      // Optionally enrich exact period end and status from Stripe Subscription object
+      if (stripeSecret && subscriptionId) {
+        try {
+          const subRes = await fetch(
+            `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+            { headers: { Authorization: `Bearer ${stripeSecret}` } },
+          );
+          if (subRes.ok) {
+            const subData = (await subRes.json()) as {
+              status?: string;
+              current_period_end?: number;
+              metadata?: Record<string, string>;
+            };
+            status = normalizeSubscriptionStatus(subData.status || 'active');
+            currentPeriodEnd = unixSecondsToIso(subData.current_period_end);
+            if (subData.metadata?.plan_name) planName = subData.metadata.plan_name;
+          }
+        } catch {
+          // Fall back to active status from checkout completion
+        }
+      }
+
+      await upsertSubscriptionRow(db, {
+        userId,
+        stripeCustomerId: customerId,
+        stripeSubscriptionId: subscriptionId,
+        planName,
+        status,
+        currentPeriodEnd,
+      });
+    } else if (eventType === 'customer.subscription.updated') {
+      const subscriptionId = typeof obj.id === 'string' ? obj.id : null;
+      const customerId = typeof obj.customer === 'string' ? obj.customer : null;
+      const userId = typeof metadata.user_id === 'string' ? metadata.user_id.trim() : null;
+      const planName =
+        typeof metadata.plan_name === 'string' && metadata.plan_name.trim()
+          ? metadata.plan_name.trim()
+          : 'Mickey AI Pro';
+      const status = normalizeSubscriptionStatus(obj.status);
+      const currentPeriodEnd = unixSecondsToIso(obj.current_period_end);
+
+      await upsertSubscriptionRow(db, {
+        userId,
+        stripeCustomerId: customerId,
+        stripeSubscriptionId: subscriptionId,
+        planName,
+        status,
+        currentPeriodEnd,
+      });
+    } else if (eventType === 'customer.subscription.deleted') {
+      const subscriptionId = typeof obj.id === 'string' ? obj.id : null;
+      const customerId = typeof obj.customer === 'string' ? obj.customer : null;
+      const userId = typeof metadata.user_id === 'string' ? metadata.user_id.trim() : null;
+      const planName =
+        typeof metadata.plan_name === 'string' && metadata.plan_name.trim()
+          ? metadata.plan_name.trim()
+          : 'Mickey AI Pro';
+      const currentPeriodEnd = unixSecondsToIso(obj.current_period_end);
+
+      await upsertSubscriptionRow(db, {
+        userId,
+        stripeCustomerId: customerId,
+        stripeSubscriptionId: subscriptionId,
+        planName,
+        status: 'canceled',
+        currentPeriodEnd,
+      });
+    }
+  } catch {
+    return jsonResponse({ error: 'Unable to record subscription update.' }, 500);
+  }
+
+  return jsonResponse({ received: true });
+}
+
+/**
+ * Lightweight server-side subscription gate enforced on execution endpoints
+ * whenever Stripe billing is configured (STRIPE_SECRET_KEY is present).
+ */
+export async function enforceSubscriptionGateIfConfigured(
+  request: Request,
+  env: EnvMap,
+): Promise<Response | null> {
+  if (!getEnvValue(env, 'STRIPE_SECRET_KEY')) {
+    return null;
+  }
+  const ctx = await getAuthenticatedUserWithSubscription(request, env);
+  if (ctx.isSubscribed) {
+    return null;
+  }
+  return jsonResponse(
+    {
+      error: 'An active My Mickey AI subscription is required to use this feature.',
+      code: 'SUBSCRIPTION_REQUIRED',
+      authenticated: ctx.authenticated,
+    },
+    402,
+  );
+}

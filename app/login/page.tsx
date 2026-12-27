@@ -1,9 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Lock, Mail, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
 import StandaloneHudShell from '../_components/StandaloneHudShell';
+import { clearUserMeCache } from '@/contexts/SubscriptionContext';
+
+function getSafeNextPath(): string {
+  if (typeof window === 'undefined') return '/dashboard';
+  const raw = new URLSearchParams(window.location.search).get('next') || '';
+  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/dashboard';
+}
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -12,6 +19,11 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [nextPath, setNextPath] = useState('/dashboard');
+
+  useEffect(() => {
+    setNextPath(getSafeNextPath());
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,10 +47,12 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
+      clearUserMeCache();
       setSuccess(data.message || `Signed in as ${data.user?.email || cleanEmail}. Redirecting...`);
+      const target = getSafeNextPath();
       setTimeout(() => {
-        window.location.href = '/';
-      }, 900);
+        window.location.href = target;
+      }, 700);
     } catch {
       setError('Unable to reach the authentication service. Please try again shortly.');
     } finally {
@@ -133,7 +147,10 @@ export default function LoginPage() {
 
       <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
         <span>New to My Mickey AI?</span>
-        <Link href="/signup" className="text-cyan-300 hover:text-cyan-200 font-bold transition-colors">
+        <Link
+          href={nextPath !== '/dashboard' ? `/signup?next=${encodeURIComponent(nextPath)}` : '/signup'}
+          className="text-cyan-300 hover:text-cyan-200 font-bold transition-colors"
+        >
           Create account
         </Link>
       </div>

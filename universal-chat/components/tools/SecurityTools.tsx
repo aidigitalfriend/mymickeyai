@@ -22,6 +22,7 @@ import {
   type ApiErrorStatus,
 } from './toolTypes';
 import { HudCard, CopyButton, DownloadButton, DataSourceStrip, ApiErrorCard, RadialGauge } from './toolComponents';
+import { checkClientSubscriptionAccess } from '../../../contexts/SubscriptionContext';
 
 interface ToolFailureState {
   status: ApiErrorStatus;
@@ -415,6 +416,9 @@ export const SpfCheckerTool: React.FC = () => {
     const cleaned = sanitizeTargetHost(targetRaw ?? domain);
     if (!isValidDomain(cleaned)) {
       setError('Enter a valid domain name (e.g., google.com or cloudflare.com).');
+      return;
+    }
+    if (!(await checkClientSubscriptionAccess('Tools Hub'))) {
       return;
     }
     setError('');

@@ -397,6 +397,11 @@ export function downloadTextFile(filename: string, content: string, mime = 'text
   URL.revokeObjectURL(url);
 }
 
+import {
+  checkClientSubscriptionAccess,
+  triggerSubscriptionRequiredModal,
+} from '../../../contexts/SubscriptionContext';
+
 export type ApiErrorStatus = 'MISSING_ENV' | 'UNAVAILABLE' | 'LIVE_API_ERROR';
 
 export type ApiCallResult<T> =
@@ -407,10 +412,14 @@ async function parseApiError(res: Response): Promise<{ ok: false; status: ApiErr
   try {
     const body = (await res.json()) as {
       status?: string;
+      code?: string;
       error?: string;
       message?: string;
       missingEnv?: string[];
     };
+    if (res.status === 402 || body.code === 'SUBSCRIPTION_REQUIRED') {
+      triggerSubscriptionRequiredModal('this feature');
+    }
     const rawStatus = body.status;
     const status: ApiErrorStatus =
       rawStatus === 'MISSING_ENV'
@@ -436,11 +445,24 @@ async function parseApiError(res: Response): Promise<{ ok: false; status: ApiErr
 }
 
 export async function apiPost<T>(endpoint: string, payload: Record<string, unknown>, timeoutMs = 15000): Promise<ApiCallResult<T>> {
+  if (endpoint.startsWith('/api/tools/') || endpoint.startsWith('/api/lab/')) {
+    const label = endpoint.startsWith('/api/lab/') ? 'AI Lab' : 'Tools Hub';
+    const allowed = await checkClientSubscriptionAccess(label);
+    if (!allowed) {
+      return {
+        ok: false,
+        status: 'UNAVAILABLE',
+        error: 'Subscription required to run this feature.',
+        httpStatus: 402,
+      };
+    }
+  }
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: controller.signal,
@@ -460,10 +482,22 @@ export async function apiPost<T>(endpoint: string, payload: Record<string, unkno
 }
 
 export async function apiGet<T>(endpoint: string, timeoutMs = 15000): Promise<ApiCallResult<T>> {
+  if (endpoint.startsWith('/api/tools/') || endpoint.startsWith('/api/lab/')) {
+    const label = endpoint.startsWith('/api/lab/') ? 'AI Lab' : 'Tools Hub';
+    const allowed = await checkClientSubscriptionAccess(label);
+    if (!allowed) {
+      return {
+        ok: false,
+        status: 'UNAVAILABLE',
+        error: 'Subscription required to run this feature.',
+        httpStatus: 402,
+      };
+    }
+  }
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(endpoint, { signal: controller.signal });
+    const res = await fetch(endpoint, { credentials: 'include', signal: controller.signal });
     if (!res.ok) return await parseApiError(res);
     return { ok: true, data: (await res.json()) as T };
   } catch (err) {

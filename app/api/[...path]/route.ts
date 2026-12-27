@@ -5,6 +5,14 @@ import {
   executeExtendedMickeyTool,
   isExtendedMickeyTool,
 } from '../lib/mickey-tools';
+import {
+  enforceSubscriptionGateIfConfigured,
+  handleAuthLogout,
+  handleBillingCheckout,
+  handleBillingPortal,
+  handleBillingWebhook,
+  handleUserMe,
+} from '../lib/auth-billing';
 
 export const dynamic = 'force-dynamic';
 
@@ -4368,6 +4376,23 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     }
   }
 
+  // Logout, authenticated user profile + D1 subscription state, and Stripe billing endpoints
+  if (path === '/api/auth/logout' && request.method === 'POST') {
+    return handleAuthLogout(request, env, url.protocol === 'https:');
+  }
+  if (path === '/api/user/me' && request.method === 'GET') {
+    return handleUserMe(request, env);
+  }
+  if (path === '/api/billing/checkout' && request.method === 'POST') {
+    return handleBillingCheckout(request, env, url.origin, await readJson(request));
+  }
+  if (path === '/api/billing/portal' && request.method === 'POST') {
+    return handleBillingPortal(request, env, url.origin);
+  }
+  if (path === '/api/billing/webhook' && request.method === 'POST') {
+    return handleBillingWebhook(request, env);
+  }
+
   if (path === '/api/health' || path === '/api/status' || path === '/api/stats') {
     const since = Date.now() - 24 * 60 * 60 * 1000;
     const recent = memoryStore.metrics.filter(m => m.createdAt >= since);
@@ -4738,6 +4763,8 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     /^\/api\/agent\/[^/]+\/(chat|code|images|search)-stream$/.test(path)
   ) {
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+    const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
+    if (gateDenied) return gateDenied;
     return handleChat(request, env, await readJson(request));
   }
 
@@ -4745,6 +4772,8 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   const REALTIME_VOICES = new Set(['alloy', 'echo', 'shimmer', 'ash', 'ballad', 'coral', 'sage', 'verse']);
   const realtimeMatch = path.match(/^\/api\/agent\/([^/]+)\/realtime\/token$/);
   if ((realtimeMatch || path === '/api/realtime/session') && request.method === 'POST') {
+    const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
+    if (gateDenied) return gateDenied;
     const openaiKey = getEnv(env, 'OPENAI_API_KEY');
     if (!openaiKey) {
       return missingEnvResponse(['OPENAI_API_KEY'], 'OPENAI_API_KEY is required for live realtime voice sessions.');
@@ -5083,6 +5112,8 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   }
 
   if (path === '/api/media/generate-image' && request.method === 'POST') {
+    const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
+    if (gateDenied) return gateDenied;
     const body = await readJson(request);
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 1000) : '';
     if (!prompt) return json({ error: 'A prompt is required.' }, 400);
@@ -5097,6 +5128,8 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   }
 
   if (path === '/api/media/generate-video' && request.method === 'POST') {
+    const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
+    if (gateDenied) return gateDenied;
     const body = await readJson(request);
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 800) : '';
     if (!prompt) return json({ error: 'A prompt is required.' }, 400);
@@ -5465,6 +5498,8 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
 
   // Tools endpoints (/api/tools/*) — real upstream calls or honest MISSING_ENV / UNAVAILABLE
   if (path.startsWith('/api/tools/')) {
+    const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
+    if (gateDenied) return gateDenied;
     const validDomainRe = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/;
     const validIpv4Re = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
     const validIpv6Re = /^[0-9a-fA-F:]{2,39}$/;
@@ -6786,6 +6821,8 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
 
   // NASA Space Explorer endpoint (GET or POST /api/lab/nasa) — uses NASA_API_KEY or public DEMO_KEY
   if (path === '/api/lab/nasa' && (request.method === 'GET' || request.method === 'POST')) {
+    const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
+    if (gateDenied) return gateDenied;
     const body = request.method === 'POST' ? await readJson(request) : {};
     const rawFeed = String(url.searchParams.get('feed') || body.feed || 'apod').toLowerCase();
     const feed: 'apod' | 'neo' | 'mars' = rawFeed === 'neo' ? 'neo' : rawFeed === 'mars' ? 'mars' : 'apod';
@@ -6920,6 +6957,8 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
 
   // AI Lab endpoints (/api/lab/*) — real upstream providers or honest MISSING_ENV / UNAVAILABLE
   if (path.startsWith('/api/lab/') && request.method === 'POST') {
+    const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
+    if (gateDenied) return gateDenied;
     const body = await readJson(request);
     const geminiKey = getEnv(env, 'GEMINI_API_KEY');
     const openaiKey = getEnv(env, 'OPENAI_API_KEY');

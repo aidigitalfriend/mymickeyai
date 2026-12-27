@@ -25,6 +25,7 @@ import {
   extractAndSaveMemoriesFromMessage,
   upsertMemoryItem,
 } from './services/unifiedMemoryStore';
+import { checkClientSubscriptionAccess } from '../contexts/SubscriptionContext';
 
 const SETTINGS_STORAGE_PREFIX = 'mickey_neural_settings_v1:';
 
@@ -499,9 +500,27 @@ const App: React.FC<AppProps> = ({
 
   const activeSession = sessions.find(s => s.active) || sessions[0];
 
+  // Support deep-linking from /dashboard (?panel=tools or ?panel=lab)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const panel = new URLSearchParams(window.location.search).get('panel');
+    if (panel === 'tools' || panel === 'lab') {
+      setIsOverlayActive(false);
+      setIsHelpPanelOpen(true);
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('mickey:open-help-view', { detail: { view: panel } }));
+      }, 60);
+    }
+  }, []);
+
   const handleSend = async (text: string, imageData?: ImageData) => {
     if (isThinking) {
       console.log('[Chat] Blocked - already processing a request');
+      return;
+    }
+
+    const allowed = await checkClientSubscriptionAccess('AI Chat');
+    if (!allowed) {
       return;
     }
 
