@@ -590,10 +590,10 @@ export default function DashboardPage() {
                   <UserIcon size={22} />
                 </div>
                 <div className="space-y-2">
-                  <h1 className="text-xl sm:text-2xl font-bold text-[#e2f1ff]">
+                  <h1 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent">
                     Sign In to View Your Dashboard
                   </h1>
-                  <p className="text-xs text-slate-400 leading-relaxed">
+                  <p className="text-xs text-zinc-300 leading-relaxed">
                     Manage your profile, invoices, usage analytics, active devices, and two-factor
                     authentication from one private command center.
                   </p>
@@ -625,7 +625,7 @@ export default function DashboardPage() {
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h1 className="text-xl sm:text-2xl font-bold tracking-[0.03em] text-[#e2f1ff] truncate">
+                      <h1 className="text-xl sm:text-2xl font-bold tracking-[0.03em] text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.22)] truncate">
                         {user.name}
                       </h1>
                       <span
@@ -883,7 +883,7 @@ export default function DashboardPage() {
                             {statusBadge.label}
                           </span>
                         </div>
-                        <h2 className="text-xl font-bold text-[#e2f1ff]">
+                        <h2 className="text-xl font-bold text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.24)]">
                           {isSubscribed ? planName : 'Free Explorer'}
                         </h2>
                         <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -1058,7 +1058,7 @@ export default function DashboardPage() {
                       {!twoFactorEnabled && twoFaSetup && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-white/10">
                           <div className="space-y-4">
-                            <div className="text-xs font-bold text-[#e2f1ff]">
+                            <div className="text-xs font-bold text-cyan-300">
                               1. Scan QR Code in Your Authenticator App
                             </div>
                             <div className="inline-block p-3 rounded-2xl bg-white border-2 border-cyan-400/50 shadow-[0_0_24px_rgba(0,240,255,0.18)]">
@@ -1090,7 +1090,7 @@ export default function DashboardPage() {
                           </div>
 
                           <form onSubmit={handleEnable2fa} className="space-y-4">
-                            <div className="text-xs font-bold text-[#e2f1ff]">
+                            <div className="text-xs font-bold text-emerald-300">
                               2. Verify 6-Digit Code to Activate
                             </div>
                             <p className="text-xs text-slate-400 leading-relaxed">

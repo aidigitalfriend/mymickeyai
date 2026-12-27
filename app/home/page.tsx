@@ -33,6 +33,8 @@ const OVERVIEW_CARDS = [
     accent: 'cyan',
     wireClass: 'from-[#00f0ff]/85 via-cyan-400/40 to-transparent',
     iconClass: 'text-cyan-300 border-cyan-400/35 bg-cyan-950/40',
+    tagClass: 'text-cyan-400/80',
+    titleClass: 'text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.26)]',
     tag: '64+ LIVE TOOLS',
     title: '64+ Agent Tools',
     description:
@@ -43,6 +45,8 @@ const OVERVIEW_CARDS = [
     accent: 'violet',
     wireClass: 'from-violet-400/85 via-fuchsia-400/40 to-transparent',
     iconClass: 'text-violet-300 border-violet-400/35 bg-violet-950/40',
+    tagClass: 'text-violet-400/80',
+    titleClass: 'text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.26)]',
     tag: 'CROSS-SESSION VAULT',
     title: 'Unified Memory Vault',
     description:
@@ -53,6 +57,8 @@ const OVERVIEW_CARDS = [
     accent: 'emerald',
     wireClass: 'from-[#00ff88]/85 via-emerald-400/40 to-transparent',
     iconClass: 'text-emerald-300 border-emerald-400/35 bg-emerald-950/40',
+    tagClass: 'text-emerald-400/80',
+    titleClass: 'text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.26)]',
     tag: 'FULL-DUPLEX VOICE',
     title: 'Live Voice & Multimodal Chat',
     description:
@@ -63,6 +69,8 @@ const OVERVIEW_CARDS = [
     accent: 'amber',
     wireClass: 'from-[#ffaa00]/85 via-amber-400/40 to-transparent',
     iconClass: 'text-amber-300 border-amber-400/35 bg-amber-950/40',
+    tagClass: 'text-amber-400/80',
+    titleClass: 'text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.26)]',
     tag: 'GLOBAL EDGE',
     title: 'Cloudflare Edge Speed & Security',
     description:
@@ -79,6 +87,7 @@ const TOOLS_CATEGORIES = [
       'Inspect live infrastructure directly from the edge with real-time HTTP reachability, DNS-over-HTTPS queries, domain WHOIS records, IP geolocation, ASN intelligence, and header checks.',
     wireClass: 'from-[#00f0ff]/80 via-cyan-400/45 to-transparent',
     badgeClass: 'text-cyan-300 border-cyan-400/35 bg-black/25',
+    titleClass: 'text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.22)]',
     chips: ['HTTP Ping', 'DNS Lookup', 'Domain WHOIS', 'IP Geolocation', 'Email Verify'],
   },
   {
@@ -89,6 +98,7 @@ const TOOLS_CATEGORIES = [
       'Evaluate URLs, domains, IP addresses, and SHA-256 file hashes for malicious signals, abuse confidence scores, and exposed service banners with clean structured telemetry.',
     wireClass: 'from-rose-400/80 via-amber-400/45 to-transparent',
     badgeClass: 'text-amber-300 border-amber-400/35 bg-black/25',
+    titleClass: 'text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.22)]',
     chips: ['SHA-256 Scan', 'URL Reputation', 'IP Abuse Score', 'Port Intel', 'Secret Scanner'],
   },
   {
@@ -99,6 +109,7 @@ const TOOLS_CATEGORIES = [
       'Pull categorized global news headlines with citations, live equity, forex, and digital asset quotes, live weather telemetry, and built-in pricing and A/B statistical modeling.',
     wireClass: 'from-[#00ff88]/80 via-emerald-400/45 to-transparent',
     badgeClass: 'text-emerald-300 border-emerald-400/35 bg-black/25',
+    titleClass: 'text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.22)]',
     chips: ['Market Quotes', 'Live News', 'Weather Telemetry', 'Data Profiler', 'A/B Analyzer'],
   },
   {
@@ -109,6 +120,7 @@ const TOOLS_CATEGORIES = [
       'Work inside an in-memory virtual workspace with project trees, regex search, unified diffs, static security checks, AES-GCM encryption, SHA hashing, and CSV/HTML/Markdown parsers.',
     wireClass: 'from-violet-400/80 via-cyan-400/45 to-transparent',
     badgeClass: 'text-violet-300 border-violet-400/35 bg-black/25',
+    titleClass: 'text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.22)]',
     chips: ['Virtual Workspace', 'Unified Diff', 'AES-GCM Crypto', 'SHA-256/512', 'CSV & Markdown'],
   },
 ] as const;
@@ -122,6 +134,7 @@ const LAB_MODULES = [
       'Create high-resolution artwork, concept visuals, UI references, and custom media assets directly inside the AI Lab studio with clean prompt controls and instant preview.',
     wireClass: 'from-[#00f0ff]/85 via-violet-400/50 to-transparent',
     accentText: 'text-cyan-300',
+    titleClass: 'text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.24)]',
     highlights: ['Prompt-to-Image Studio', 'Multimodal Visual Analysis', 'Instant HUD Preview'],
   },
   {
@@ -132,6 +145,7 @@ const LAB_MODULES = [
       'Explore daily deep-space imagery, astronomical dispatches, and near-Earth telemetry rendered in crisp dark-glass intelligence cards built for curiosity and research.',
     wireClass: 'from-violet-400/85 via-fuchsia-400/50 to-transparent',
     accentText: 'text-violet-300',
+    titleClass: 'text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.24)]',
     highlights: ['Astronomy Picture Feed', 'Near-Earth Object Intel', 'Structured Briefings'],
   },
   {
@@ -142,6 +156,7 @@ const LAB_MODULES = [
       'Stress-test ideas with multi-agent debate sessions, structured step-by-step reasoning, workflow planning, knowledge graph synthesis, and custom voice previews.',
     wireClass: 'from-[#00ff88]/85 via-cyan-400/50 to-transparent',
     accentText: 'text-emerald-300',
+    titleClass: 'text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.24)]',
     highlights: ['Debate & Battle Arena', 'Knowledge Graph Vault', 'Workflow Planner'],
   },
 ] as const;
@@ -324,7 +339,7 @@ export default function HomePage() {
                 {/* Compact HUD telemetry strip */}
                 <div className="pt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-white/10 text-left">
                   <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
-                    <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
+                    <div className="text-[10px] uppercase tracking-[0.16em] text-cyan-400/80">
                       Tool Suite
                     </div>
                     <div className="mt-0.5 text-sm sm:text-base font-bold text-cyan-300">
@@ -332,15 +347,15 @@ export default function HomePage() {
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
-                    <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
+                    <div className="text-[10px] uppercase tracking-[0.16em] text-violet-400/80">
                       Memory Engine
                     </div>
-                    <div className="mt-0.5 text-sm sm:text-base font-bold text-violet-300">
+                    <div className="mt-0.5 text-sm sm:text-base font-bold text-purple-300">
                       Unified Vault
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
-                    <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
+                    <div className="text-[10px] uppercase tracking-[0.16em] text-emerald-400/80">
                       Interaction
                     </div>
                     <div className="mt-0.5 text-sm sm:text-base font-bold text-emerald-300">
@@ -348,7 +363,7 @@ export default function HomePage() {
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
-                    <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
+                    <div className="text-[10px] uppercase tracking-[0.16em] text-amber-400/80">
                       Runtime
                     </div>
                     <div className="mt-0.5 text-sm sm:text-base font-bold text-amber-300">
@@ -372,12 +387,12 @@ export default function HomePage() {
                 </div>
                 <h2
                   id="overview-heading"
-                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] text-[#e2f1ff]"
+                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent"
                 >
                   Engineered for Speed, Precision &amp; Privacy
                 </h2>
               </div>
-              <p className="max-w-md text-xs sm:text-sm text-slate-400 leading-relaxed">
+              <p className="max-w-md text-xs sm:text-sm text-zinc-300 leading-relaxed">
                 Every subsystem is built to feel immediate—zero bloated menus, strict privacy
                 defaults, and real execution behind every panel.
               </p>
@@ -402,16 +417,16 @@ export default function HomePage() {
                         >
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         </div>
-                        <span className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                        <span className={`text-[9.5px] font-bold uppercase tracking-[0.18em] ${item.tagClass}`}>
                           {item.tag}
                         </span>
                       </div>
 
-                      <h3 className="text-sm sm:text-base font-bold text-[#e2f1ff] tracking-[0.02em]">
+                      <h3 className={`text-sm sm:text-base font-bold tracking-[0.02em] ${item.titleClass}`}>
                         {item.title}
                       </h3>
 
-                      <p className="text-xs text-slate-400 leading-relaxed">
+                      <p className="text-xs text-zinc-300 leading-relaxed">
                         {item.description}
                       </p>
                     </div>
@@ -433,11 +448,11 @@ export default function HomePage() {
                 </div>
                 <h2
                   id="tools-heading"
-                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] text-[#e2f1ff]"
+                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] bg-gradient-to-r from-emerald-300 via-teal-200 to-cyan-300 bg-clip-text text-transparent"
                 >
                   Real Diagnostics, Intel &amp; Developer Utilities
                 </h2>
-                <p className="max-w-2xl text-xs sm:text-sm text-slate-400 leading-relaxed">
+                <p className="max-w-2xl text-xs sm:text-sm text-zinc-300 leading-relaxed">
                   Run tools directly from the Tools Hub panel or let Mickey AI invoke them
                   automatically during chat—no mock output, no local setup needed.
                 </p>
@@ -485,10 +500,10 @@ export default function HomePage() {
                       </div>
 
                       <div className="space-y-2">
-                        <h3 className="text-base sm:text-lg font-bold text-[#e2f1ff]">
+                        <h3 className={`text-base sm:text-lg font-bold ${cat.titleClass}`}>
                           {cat.title}
                         </h3>
-                        <p className="text-xs sm:text-[13px] text-slate-400 leading-relaxed">
+                        <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
                           {cat.description}
                         </p>
                       </div>
@@ -522,11 +537,11 @@ export default function HomePage() {
                 </div>
                 <h2
                   id="lab-heading"
-                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] text-[#e2f1ff]"
+                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] bg-gradient-to-r from-purple-300 via-violet-200 to-cyan-300 bg-clip-text text-transparent"
                 >
                   Create, Explore &amp; Experiment Beyond Standard Chat
                 </h2>
-                <p className="max-w-2xl text-xs sm:text-sm text-slate-400 leading-relaxed">
+                <p className="max-w-2xl text-xs sm:text-sm text-zinc-300 leading-relaxed">
                   Step into dedicated creative and research modules engineered right inside the
                   My Mickey AI interface.
                 </p>
@@ -564,10 +579,10 @@ export default function HomePage() {
                       </div>
 
                       <div className="space-y-2">
-                        <h3 className="text-base sm:text-lg font-bold text-[#e2f1ff]">
+                        <h3 className={`text-base sm:text-lg font-bold ${mod.titleClass}`}>
                           {mod.title}
                         </h3>
-                        <p className="text-xs sm:text-[13px] text-slate-400 leading-relaxed">
+                        <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
                           {mod.description}
                         </p>
                       </div>
@@ -602,10 +617,10 @@ export default function HomePage() {
                 <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   READY WHEN YOU ARE
                 </div>
-                <h3 className="text-lg sm:text-xl font-bold text-[#e2f1ff]">
+                <h3 className="text-lg sm:text-xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.22)]">
                   Start using My Mickey AI immediately—no account gate required.
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-400">
+                <p className="text-xs sm:text-sm text-zinc-300">
                   Jump straight into the live chat workspace, Tools Hub, AI Lab, and voice overlay.
                 </p>
               </div>

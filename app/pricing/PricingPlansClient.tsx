@@ -37,6 +37,8 @@ interface PricingPlan {
   bestValue?: boolean;
   ctaLabel: string;
   wireClass: string;
+  cycleClass: string;
+  titleClass: string;
   badgeClass: string;
   priceClass: string;
   buttonClass: string;
@@ -52,8 +54,10 @@ const PLANS: PricingPlan[] = [
     effectiveNote: '7-day free trial, then $99 every month',
     ctaLabel: 'Choose 1 Month',
     wireClass: 'from-[#00f0ff]/75 via-cyan-400/35 to-transparent',
+    cycleClass: 'text-cyan-400/80',
+    titleClass: 'text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.24)]',
     badgeClass: 'border-white/15 bg-black/25 text-slate-200',
-    priceClass: 'text-[#e2f1ff]',
+    priceClass: 'text-cyan-200',
     buttonClass:
       'border-white/15 bg-white/[0.04] hover:border-cyan-400/60 hover:text-cyan-200 text-slate-100',
   },
@@ -67,8 +71,10 @@ const PLANS: PricingPlan[] = [
     badge: 'SAVE 33%',
     ctaLabel: 'Choose 3 Months',
     wireClass: 'from-violet-400/80 via-cyan-400/40 to-transparent',
+    cycleClass: 'text-violet-400/80',
+    titleClass: 'text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.24)]',
     badgeClass: 'border-violet-400/45 bg-violet-950/30 text-violet-300',
-    priceClass: 'text-violet-200',
+    priceClass: 'text-purple-200',
     buttonClass:
       'border-violet-400/45 bg-violet-950/25 hover:border-violet-300 hover:text-white text-violet-100',
   },
@@ -82,6 +88,8 @@ const PLANS: PricingPlan[] = [
     badge: 'SAVE 58%',
     ctaLabel: 'Choose 6 Months',
     wireClass: 'from-[#00ff88]/80 via-emerald-400/40 to-transparent',
+    cycleClass: 'text-emerald-400/80',
+    titleClass: 'text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.24)]',
     badgeClass: 'border-emerald-400/45 bg-emerald-950/30 text-emerald-300',
     priceClass: 'text-emerald-200',
     buttonClass:
@@ -98,6 +106,8 @@ const PLANS: PricingPlan[] = [
     bestValue: true,
     ctaLabel: 'Choose 1 Year',
     wireClass: 'from-[#00f0ff] via-violet-400 to-[#00ff88]',
+    cycleClass: 'text-cyan-300/90',
+    titleClass: 'bg-gradient-to-r from-cyan-300 via-sky-200 to-emerald-300 bg-clip-text text-transparent',
     badgeClass: 'border-cyan-400/55 bg-cyan-950/35 text-cyan-200',
     priceClass: 'text-cyan-300',
     buttonClass:
@@ -207,12 +217,12 @@ export default function PricingPlansClient() {
 
             <h2
               id="trial-heading"
-              className="text-xl sm:text-2xl font-bold tracking-[0.03em] text-[#e2f1ff]"
+              className="text-xl sm:text-2xl font-bold tracking-[0.03em] text-emerald-300 drop-shadow-[0_0_12px_rgba(52,211,153,0.26)]"
             >
               Start with a 7-Day Free Trial
             </h2>
 
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
               Experience unrestricted access to all 64+ Agent Tools, Unified Memory Vault, AI Lab
               &amp; Media Generation, and Live Voice Calls for 7 full days—then continue seamlessly
               on any plan below.
@@ -269,7 +279,7 @@ export default function PricingPlansClient() {
             </div>
             <h2
               id="plans-heading"
-              className="mt-1 text-xl sm:text-2xl font-bold text-[#e2f1ff]"
+              className="mt-1 text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-300 via-purple-300 to-emerald-300 bg-clip-text text-transparent"
             >
               4 Flexible Subscription Plans (USD)
             </h2>
@@ -311,7 +321,7 @@ export default function PricingPlansClient() {
                 <div className="p-6 flex-1 flex flex-col justify-between gap-6">
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-2 min-h-[24px]">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                      <span className={`text-[10px] font-bold uppercase tracking-[0.16em] ${plan.cycleClass}`}>
                         {plan.cycleLabel}
                       </span>
                       {plan.badge && (
@@ -324,14 +334,14 @@ export default function PricingPlansClient() {
                     </div>
 
                     <div>
-                      <h3 className="text-lg font-bold text-[#e2f1ff]">{plan.name}</h3>
+                      <h3 className={`text-lg font-bold ${plan.titleClass}`}>{plan.name}</h3>
                       <div className="mt-2.5 flex items-baseline gap-1.5">
                         <span className={`text-3xl font-bold ${plan.priceClass}`}>
                           {plan.priceDisplay}
                         </span>
-                        <span className="text-xs text-slate-400">{plan.unitLabel}</span>
+                        <span className="text-xs text-zinc-300/80">{plan.unitLabel}</span>
                       </div>
-                      <p className="mt-1 text-[11px] text-slate-400">{plan.effectiveNote}</p>
+                      <p className="mt-1 text-[11px] text-zinc-300/80">{plan.effectiveNote}</p>
                     </div>
 
                     <ul className="space-y-2.5 pt-4 border-t border-white/10">

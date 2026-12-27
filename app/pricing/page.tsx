@@ -134,8 +134,8 @@ export default function PricingPage() {
           {/* Bottom Account / Return Links */}
           <div className="rounded-2xl border border-white/10 bg-black/15 backdrop-blur-[2px] p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div className="space-y-1">
-              <div className="font-bold text-[#e2f1ff]">Already have a My Mickey AI account?</div>
-              <p className="text-slate-300/85">
+              <div className="font-bold text-cyan-300">Already have a My Mickey AI account?</div>
+              <p className="text-zinc-300">
                 Sign in to manage your subscription or return to the main overview page.
               </p>
             </div>

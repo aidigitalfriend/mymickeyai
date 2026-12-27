@@ -117,11 +117,11 @@ export default function StandaloneHudShell({
                 <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88]" aria-hidden="true" />
                 <span>{badge}</span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-[0.06em] text-[#e2f1ff]">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-[0.06em] bg-gradient-to-r from-cyan-300 via-[#e2f1ff] to-purple-300 bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(34,211,238,0.18)]">
                 {title}
               </h1>
               {subtitle && (
-                <p className="text-xs text-slate-400 leading-relaxed">
+                <p className="text-xs text-zinc-300/90 leading-relaxed">
                   {subtitle}
                 </p>
               )}
