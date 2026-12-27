@@ -2,15 +2,20 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import HomeNavActions from './HomeNavActions';
 import HomeNewsletterBar from './HomeNewsletterBar';
+import HomeTechMarquee from './HomeTechMarquee';
 import {
   ArrowRight,
   Brain,
+  Building2,
   Code2,
   Cpu,
+  CreditCard,
+  FileText,
   FlaskConical,
   Globe,
   Image as ImageIcon,
   Layers,
+  Lock,
   Mic,
   Orbit,
   Radar,
@@ -18,6 +23,7 @@ import {
   ShieldCheck,
   Sparkles,
   Terminal,
+  Trash2,
   TrendingUp,
   Zap,
 } from 'lucide-react';
@@ -378,6 +384,9 @@ export default function HomePage() {
           </div>
         </section>
 
+        {/* Double Opposing Tech-Stack Marquee Banner */}
+        <HomeTechMarquee />
+
         {/* Overview / Platform Highlights Section */}
         <section aria-labelledby="overview-heading" className="py-10 sm:py-14 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
@@ -609,6 +618,210 @@ export default function HomePage() {
                   </article>
                 );
               })}
+            </div>
+
+            {/* Dedicated Preview Sections: Pricing, About (Digital Friend Zone), Privacy, Terms & Data Control */}
+            <div className="pt-8 space-y-6">
+              {/* 1. Pricing & Plans Preview + 2. About Digital Friend Zone Preview */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <article
+                  id="pricing-preview"
+                  aria-labelledby="pricing-preview-heading"
+                  className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                >
+                  <div
+                    className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/85 via-emerald-400/55 to-transparent"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="pointer-events-none absolute top-[1px] left-0 h-3 w-3 border-t border-l border-cyan-400/75"
+                    aria-hidden="true"
+                  />
+                  <div className="p-6 sm:p-7 space-y-4">
+                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                      <CreditCard className="h-3 w-3" aria-hidden="true" />
+                      <span>PRICING &amp; PLANS // 7-DAY FREE TRIAL</span>
+                    </div>
+                    <h2
+                      id="pricing-preview-heading"
+                      className="text-xl sm:text-2xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.24)]"
+                    >
+                      Flexible Plans Built for Everyday Edge AI
+                    </h2>
+                    <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
+                      Start with a full-access 7-day free trial and pick the billing cycle that fits
+                      your pace — 1 Month ($99), 3 Months ($199), 6 Months ($249), or Best-Value
+                      Annual ($299 USD) with transparent management anytime.
+                    </p>
+                  </div>
+                  <div className="px-6 sm:px-7 pb-6 sm:pb-7">
+                    <Link
+                      href="/pricing"
+                      data-track="home_preview_pricing"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-cyan-400/55 bg-cyan-950/35 text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-100 hover:border-cyan-300 hover:bg-cyan-500/20 hover:text-white transition-all"
+                    >
+                      <span>View Pricing &amp; Plans</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </article>
+
+                <article
+                  id="about-preview"
+                  aria-labelledby="about-preview-heading"
+                  className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-violet-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                >
+                  <div
+                    className="h-[1px] w-full bg-gradient-to-r from-violet-400/85 via-cyan-400/55 to-transparent"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="pointer-events-none absolute top-[1px] left-0 h-3 w-3 border-t border-l border-violet-400/75"
+                    aria-hidden="true"
+                  />
+                  <div className="p-6 sm:p-7 space-y-4">
+                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-violet-400/35 bg-black/25 text-[9.5px] font-bold uppercase tracking-[0.2em] text-violet-300">
+                      <Building2 className="h-3 w-3" aria-hidden="true" />
+                      <span>ABOUT MY MICKEY AI // DIGITAL FRIEND ZONE</span>
+                    </div>
+                    <h2
+                      id="about-preview-heading"
+                      className="text-xl sm:text-2xl font-bold text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.24)]"
+                    >
+                      12 Years of Crafting Practical, Human-First AI
+                    </h2>
+                    <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
+                      Built on Digital Friend Zone&rsquo;s 12-year legacy of shipping dependable
+                      digital products, My Mickey AI strips away complexity to deliver fast,
+                      private intelligence, real diagnostic tools, and voice workflows you can rely
+                      on every day.
+                    </p>
+                  </div>
+                  <div className="px-6 sm:px-7 pb-6 sm:pb-7">
+                    <Link
+                      href="/mint"
+                      data-track="home_preview_about"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-violet-400/55 bg-violet-950/35 text-[11px] font-bold uppercase tracking-[0.16em] text-violet-100 hover:border-violet-300 hover:bg-violet-500/20 hover:text-white transition-all"
+                    >
+                      <span>Launch Workspace</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </article>
+              </div>
+
+              {/* 3. Privacy Policy + 4. Terms of Service + 5. Account & Data Control */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <article
+                  aria-labelledby="privacy-preview-heading"
+                  className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                >
+                  <div
+                    className="h-[1px] w-full bg-gradient-to-r from-[#00ff88]/80 via-emerald-400/40 to-transparent"
+                    aria-hidden="true"
+                  />
+                  <div className="p-6 space-y-3">
+                    <div className="inline-flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+                      <Lock className="h-3 w-3" aria-hidden="true" />
+                      <span>DATA PROTECTION</span>
+                    </div>
+                    <h3
+                      id="privacy-preview-heading"
+                      className="text-base sm:text-lg font-bold text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.22)]"
+                    >
+                      Privacy Policy
+                    </h3>
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                      Zero contacts, SMS, or call-log harvesting. Microphone access activates only
+                      when you initiate voice, and every edge request stays strictly scoped to your
+                      session.
+                    </p>
+                  </div>
+                  <div className="px-6 pb-6">
+                    <Link
+                      href="/privacy"
+                      data-track="home_preview_privacy"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-400/45 bg-emerald-950/25 text-[10.5px] font-bold uppercase tracking-[0.15em] text-emerald-200 hover:border-emerald-300 hover:text-white transition-all"
+                    >
+                      <span>Read Privacy Policy</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </article>
+
+                <article
+                  aria-labelledby="terms-preview-heading"
+                  className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                >
+                  <div
+                    className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-sky-400/40 to-transparent"
+                    aria-hidden="true"
+                  />
+                  <div className="p-6 space-y-3">
+                    <div className="inline-flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                      <FileText className="h-3 w-3" aria-hidden="true" />
+                      <span>FAIR USE &amp; TERMS</span>
+                    </div>
+                    <h3
+                      id="terms-preview-heading"
+                      className="text-base sm:text-lg font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.22)]"
+                    >
+                      Terms of Service
+                    </h3>
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                      Clear, plain-language service terms covering acceptable use, subscriptions,
+                      and web &amp; Android platform rights so you always know how My Mickey AI
+                      operates.
+                    </p>
+                  </div>
+                  <div className="px-6 pb-6">
+                    <Link
+                      href="/terms"
+                      data-track="home_preview_terms"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-cyan-400/45 bg-cyan-950/25 text-[10.5px] font-bold uppercase tracking-[0.15em] text-cyan-200 hover:border-cyan-300 hover:text-white transition-all"
+                    >
+                      <span>Read Terms of Service</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </article>
+
+                <article
+                  aria-labelledby="data-control-preview-heading"
+                  className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                >
+                  <div
+                    className="h-[1px] w-full bg-gradient-to-r from-amber-400/80 via-rose-400/50 to-transparent"
+                    aria-hidden="true"
+                  />
+                  <div className="p-6 space-y-3">
+                    <div className="inline-flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-amber-300">
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      <span>SELF-SERVE CONTROL</span>
+                    </div>
+                    <h3
+                      id="data-control-preview-heading"
+                      className="text-base sm:text-lg font-bold text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.22)]"
+                    >
+                      Account &amp; Data Control
+                    </h3>
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                      Your account stays in your hands. Permanently delete your profile, active
+                      sessions, memory vault, and chat records anytime with one self-serve request.
+                    </p>
+                  </div>
+                  <div className="px-6 pb-6">
+                    <Link
+                      href="/delete-account"
+                      data-track="home_preview_delete_account"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-400/45 bg-amber-950/25 text-[10.5px] font-bold uppercase tracking-[0.15em] text-amber-200 hover:border-amber-300 hover:text-white transition-all"
+                    >
+                      <span>Manage Data</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </article>
+              </div>
             </div>
 
             {/* Bottom Launch Callout */}
