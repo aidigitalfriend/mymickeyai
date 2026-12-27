@@ -4,7 +4,7 @@ import HomeNavActions from './HomeNavActions';
 import HomeNewsletterBar from './HomeNewsletterBar';
 import HomeTechMarquee from './HomeTechMarquee';
 import HomeGsapOrchestrator from './motion/HomeGsapOrchestrator';
-import { GsapGateWrap, GsapHeading } from './motion/HomeMotionMarkup';
+import { GsapGateWrap, GsapHeading, type GateAccent } from './motion/HomeMotionMarkup';
 import {
   ArrowRight,
   Brain,
@@ -435,15 +435,12 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div data-gsap-grid="true" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {OVERVIEW_CARDS.map((item, idx) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {OVERVIEW_CARDS.map((item) => {
                 const Icon = item.icon;
-                const dirs = ['left', 'bottom', 'bottom', 'right'] as const;
                 return (
+                  <GsapGateWrap key={item.title} accent={item.accent as GateAccent} className="h-full">
                   <article
-                    key={item.title}
-                    data-gsap-card="true"
-                    data-gsap-dir={dirs[idx % dirs.length]}
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col"
                   >
                     <div
@@ -471,6 +468,7 @@ export default function HomePage() {
                       </p>
                     </div>
                   </article>
+                  </GsapGateWrap>
                 );
               })}
             </div>
@@ -516,14 +514,13 @@ export default function HomePage() {
             </div>
             </GsapGateWrap>
 
-            <div data-gsap-grid="true" className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {TOOLS_CATEGORIES.map((cat, idx) => {
                 const Icon = cat.icon;
+                const toolAccents: GateAccent[] = ['cyan', 'amber', 'emerald', 'violet'];
                 return (
+                  <GsapGateWrap key={cat.title} accent={toolAccents[idx % toolAccents.length]} className="h-full">
                   <article
-                    key={cat.title}
-                    data-gsap-card="true"
-                    data-gsap-dir={idx % 2 === 0 ? 'left' : 'right'}
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
                     <div
@@ -571,6 +568,7 @@ export default function HomePage() {
                       </div>
                     </div>
                   </article>
+                  </GsapGateWrap>
                 );
               })}
             </div>
@@ -616,15 +614,13 @@ export default function HomePage() {
             </div>
             </GsapGateWrap>
 
-            <div data-gsap-grid="true" className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               {LAB_MODULES.map((mod, idx) => {
                 const Icon = mod.icon;
-                const labDirs = ['left', 'bottom', 'right'] as const;
+                const labAccents: GateAccent[] = ['cyan', 'violet', 'emerald'];
                 return (
+                  <GsapGateWrap key={mod.code} accent={labAccents[idx % labAccents.length]} className="h-full">
                   <article
-                    key={mod.code}
-                    data-gsap-card="true"
-                    data-gsap-dir={labDirs[idx % labDirs.length]}
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
                     <div
@@ -666,6 +662,7 @@ export default function HomePage() {
                       </ul>
                     </div>
                   </article>
+                  </GsapGateWrap>
                 );
               })}
             </div>
@@ -676,12 +673,11 @@ export default function HomePage() {
         <section className="py-8 sm:py-12 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-6">
               {/* 1. Pricing & Plans Preview + 2. About Digital Friend Zone Preview */}
-              <div data-gsap-grid="true" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <GsapGateWrap accent="cyan" className="h-full">
                 <article
                   id="pricing-preview"
                   aria-labelledby="pricing-preview-heading"
-                  data-gsap-card="true"
-                  data-gsap-dir="left"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
@@ -720,12 +716,12 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
+                </GsapGateWrap>
 
+                <GsapGateWrap accent="violet" className="h-full">
                 <article
                   id="about-preview"
                   aria-labelledby="about-preview-heading"
-                  data-gsap-card="true"
-                  data-gsap-dir="right"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-violet-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
@@ -765,14 +761,14 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
+                </GsapGateWrap>
               </div>
 
               {/* 3. Privacy Policy + 4. Terms of Service + 5. Account & Data Control */}
-              <div data-gsap-grid="true" data-gsap-grid-position="low" className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <GsapGateWrap accent="emerald" bottom className="h-full">
                 <article
                   aria-labelledby="privacy-preview-heading"
-                  data-gsap-card="true"
-                  data-gsap-dir="left"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
@@ -807,11 +803,11 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
+                </GsapGateWrap>
 
+                <GsapGateWrap accent="cyan" bottom className="h-full">
                 <article
                   aria-labelledby="terms-preview-heading"
-                  data-gsap-card="true"
-                  data-gsap-dir="bottom"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
@@ -846,11 +842,11 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
+                </GsapGateWrap>
 
+                <GsapGateWrap accent="amber" bottom className="h-full">
                 <article
                   aria-labelledby="data-control-preview-heading"
-                  data-gsap-card="true"
-                  data-gsap-dir="right"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
@@ -884,6 +880,7 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
+                </GsapGateWrap>
               </div>
           </div>
         </section>

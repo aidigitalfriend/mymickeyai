@@ -61,14 +61,18 @@ export function GsapHeading({
   );
 }
 
-const SEAM_GRADIENTS: Record<'cyan' | 'emerald' | 'violet', string> = {
+export type GateAccent = 'cyan' | 'emerald' | 'violet' | 'amber';
+
+const SEAM_GRADIENTS: Record<GateAccent, string> = {
   cyan: 'from-[#00f0ff]/85 via-cyan-300/60 to-transparent',
   emerald: 'from-[#00ff88]/85 via-emerald-300/60 to-transparent',
   violet: 'from-violet-400/85 via-fuchsia-300/60 to-transparent',
+  amber: 'from-[#ffaa00]/85 via-amber-300/60 to-transparent',
 };
 
 /**
- * Pure SSR Split / Gate wrapper controlled by HomeGsapOrchestrator.
+ * Unified Split / Gate reveal wrapper (exact AI Lab intro block animation style)
+ * controlled cleanly by HomeGsapOrchestrator. Preserves h-full for equal-height card grids.
  */
 export function GsapGateWrap({
   children,
@@ -77,7 +81,7 @@ export function GsapGateWrap({
   className,
 }: {
   children: React.ReactNode;
-  accent?: 'cyan' | 'emerald' | 'violet';
+  accent?: GateAccent;
   bottom?: boolean;
   className?: string;
 }) {
@@ -88,7 +92,9 @@ export function GsapGateWrap({
       {...(bottom ? { 'data-gsap-gate-position': 'bottom' } : {})}
       className={`relative overflow-hidden rounded-2xl ${className || ''}`}
     >
-      <div data-gsap-gate-inner="true">{children}</div>
+      <div data-gsap-gate-inner="true" className="h-full">
+        {children}
+      </div>
       <div
         aria-hidden="true"
         data-gsap-gate-left="true"

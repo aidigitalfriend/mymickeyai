@@ -138,7 +138,7 @@ export default function HomeGsapOrchestrator({ children }: HomeGsapOrchestratorP
           });
         }
 
-        // 3. Cinematic Split / Gate Reveals (Tools Hub, AI Lab, Bottom Launch Callout)
+        // 3. Unified Split / Gate Reveals (exact AI Lab intro block animation across ALL intro blocks & cards)
         const gates = root.querySelectorAll<HTMLElement>('[data-gsap-gate]');
         gates.forEach((gate) => {
           const leftShutter = gate.querySelector<HTMLElement>('[data-gsap-gate-left]');
@@ -210,51 +210,6 @@ export default function HomeGsapOrchestrator({ children }: HomeGsapOrchestratorP
               },
             },
           );
-        });
-
-        // 5. Unified Bold Directional Card Entrances across every /home grid (scrubbed & 100% reversible)
-        const grids = root.querySelectorAll<HTMLElement>('[data-gsap-grid]');
-        const xDist = isMobile ? 24 : 60;
-        const yDist = isMobile ? 26 : 40;
-
-        grids.forEach((grid) => {
-          const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-gsap-card]'));
-          if (cards.length === 0) return;
-          const isLow = grid.dataset.gsapGridPosition === 'low';
-
-          const tl = gsap.timeline({
-            scrollTrigger: {
-              trigger: grid,
-              start: isLow ? 'top 95%' : 'top 90%',
-              end: isLow ? 'bottom 92%' : 'top 42%',
-              scrub: 0.55,
-            },
-          });
-
-          cards.forEach((card, idx) => {
-            const dir = card.dataset.gsapDir || 'bottom';
-            const fromX = dir === 'left' ? -xDist : dir === 'right' ? xDist : 0;
-            const fromY = dir === 'bottom' ? yDist : isMobile ? 14 : 22;
-
-            tl.fromTo(
-              card,
-              {
-                x: fromX,
-                y: fromY,
-                scale: 0.94,
-                autoAlpha: 0,
-              },
-              {
-                x: 0,
-                y: 0,
-                scale: 1,
-                autoAlpha: 1,
-                duration: 0.65,
-                ease: 'power2.out',
-              },
-              idx * 0.14,
-            );
-          });
         });
 
         ScrollTrigger.refresh();
