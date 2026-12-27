@@ -3,6 +3,12 @@ import {
   sendLoginAlertEmail,
   sendWelcomeEmail,
 } from '../../../lib/email';
+import {
+  extractRequestVisitorContext,
+  linkVisitorToUser,
+  recordServerAnalyticsEvent,
+  recordServerPlanEvent,
+} from './analytics-d1';
 
 const TEXT_ENCODER = new TextEncoder();
 
@@ -415,6 +421,25 @@ export async function handleBillingCheckout(
         502,
       );
     }
+    const planPriceMap: Record<PlanKey, number> = { '1m': 99, '3m': 199, '6m': 249, '1y': 299 };
+    const visitorMeta = await extractRequestVisitorContext(request, env).catch(() => null);
+    await recordServerPlanEvent(env, {
+      userId: ctx.user.id,
+      visitorId: visitorMeta?.cookieVisitorId || null,
+      planId: choice.planKey,
+      action: 'checkout_started',
+      amount: planPriceMap[choice.planKey],
+      currency: 'USD',
+      provider: 'stripe',
+      metadata: { planName, checkoutSessionId: data.id || null },
+    });
+    await recordServerAnalyticsEvent(request, env, 'checkout_start', {
+      userId: ctx.user.id,
+      targetId: `plan_${choice.planKey}`,
+      elementName: planName,
+      pagePath: '/pricing',
+      metadata: { planKey: choice.planKey, amount: planPriceMap[choice.planKey], checkoutSessionId: data.id || null },
+    });
     return jsonResponse({
       success: true,
       url: data.url,
@@ -538,25 +563,80 @@ async function upsertSubscriptionRow(
   const now = new Date().toISOString();
 
   // Attempt to locate existing record by stripe_subscription_id, stripe_customer_id, or user_id
-  let existing: { id: string; user_id: string } | null = null;
+  let existing: { id: string; user_id: string; plan_name?: string; status?: string } | null = null;
   if (params.stripeSubscriptionId) {
     existing = await db
-      .prepare('SELECT id, user_id FROM subscriptions WHERE stripe_subscription_id = ? LIMIT 1')
+      .prepare('SELECT id, user_id, plan_name, status FROM subscriptions WHERE stripe_subscription_id = ? LIMIT 1')
       .bind(params.stripeSubscriptionId)
-      .first<{ id: string; user_id: string }>();
+      .first<{ id: string; user_id: string; plan_name?: string; status?: string }>();
   }
   if (!existing && params.stripeCustomerId) {
     existing = await db
-      .prepare('SELECT id, user_id FROM subscriptions WHERE stripe_customer_id = ? ORDER BY updated_at DESC LIMIT 1')
+      .prepare('SELECT id, user_id, plan_name, status FROM subscriptions WHERE stripe_customer_id = ? ORDER BY updated_at DESC LIMIT 1')
       .bind(params.stripeCustomerId)
-      .first<{ id: string; user_id: string }>();
+      .first<{ id: string; user_id: string; plan_name?: string; status?: string }>();
   }
   if (!existing && params.userId) {
     existing = await db
-      .prepare('SELECT id, user_id FROM subscriptions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1')
+      .prepare('SELECT id, user_id, plan_name, status FROM subscriptions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1')
       .bind(params.userId)
-      .first<{ id: string; user_id: string }>();
+      .first<{ id: string; user_id: string; plan_name?: string; status?: string }>();
   }
+
+  const resolvedUserId = existing?.user_id || params.userId;
+  const planAction =
+    params.status === 'canceled'
+      ? 'cancelled'
+      : params.status === 'inactive' || params.status === 'past_due'
+        ? 'expired'
+        : existing && existing.plan_name && existing.plan_name !== params.planName
+          ? 'upgraded'
+          : 'activated';
+
+  const syncUserAndPlanEvent = async (targetUserId: string) => {
+    const isActiveLike = params.status === 'active' || params.status === 'trialing';
+    await db
+      .prepare(
+        `UPDATE users
+         SET current_plan = ?,
+             plan_status = ?,
+             subscription_started_at = CASE WHEN ? = 1 THEN COALESCE(subscription_started_at, ?) ELSE subscription_started_at END,
+             subscription_expires_at = COALESCE(?, subscription_expires_at),
+             updated_at = ?
+         WHERE id = ?`,
+      )
+      .bind(
+        isActiveLike ? params.planName : 'free',
+        params.status,
+        isActiveLike ? 1 : 0,
+        now,
+        params.currentPeriodEnd,
+        now,
+        targetUserId,
+      )
+      .run()
+      .catch(() => {});
+
+    await db
+      .prepare(
+        `INSERT INTO plan_events (id, user_id, visitor_id, session_id, plan_id, action, amount, currency, provider, metadata_json, created_at)
+         VALUES (?, ?, NULL, NULL, ?, ?, NULL, 'USD', 'stripe', ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        targetUserId,
+        params.planName.slice(0, 64),
+        planAction,
+        JSON.stringify({
+          status: params.status,
+          stripeSubscriptionId: params.stripeSubscriptionId,
+          currentPeriodEnd: params.currentPeriodEnd,
+        }),
+        now,
+      )
+      .run()
+      .catch(() => {});
+  };
 
   if (existing) {
     await db
@@ -580,6 +660,7 @@ async function upsertSubscriptionRow(
         existing.id,
       )
       .run();
+    await syncUserAndPlanEvent(existing.user_id);
     await db
       .prepare(
         'INSERT INTO security_logs (id, user_id, event_type, ip_address, country, user_agent, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -599,7 +680,7 @@ async function upsertSubscriptionRow(
     return;
   }
 
-  if (!params.userId) return;
+  if (!resolvedUserId) return;
 
   await db
     .prepare(
@@ -608,7 +689,7 @@ async function upsertSubscriptionRow(
     )
     .bind(
       crypto.randomUUID(),
-      params.userId,
+      resolvedUserId,
       params.stripeCustomerId,
       params.stripeSubscriptionId,
       params.planName,
@@ -618,13 +699,14 @@ async function upsertSubscriptionRow(
       now,
     )
     .run();
+  await syncUserAndPlanEvent(resolvedUserId);
   await db
     .prepare(
       'INSERT INTO security_logs (id, user_id, event_type, ip_address, country, user_agent, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .bind(
       crypto.randomUUID(),
-      params.userId,
+      resolvedUserId,
       'plan_changed',
       'Billing Webhook',
       'Global',
@@ -994,13 +1076,17 @@ export async function handleGoogleOAuthCallback(
       userPasswordHash = existing.password_hash;
       if (!existing.name && displayName) {
         await db
-          .prepare('UPDATE users SET name = ?, updated_at = ? WHERE id = ?')
-          .bind(displayName, now, userId)
+          .prepare(
+            "UPDATE users SET name = ?, auth_provider = COALESCE(auth_provider, 'google'), last_login_at = ?, login_count = COALESCE(login_count, 0) + 1, updated_at = ? WHERE id = ?",
+          )
+          .bind(displayName, now, now, userId)
           .run();
       } else {
         await db
-          .prepare('UPDATE users SET updated_at = ? WHERE id = ?')
-          .bind(now, userId)
+          .prepare(
+            'UPDATE users SET last_login_at = ?, login_count = COALESCE(login_count, 0) + 1, updated_at = ? WHERE id = ?',
+          )
+          .bind(now, now, userId)
           .run();
       }
     } else {
@@ -1009,9 +1095,9 @@ export async function handleGoogleOAuthCallback(
       userPasswordHash = nonLoginHash;
       await db
         .prepare(
-          'INSERT INTO users (id, email, name, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          "INSERT INTO users (id, email, name, password_hash, role, auth_provider, last_login_at, login_count, current_plan, plan_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'google', ?, 1, 'free', 'inactive', ?, ?)",
         )
-        .bind(userId, email, displayName, nonLoginHash, 'user', now, now)
+        .bind(userId, email, displayName, nonLoginHash, 'user', now, now, now)
         .run();
     }
 
@@ -1051,6 +1137,19 @@ export async function handleGoogleOAuthCallback(
 
     const authCookie = `${AUTH_COOKIE_NAME}=${rawToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${sessionMaxAge}${secureFlag}`;
     const targetUrl = new URL(nextPath, origin).toString();
+
+    const visitorMeta = await extractRequestVisitorContext(request, env, cf).catch(() => null);
+    if (visitorMeta?.cookieVisitorId) {
+      await linkVisitorToUser(env, visitorMeta.cookieVisitorId, userId);
+    }
+    await recordServerAnalyticsEvent(request, env, isNewUser ? 'signup' : 'login_success', {
+      userId,
+      targetId: isNewUser ? 'google_signup' : 'google_login',
+      elementName: isNewUser ? 'Google Sign-Up' : 'Google Sign-In',
+      pagePath: `/${fromPage}`,
+      metadata: { provider: 'google' },
+      cf,
+    });
 
     const meta = extractRequestEmailMeta(request, cf);
     const emailPromise = (

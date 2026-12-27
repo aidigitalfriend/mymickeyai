@@ -42,6 +42,20 @@ import {
   logSecurityEvent,
   logUsageEvent,
 } from '../lib/security-2fa';
+import {
+  extractRequestVisitorContext,
+  handleAdminAnalyticsSummary,
+  handleAnalyticsSession,
+  handleAnalyticsTrack,
+  handleListConversations,
+  handlePersistConversationMessage,
+  handleRenameOrDeleteConversation,
+  handleSetActiveConversation,
+  handleUpdateOrDeleteMessage,
+  handleUpsertConversation,
+  linkVisitorToUser,
+  recordServerAnalyticsEvent,
+} from '../lib/analytics-d1';
 
 export const dynamic = 'force-dynamic';
 
@@ -4519,8 +4533,8 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
         const passwordHash = await hashPassword(password);
         const now = new Date().toISOString();
         await db
-          .prepare('INSERT INTO users (id, email, name, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .bind(userId, email, name || email.split('@')[0], passwordHash, 'user', now, now)
+          .prepare('INSERT INTO users (id, email, name, password_hash, role, auth_provider, last_login_at, login_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
+          .bind(userId, email, name || email.split('@')[0], passwordHash, 'user', 'email', now, now, now)
           .run();
 
         const rawToken = toHex(crypto.getRandomValues(new Uint8Array(32)));
@@ -4535,6 +4549,18 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
           meta: clientMeta,
           details: 'Account created via email & password.',
         });
+        const signupVisitor = await extractRequestVisitorContext(request, env, runtime.cf);
+        await dispatchBackgroundEmail(runtime, 'analytics-signup', Promise.all([
+          linkVisitorToUser(env, signupVisitor.cookieVisitorId, userId),
+          recordServerAnalyticsEvent(request, env, 'signup', {
+            userId,
+            targetId: 'email-signup',
+            elementName: 'Email Sign-Up',
+            pagePath: '/signup',
+            metadata: { provider: 'email' },
+            cf: runtime.cf,
+          }),
+        ]));
 
         const displayName = name || email.split('@')[0];
         await dispatchBackgroundEmail(
@@ -4609,6 +4635,12 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
         const tokenHash = await sha256Hex(rawToken);
         const sessionMaxAge = 60 * 60 * 24 * 7;
         const expiresAt = new Date(Date.now() + sessionMaxAge * 1000).toISOString();
+        const loginNow = new Date().toISOString();
+        await db
+          .prepare('UPDATE users SET last_login_at = ?, login_count = COALESCE(login_count, 0) + 1, updated_at = ? WHERE id = ?')
+          .bind(loginNow, loginNow, user.id)
+          .run()
+          .catch(() => {});
         await insertSessionWithMeta(db, { userId: user.id, tokenHash, expiresAt, meta: clientMeta });
         await logSecurityEvent(db, {
           userId: user.id,
@@ -4616,6 +4648,18 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
           meta: clientMeta,
           details: 'Signed in via email & password.',
         });
+        const loginVisitor = await extractRequestVisitorContext(request, env, runtime.cf);
+        await dispatchBackgroundEmail(runtime, 'analytics-login', Promise.all([
+          linkVisitorToUser(env, loginVisitor.cookieVisitorId, user.id),
+          recordServerAnalyticsEvent(request, env, 'login_success', {
+            userId: user.id,
+            targetId: 'email-login',
+            elementName: 'Email Sign-In',
+            pagePath: '/login',
+            metadata: { provider: 'email' },
+            cf: runtime.cf,
+          }),
+        ]));
 
         const meta = extractRequestEmailMeta(request, runtime.cf);
         await dispatchBackgroundEmail(
@@ -5792,35 +5836,65 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     return json({ success: true });
   }
 
-  // Session API routes (/api/sessions/*)
-  if (path === '/api/sessions/load' && request.method === 'GET') {
-    const agentId = url.searchParams.get('agentId');
-    const sessions = Array.from(brain.sessions.values())
-      .filter(s => !agentId || s.agentId === agentId)
-      .sort((a, b) => b.updatedAt - a.updatedAt);
-    return json({ success: true, sessions, activeSessionId: brain.activeSessionId });
+  // Production D1 Event Analytics & Admin Summary routes
+  if (path === '/api/analytics/session' && request.method === 'POST') {
+    return handleAnalyticsSession(request, env, runtime.cf);
+  }
+  if (path === '/api/analytics/track' && request.method === 'POST') {
+    return handleAnalyticsTrack(request, env, runtime.cf);
+  }
+  if (path === '/api/admin/analytics/summary' && request.method === 'GET') {
+    return handleAdminAnalyticsSummary(request, env);
+  }
+
+  // Persistent D1 Conversations, Messages & Attachments (/api/conversations/* + /api/sessions/*)
+  if ((path === '/api/conversations' || path === '/api/sessions/load') && request.method === 'GET') {
+    return handleListConversations(request, env);
+  }
+  if ((path === '/api/conversations' || path === '/api/sessions') && request.method === 'POST') {
+    return handleUpsertConversation(request, env, await readJson(request));
   }
   if (path === '/api/sessions/active' && request.method === 'PUT') {
     const body = await readJson(request);
-    if (typeof body.sessionId === 'string') brain.activeSessionId = body.sessionId;
-    return json({ success: true });
+    const sid = typeof body.sessionId === 'string' ? body.sessionId : '';
+    if (sid) brain.activeSessionId = sid;
+    return handleSetActiveConversation(request, env, sid);
   }
-  if (path === '/api/sessions' && request.method === 'POST') {
-    const body = await readJson(request);
-    const id = typeof body.localId === 'string' && body.localId ? body.localId : `session-${crypto.randomUUID()}`;
-    const now = Date.now();
-    brain.sessions.set(id, {
-      id,
-      name: typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'New Chat',
-      agentId: typeof body.agentId === 'string' ? body.agentId : null,
-      createdAt: now,
-      updatedAt: now,
-      messages: [],
-      files: {},
-      settings: body.settings && typeof body.settings === 'object' ? (body.settings as Record<string, unknown>) : undefined,
-    });
-    return json({ success: true, id });
+  const convMsgPostMatch = path.match(/^\/api\/conversations\/([^/]+)\/messages$/);
+  if (convMsgPostMatch && request.method === 'POST') {
+    return handlePersistConversationMessage(
+      request,
+      env,
+      decodeURIComponent(convMsgPostMatch[1]),
+      await readJson(request, MAX_CHAT_JSON_BYTES),
+    );
   }
+  const convIdMatch = path.match(/^\/api\/conversations\/([^/]+)(?:\/messages(?:\/([^/]+))?)?$/);
+  if (convIdMatch) {
+    const convId = decodeURIComponent(convIdMatch[1]);
+    const msgId = convIdMatch[2] ? decodeURIComponent(convIdMatch[2]) : null;
+    if (path.includes('/messages')) {
+      if (request.method === 'PUT' || request.method === 'DELETE') {
+        return handleUpdateOrDeleteMessage(
+          request,
+          env,
+          convId,
+          msgId,
+          request.method,
+          request.method === 'PUT' ? await readJson(request) : undefined,
+        );
+      }
+    } else if (request.method === 'PUT' || request.method === 'DELETE') {
+      return handleRenameOrDeleteConversation(
+        request,
+        env,
+        convId,
+        request.method,
+        request.method === 'PUT' ? await readJson(request) : undefined,
+      );
+    }
+  }
+
   const legacySessionMatch = path.match(/^\/api\/sessions\/([^/]+)(?:\/(files|messages|settings)(?:\/([^/]+))?)?$/);
   if (legacySessionMatch) {
     const id = decodeURIComponent(legacySessionMatch[1]);
@@ -5830,7 +5904,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     if (!sub) {
       if (request.method === 'DELETE') {
         brain.sessions.delete(id);
-        return json({ success: true });
+        return handleRenameOrDeleteConversation(request, env, id, 'DELETE');
       }
       if (request.method === 'PUT') {
         const body = await readJson(request);
@@ -5838,7 +5912,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
           session.name = body.title;
           session.updatedAt = Date.now();
         }
-        return json({ success: true });
+        return handleRenameOrDeleteConversation(request, env, id, 'PUT', body);
       }
     } else if (sub === 'files') {
       if (request.method === 'GET') return json({ success: true, files: session?.files ?? {} });
@@ -5858,17 +5932,17 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     } else if (sub === 'messages') {
       if (request.method === 'DELETE' && !subId) {
         if (session) session.messages = [];
-        return json({ success: true });
+        return handleUpdateOrDeleteMessage(request, env, id, null, 'DELETE');
       }
       if (request.method === 'DELETE' && subId) {
         if (session) session.messages = session.messages.filter(m => m.id !== subId);
-        return json({ success: true });
+        return handleUpdateOrDeleteMessage(request, env, id, subId, 'DELETE');
       }
       if (request.method === 'PUT' && subId) {
         const body = await readJson(request);
         const msg = session?.messages.find(m => m.id === subId);
         if (msg && typeof body.content === 'string') msg.content = body.content;
-        return json({ success: true });
+        return handleUpdateOrDeleteMessage(request, env, id, subId, 'PUT', body);
       }
     } else if (sub === 'settings' && request.method === 'PUT') {
       const body = await readJson(request);

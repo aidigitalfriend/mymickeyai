@@ -26,6 +26,14 @@ import {
   upsertMemoryItem,
 } from './services/unifiedMemoryStore';
 import { checkClientSubscriptionAccess } from '../contexts/SubscriptionContext';
+import analytics from '../lib/analytics';
+
+function generateConversationId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `conv-${crypto.randomUUID()}`;
+  }
+  return `conv-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 const SETTINGS_STORAGE_PREFIX = 'mickey_neural_settings_v1:';
 
@@ -369,113 +377,74 @@ const App: React.FC<AppProps> = ({
     return `neural_sessions_guest_${initialAgentId}`;
   };
 
-  // ── DB-FIRST SESSION LOADING ──────────────────────────────────────────────
+  // ── DB-FIRST SESSION LOADING (Cloudflare D1 for both logged-in users & visitors) ──
   const dbLoadDoneRef = useRef(false);
   const clientTimestampRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined' || isStudioMode || dbLoadDoneRef.current || !authChecked) return;
-    console.log('[App] DB session loading: authChecked=true, isStudioMode=', isStudioMode);
+    dbLoadDoneRef.current = true;
+    analytics.init();
 
     // Generate timestamp once to avoid hydration mismatch
     if (!clientTimestampRef.current) {
       clientTimestampRef.current = new Date().toLocaleTimeString();
     }
     const currentTimestamp = clientTimestampRef.current;
+    const persistedSettings = loadPersistedSettings(initialAgentId);
 
-    const userId = getUserId();
-    console.log('[App] DB session loading: userId=', userId, 'agentId=', initialAgentId);
+    (async () => {
+      try {
+        const data = await sessionApiService.loadSessions(initialAgentId);
+        if (data.success && data.sessions && data.sessions.length > 0) {
+          const welcomeMessage: Message = {
+            id: 'init-welcome',
+            sender: 'AGENT',
+            text: 'Hello! I\'m ready to help you. Feel free to ask me anything, upload images, or request me to generate images for you.',
+            timestamp: currentTimestamp,
+          };
+          const dbSessions: ChatSession[] = (data.sessions as any[]).map((s: any) => ({
+            id: String(s.id),
+            name: String(s.name || 'New Chat'),
+            active: Boolean(s.active),
+            messages: Array.isArray(s.messages) && s.messages.length > 0 ? s.messages : [welcomeMessage],
+            settings: { ...initialSettings, ...(persistedSettings || {}), ...(s.settings || {}) },
+          }));
 
-    if (userId) {
-      // LOGGED-IN USER: Load sessions from DB (DB is source of truth — NO localStorage)
-      dbLoadDoneRef.current = true;
-      sessionService.setAuthenticated(true);
-
-      (async () => {
-        try {
-          const data = await sessionApiService.loadSessions(initialAgentId, userId);
-          console.log('[App] DB load result:', { success: data.success, count: data.sessions?.length, activeSessionId: data.activeSessionId });
-
-          if (data.success && data.sessions && data.sessions.length > 0) {
-            // Use DB sessions as source of truth
-            // If a session has no messages, inject a welcome message
-            const welcomeMessage: Message = {
-              id: 'init-welcome',
-              sender: 'AGENT',
-              text: 'Hello! I\'m ready to help you. Feel free to ask me anything, upload images, or request me to generate images for you.',
-              timestamp: currentTimestamp
-            };
-            const dbSessions: ChatSession[] = (data.sessions as any[]).map((s: any) => ({
-              id: s.id,
-              name: s.name,
-              active: s.active || false,
-              messages: (s.messages && s.messages.length > 0) ? s.messages : [welcomeMessage],
-              settings: { ...initialSettings, ...(s.settings || {}) },
-            }));
-
-            // Ensure at least one is active
-            const hasActive = dbSessions.some(s => s.active);
-            if (!hasActive && dbSessions.length > 0) {
-              dbSessions[0].active = true;
-            }
-
-            setSessions(dbSessions);
-
-            // Load virtual files for active session (only for DB-synced sessions)
-            const activeId = data.activeSessionId || dbSessions.find((s: ChatSession) => s.active)?.id;
-            if (activeId && activeId.startsWith('sess-')) {
-              sessionApiService.loadFiles(activeId, userId).then(fData => {
-                if (fData.success && fData.files) {
-                  setProjectFiles(fData.files as Record<string, string>);
-                }
-              }).catch(() => { });
-            }
-
-            return; // DB load successful
+          if (!dbSessions.some((s) => s.active) && dbSessions.length > 0) {
+            dbSessions[0].active = true;
           }
-        } catch (e) {
-          console.error('[App] DB session load failed:', e);
+          setSessions(dbSessions);
+          return;
         }
+      } catch (e) {
+        console.error('[App] D1 conversation load failed:', e);
+      }
 
-        // DB had no sessions or failed → start fresh with defaults
-        setSessions(prev => prev.map(s => ({
+      // No saved conversations yet → hydrate settings & fresh timestamp
+      setSessions((prev) =>
+        prev.map((s) => ({
           ...s,
-          messages: s.messages.map(m => ({
+          settings: persistedSettings ? { ...s.settings, ...persistedSettings } : s.settings,
+          messages: s.messages.map((m) => ({
             ...m,
-            timestamp: m.timestamp === '--:--:-- --' ? currentTimestamp : m.timestamp
-          }))
-        })));
-      })();
-    } else {
-      // Hydrate guest settings from localStorage (validated to OpenAI/Gemini only)
-      const persisted = loadPersistedSettings(initialAgentId);
-      setSessions(prev => prev.map(s => ({
-        ...s,
-        settings: persisted ? { ...s.settings, ...persisted } : s.settings,
-        messages: s.messages.map(m => ({
-          ...m,
-          timestamp: m.timestamp === '--:--:-- --' ? currentTimestamp : m.timestamp
-        }))
-      })));
-    }
-  }, [initialAgentId, authChecked]);
+            timestamp: m.timestamp === '--:--:-- --' ? currentTimestamp : m.timestamp,
+          })),
+        })),
+      );
+    })();
+  }, [initialAgentId, authChecked, isStudioMode]);
 
-  // Sessions are DB-backed for logged-in users, in-memory for guests
-  // NO localStorage cache needed
-
-  // ── SYNC ACTIVE SESSION TO DB ─────────────────────────────────────────────
+  // ── SYNC ACTIVE SESSION TO D1 ─────────────────────────────────────────────
   const lastActiveRef = useRef<string | null>(null);
   useEffect(() => {
-    if (typeof window === 'undefined' || isStudioMode || !isLoggedIn) return;
+    if (typeof window === 'undefined' || isStudioMode) return;
     const active = sessions.find(s => s.active);
-    if (active && active.id !== lastActiveRef.current && active.id.startsWith('sess-')) {
+    if (active && active.id !== '1' && active.id !== lastActiveRef.current) {
       lastActiveRef.current = active.id;
-      const userId = getUserId();
-      if (userId) {
-        sessionApiService.setActive(active.id, userId).catch(() => { });
-      }
+      sessionApiService.setActive(active.id).catch(() => { });
     }
-  }, [sessions, isStudioMode, isLoggedIn, getUserId]);
+  }, [sessions, isStudioMode]);
 
   // ── PERSIST VIRTUAL FILES TO DB ───────────────────────────────────────────
   const filesSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -553,7 +522,34 @@ const App: React.FC<AppProps> = ({
     }
 
     const persistUserId: string | undefined = undefined;
-    const persistSessionId = activeSession?.id;
+    const requestStartedAt = Date.now();
+    // Ensure placeholder session id '1' is promoted to a globally unique D1 conversation id before persisting
+    let persistSessionId = activeSession?.id || generateConversationId();
+    if (persistSessionId === '1') {
+      const mintedId = generateConversationId();
+      persistSessionId = mintedId;
+      const autoTitle = trimmedText
+        ? trimmedText.slice(0, 56)
+        : files[0]?.name
+          ? `File: ${files[0].name.slice(0, 46)}`
+          : 'New Chat';
+      setSessions((prev) =>
+        prev.map((s) => (s.active && s.id === '1' ? { ...s, id: mintedId, name: s.name === 'New Chat' ? autoTitle : s.name } : s)),
+      );
+    }
+
+    if (files.length > 0) {
+      analytics.trackEvent('file_upload', {
+        targetId: 'chat_composer',
+        elementName: `Uploaded ${files.length} file(s)`,
+        pagePath: '/',
+        metadata: {
+          count: files.length,
+          types: files.slice(0, 10).map((f) => f.type || f.name.split('.').pop() || 'unknown'),
+          totalBytes: files.reduce((sum, f) => sum + f.size, 0),
+        },
+      });
+    }
 
     setIsThinking(true);
 
@@ -684,7 +680,7 @@ const App: React.FC<AppProps> = ({
 
     const timestamp = new Date().toLocaleTimeString();
     const userMsg: Message = {
-      id: Date.now().toString(),
+      id: `msg-u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       sender: 'YOU',
       text: trimmedText,
       timestamp,
@@ -694,6 +690,20 @@ const App: React.FC<AppProps> = ({
     setSessions(prev => prev.map(s =>
       s.active ? { ...s, messages: [...s.messages, userMsg] } : s
     ));
+
+    // Persist user message + attachments to Cloudflare D1 (non-blocking)
+    if (!isStudioMode) {
+      sessionApiService.saveMessage(persistSessionId, {
+        id: userMsg.id,
+        sender: 'YOU',
+        text: userMsg.text,
+        timestamp,
+        conversationTitle: activeSession?.name === 'New Chat' && trimmedText ? trimmedText.slice(0, 60) : activeSession?.name,
+        agentId: initialAgentId,
+        model: activeSession?.settings?.model,
+        attachments: displayAttachments,
+      }).catch(() => {});
+    }
 
     // Create abort controller for this request
     abortControllerRef.current = new AbortController();
@@ -706,7 +716,7 @@ const App: React.FC<AppProps> = ({
       activeSession.settings.activeTool === 'image_gen' ? 'create-image' :
       activeSession.settings.activeTool === 'video_generate' ? 'create-video' :
       'chat';
-    const agentMsgId = (Date.now() + 1).toString();
+    const agentMsgId = `msg-a-${Date.now() + 1}-${Math.random().toString(36).slice(2, 7)}`;
     const streamingMsg: Message = {
       id: agentMsgId,
       sender: 'AGENT',
@@ -759,6 +769,20 @@ const App: React.FC<AppProps> = ({
             )
           } : s
         ));
+
+        if (!isStudioMode) {
+          sessionApiService.saveMessage(persistSessionId, {
+            id: agentMsgId,
+            sender: 'AGENT',
+            text: result.text,
+            timestamp: streamingMsg.timestamp,
+            mode: activeComposerMode,
+            model: activeSession?.settings?.model,
+            provider: result.provider,
+            latencyMs: Date.now() - requestStartedAt,
+            agentId: initialAgentId,
+          }).catch(() => {});
+        }
       } else {
         // Auto-extract user profile/facts/reminders immediately before calling API so even this turn remembers them
         try {
@@ -772,6 +796,7 @@ const App: React.FC<AppProps> = ({
         console.log('[Chat] Starting streaming response...');
         const requestSignal = abortControllerRef.current.signal;
         const videoJobHolder: { current: VideoJobState | null } = { current: null };
+        const streamCapture: { media?: unknown; sources?: unknown[]; toolEvents: unknown[] } = { toolEvents: [] };
 
         await sendMessageStream(
           aiPrompt,
@@ -850,6 +875,7 @@ const App: React.FC<AppProps> = ({
               ));
             },
             onSources: (sources) => {
+              streamCapture.sources = sources;
               setSessions(prev => prev.map(s =>
                 s.active ? {
                   ...s,
@@ -889,6 +915,13 @@ const App: React.FC<AppProps> = ({
                 ));
                 return;
               }
+              streamCapture.media = media;
+              analytics.trackEvent('image_generate', {
+                targetId: media.kind || 'image',
+                elementName: media.alt || 'Generated Media',
+                pagePath: '/',
+                metadata: { kind: media.kind || 'image', mode: activeComposerMode },
+              });
               setSessions(prev => prev.map(s =>
                 s.active ? {
                   ...s,
@@ -917,6 +950,7 @@ const App: React.FC<AppProps> = ({
               ));
             },
             onToolEvent: (toolEvent) => {
+              streamCapture.toolEvents.push(toolEvent);
               setSessions(prev => prev.map(s =>
                 s.active ? {
                   ...s,
@@ -979,6 +1013,23 @@ const App: React.FC<AppProps> = ({
                   )
                 } : s
               ));
+              if (!isStudioMode) {
+                sessionApiService.saveMessage(persistSessionId, {
+                  id: agentMsgId,
+                  sender: 'AGENT',
+                  text: fullText,
+                  timestamp: streamingMsg.timestamp,
+                  mode: meta?.mode ?? activeComposerMode,
+                  model: activeSession?.settings?.model,
+                  provider: provider || undefined,
+                  dataMode: meta?.dataMode,
+                  latencyMs: Date.now() - requestStartedAt,
+                  agentId: initialAgentId,
+                  media: streamCapture.media,
+                  sources: streamCapture.sources,
+                  toolEvents: streamCapture.toolEvents.length > 0 ? streamCapture.toolEvents : undefined,
+                }).catch(() => {});
+              }
             },
             onError: (error: Error) => {
               console.error('[Chat] Streaming error:', error);
@@ -1004,6 +1055,12 @@ const App: React.FC<AppProps> = ({
                   )
                 } : s
               ));
+              analytics.trackEvent('error', {
+                targetId: 'chat_stream',
+                elementName: isMissingEnv ? 'missing_env' : 'stream_error',
+                pagePath: '/',
+                metadata: { mode: activeComposerMode, message: friendly.slice(0, 180) },
+              });
             },
             onFileOperation: (op: FileOperation) => {
               console.log('[Chat] File operation received:', op.action, op.path);
@@ -1402,12 +1459,11 @@ const App: React.FC<AppProps> = ({
     }
     if (lastUserIdx === -1) return;
     const lastUserText = msgs[lastUserIdx].text;
-    // Delete removed messages (agent responses after last user msg) from DB
+    // Delete removed messages (agent responses after last user msg) from D1
     const removedMsgs = msgs.slice(lastUserIdx + 1);
-    const userId = getUserId();
-    if (userId && activeSession.id.startsWith('sess-')) {
+    if (!isStudioMode && activeSession.id !== '1') {
       removedMsgs.forEach(m => {
-        sessionApiService.deleteMessage(activeSession.id, m.id, userId).catch(() => {});
+        sessionApiService.deleteMessage(activeSession.id, m.id).catch(() => {});
       });
     }
     // Remove all messages after the last user message (the agent responses)
@@ -1987,15 +2043,14 @@ const App: React.FC<AppProps> = ({
     setSessions(prev => {
       const filtered = prev.filter(s => s.id !== id);
       if (filtered.length === 0) return [
-        { id: Date.now().toString(), name: "NEW_PROTOCOL", active: true, messages: [], settings: initialSettings }
+        { id: generateConversationId(), name: "NEW_PROTOCOL", active: true, messages: [], settings: initialSettings }
       ];
       if (prev.find(s => s.id === id)?.active) filtered[0].active = true;
       return filtered;
     });
-    // Sync delete to DB (fire-and-forget)
-    const userId = getUserId();
-    if (userId) {
-      sessionApiService.deleteSession(id, userId).catch(() => { });
+    // Sync delete to D1 (fire-and-forget)
+    if (!isStudioMode && id !== '1') {
+      sessionApiService.deleteSession(id).catch(() => { });
     }
   };
 
@@ -2003,10 +2058,9 @@ const App: React.FC<AppProps> = ({
     setSessions(prev => prev.map(s =>
       s.id === id ? { ...s, name: newName } : s
     ));
-    // Sync rename to DB (fire-and-forget)
-    const userId = getUserId();
-    if (userId) {
-      sessionApiService.renameSession(id, userId, newName).catch(() => { });
+    // Sync rename to D1 (fire-and-forget)
+    if (!isStudioMode && id !== '1') {
+      sessionApiService.renameSession(id, null, newName).catch(() => { });
     }
   };
 
@@ -2030,21 +2084,21 @@ const App: React.FC<AppProps> = ({
   };
 
   const createNewSession = () => {
-    const id = Date.now().toString();
+    const id = generateConversationId();
     const newSession: ChatSession = {
       id, name: `PROTOCOL_LOG_${id.slice(-4)}`, active: true,
       messages: [{ id: `init-${id}`, sender: 'AGENT', text: 'Hi! How can I help you today?', timestamp: new Date().toLocaleTimeString() }],
       settings: initialSettings
     };
     setSessions(prev => prev.map(s => ({ ...s, active: false })).concat(newSession));
-    // Sync create to DB (fire-and-forget)
-    const userId = getUserId();
-    if (userId) {
-      sessionApiService.createSession(userId, {
+    // Sync create to D1 (fire-and-forget)
+    if (!isStudioMode) {
+      sessionApiService.createSession(null, {
         title: newSession.name,
         agentId: initialAgentId,
         settings: newSession.settings,
         localId: id,
+        model: newSession.settings.model,
       }).catch(() => { });
     }
   };
@@ -2109,10 +2163,9 @@ const App: React.FC<AppProps> = ({
           onClear={() => {
             const active = sessions.find(s => s.active);
             setSessions(prev => prev.map(s => s.active ? { ...s, messages: [] } : s));
-            // Sync clear to DB
-            const userId = getUserId();
-            if (userId && active && active.id.startsWith('sess-')) {
-              sessionApiService.deleteAllMessages(active.id, userId).catch(() => {});
+            // Sync clear to D1
+            if (!isStudioMode && active && active.id !== '1') {
+              sessionApiService.deleteAllMessages(active.id).catch(() => {});
             }
           }}
           onLock={() => {
@@ -2151,10 +2204,9 @@ const App: React.FC<AppProps> = ({
               setSessions(prev => prev.map(s =>
                 s.active ? { ...s, messages: s.messages.map(m => m.id === messageId ? { ...m, text: newContent } : m) } : s
               ));
-              // Sync edit to DB
-              const userId = getUserId();
-              if (userId && activeSession.id.startsWith('sess-')) {
-                sessionApiService.updateMessage(activeSession.id, messageId, userId, newContent).catch(() => {});
+              // Sync edit to D1
+              if (!isStudioMode && activeSession.id !== '1') {
+                sessionApiService.updateMessage(activeSession.id, messageId, null, newContent).catch(() => {});
               }
             }}
             onPinChange={(pinnedIds: string[]) => {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -14,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useSubscriptions } from '@/contexts/SubscriptionContext';
+import analytics from '@/lib/analytics';
 
 type PlanKey = '1m' | '3m' | '6m' | '1y';
 
@@ -120,8 +121,27 @@ export default function PricingPlansClient() {
   const [activePlanLoading, setActivePlanLoading] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
 
+  useEffect(() => {
+    analytics.trackPlanEvent('all', 'viewed_pricing', {
+      metadata: { authenticated, isSubscribed },
+    });
+  }, []);
+
   const startCheckout = async (planKey: PlanKey, triggerId: string) => {
     setNotice('');
+    const planAmounts: Record<PlanKey, number> = { '1m': 99, '3m': 199, '6m': 249, '1y': 299 };
+    analytics.trackEvent('plan_click', {
+      targetId: `pricing_${triggerId}`,
+      elementName: triggerId === 'trial' ? 'Start 7-Day Free Trial' : `Choose ${planKey}`,
+      pagePath: '/pricing',
+      metadata: { planKey, triggerId, amount: planAmounts[planKey], authenticated },
+    });
+    analytics.trackPlanEvent(planKey, 'selected_plan', {
+      amount: planAmounts[planKey],
+      currency: 'USD',
+      provider: 'stripe',
+      metadata: { triggerId, authenticated },
+    });
     if (!authenticated) {
       window.location.href = '/login?next=/pricing';
       return;
@@ -247,6 +267,7 @@ export default function PricingPlansClient() {
           <div className="w-full lg:w-auto flex flex-col items-stretch lg:items-end gap-2 shrink-0">
             <button
               type="button"
+              data-track="pricing_trial_cta"
               onClick={() => startCheckout('1m', 'trial')}
               disabled={loading || activePlanLoading !== null}
               className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-emerald-400/65 bg-gradient-to-r from-[#032417] via-[#052f1e] to-[#032417] hover:border-emerald-300 text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-emerald-100 hover:text-white shadow-[0_0_24px_rgba(0,255,136,0.2)] transition-all disabled:opacity-55"
@@ -364,6 +385,7 @@ export default function PricingPlansClient() {
                   <div className="space-y-2 pt-2">
                     <button
                       type="button"
+                      data-track={`pricing_plan_${plan.planKey}`}
                       onClick={() => startCheckout(plan.planKey, plan.planKey)}
                       disabled={loading || activePlanLoading !== null}
                       className={`w-full inline-flex items-center justify-center gap-2 rounded-xl border py-2.5 px-4 text-xs font-bold uppercase tracking-[0.15em] transition-all disabled:opacity-55 ${plan.buttonClass}`}

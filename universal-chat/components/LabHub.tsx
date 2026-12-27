@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, X, Search, Activity, Zap } from 'lucide-react';
 import MickeyCoinIcon from './MickeyCoinIcon';
+import analytics from '@/lib/analytics';
 import {
   LAB_CATALOG,
   LAB_ACCENT_STYLES,
@@ -53,6 +54,8 @@ const CircularLabGauge: React.FC<{ lab: LabMeta; onSelect: (id: LabId) => void }
   return (
     <button
       type="button"
+      data-track={`lab_card_${lab.id}`}
+      data-track-label={lab.name}
       onClick={() => onSelect(lab.id)}
       className="group relative flex flex-col items-center text-center gap-3.5 p-5 rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 hover:border-white/25 hover:bg-white/[0.04] transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00f0ff]"
     >
@@ -171,6 +174,12 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
   const openLab = useCallback((id: LabId) => {
     const meta = LAB_CATALOG.find((l) => l.id === id);
     if (!meta) return;
+    analytics.trackEvent('lab_open', {
+      targetId: meta.id,
+      elementName: meta.name,
+      pagePath: meta.routePath,
+      metadata: { category: meta.category },
+    });
     if (closeTimerRef.current) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;

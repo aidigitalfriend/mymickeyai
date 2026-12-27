@@ -1,4 +1,5 @@
 import type React from 'react';
+import analytics from '@/lib/analytics';
 import {
   ShieldAlert,
   MailCheck,
@@ -445,8 +446,11 @@ async function parseApiError(res: Response): Promise<{ ok: false; status: ApiErr
 }
 
 export async function apiPost<T>(endpoint: string, payload: Record<string, unknown>, timeoutMs = 15000): Promise<ApiCallResult<T>> {
-  if (endpoint.startsWith('/api/tools/') || endpoint.startsWith('/api/lab/')) {
-    const label = endpoint.startsWith('/api/lab/') ? 'AI Lab' : 'Tools Hub';
+  const isTool = endpoint.startsWith('/api/tools/');
+  const isLab = endpoint.startsWith('/api/lab/');
+  const slug = endpoint.replace(/^\/api\/(?:tools|lab)\//, '').split('?')[0];
+  if (isTool || isLab) {
+    const label = isLab ? 'AI Lab' : 'Tools Hub';
     const allowed = await checkClientSubscriptionAccess(label);
     if (!allowed) {
       return {
@@ -456,6 +460,12 @@ export async function apiPost<T>(endpoint: string, payload: Record<string, unkno
         httpStatus: 402,
       };
     }
+    analytics.trackEvent(isLab ? 'lab_run' : 'tool_run', {
+      targetId: slug,
+      elementName: slug,
+      pagePath: isLab ? `/lab/${slug}` : `/tools/${slug}`,
+      metadata: { endpoint, method: 'POST' },
+    });
   }
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -463,14 +473,30 @@ export async function apiPost<T>(endpoint: string, payload: Record<string, unkno
     const res = await fetch(endpoint, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-visitor-id': analytics.getVisitorId(),
+      },
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    if (!res.ok) return await parseApiError(res);
+    if (!res.ok) {
+      const parsedErr = await parseApiError(res);
+      analytics.trackEvent('error', {
+        targetId: slug || endpoint,
+        elementName: `HTTP ${res.status}`,
+        metadata: { endpoint, httpStatus: res.status, error: parsedErr.error },
+      });
+      return parsedErr;
+    }
     return { ok: true, data: (await res.json()) as T };
   } catch (err) {
     const isAbort = err instanceof Error && err.name === 'AbortError';
+    analytics.trackEvent('error', {
+      targetId: slug || endpoint,
+      elementName: isAbort ? 'timeout' : 'network_error',
+      metadata: { endpoint },
+    });
     return {
       ok: false,
       status: 'UNAVAILABLE',
@@ -482,8 +508,11 @@ export async function apiPost<T>(endpoint: string, payload: Record<string, unkno
 }
 
 export async function apiGet<T>(endpoint: string, timeoutMs = 15000): Promise<ApiCallResult<T>> {
-  if (endpoint.startsWith('/api/tools/') || endpoint.startsWith('/api/lab/')) {
-    const label = endpoint.startsWith('/api/lab/') ? 'AI Lab' : 'Tools Hub';
+  const isTool = endpoint.startsWith('/api/tools/');
+  const isLab = endpoint.startsWith('/api/lab/');
+  const slug = endpoint.replace(/^\/api\/(?:tools|lab)\//, '').split('?')[0];
+  if (isTool || isLab) {
+    const label = isLab ? 'AI Lab' : 'Tools Hub';
     const allowed = await checkClientSubscriptionAccess(label);
     if (!allowed) {
       return {
@@ -493,15 +522,38 @@ export async function apiGet<T>(endpoint: string, timeoutMs = 15000): Promise<Ap
         httpStatus: 402,
       };
     }
+    analytics.trackEvent(isLab ? 'lab_run' : 'tool_run', {
+      targetId: slug,
+      elementName: slug,
+      pagePath: isLab ? `/lab/${slug}` : `/tools/${slug}`,
+      metadata: { endpoint, method: 'GET' },
+    });
   }
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(endpoint, { credentials: 'include', signal: controller.signal });
-    if (!res.ok) return await parseApiError(res);
+    const res = await fetch(endpoint, {
+      credentials: 'include',
+      headers: { 'x-visitor-id': analytics.getVisitorId() },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const parsedErr = await parseApiError(res);
+      analytics.trackEvent('error', {
+        targetId: slug || endpoint,
+        elementName: `HTTP ${res.status}`,
+        metadata: { endpoint, httpStatus: res.status, error: parsedErr.error },
+      });
+      return parsedErr;
+    }
     return { ok: true, data: (await res.json()) as T };
   } catch (err) {
     const isAbort = err instanceof Error && err.name === 'AbortError';
+    analytics.trackEvent('error', {
+      targetId: slug || endpoint,
+      elementName: isAbort ? 'timeout' : 'network_error',
+      metadata: { endpoint },
+    });
     return {
       ok: false,
       status: 'UNAVAILABLE',

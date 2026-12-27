@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, X, Search, Activity, Zap } from 'lucide-react';
 import MickeyCoinIcon from './MickeyCoinIcon';
+import analytics from '@/lib/analytics';
 import { TOOLS_CATALOG, TOOL_ACCENT_STYLES, type ToolCategory, type ToolId, type ToolMeta } from './tools/toolTypes';
 import {
   ThreatIntelligenceTool,
@@ -76,6 +77,8 @@ const CircularToolGauge: React.FC<{ tool: ToolMeta; onSelect: (id: ToolId) => vo
   return (
     <button
       type="button"
+      data-track={`tool_card_${tool.id}`}
+      data-track-label={tool.name}
       onClick={() => onSelect(tool.id)}
       className="group relative flex flex-col items-center text-center gap-3.5 p-5 rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 hover:border-white/25 hover:bg-white/[0.04] transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00f0ff]"
     >
@@ -198,6 +201,12 @@ export const ToolsHub: React.FC<ToolsHubProps> = ({ onCloseAll }) => {
   const openTool = useCallback((id: ToolId) => {
     const meta = TOOLS_CATALOG.find((t) => t.id === id);
     if (!meta) return;
+    analytics.trackEvent('tool_open', {
+      targetId: meta.id,
+      elementName: meta.name,
+      pagePath: meta.routePath,
+      metadata: { category: meta.category },
+    });
     if (closeTimerRef.current) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;

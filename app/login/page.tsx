@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Lock, Mail, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
 import StandaloneHudShell from '../_components/StandaloneHudShell';
 import { clearUserMeCache } from '@/contexts/SubscriptionContext';
+import analytics from '@/lib/analytics';
 
 function getSafeNextPath(): string {
   if (typeof window === 'undefined') return '/dashboard';
@@ -55,7 +56,10 @@ export default function LoginPage() {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-visitor-id': analytics.getVisitorId(),
+        },
         body: JSON.stringify({ email: cleanEmail, password, next: getSafeNextPath() }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -76,6 +80,7 @@ export default function LoginPage() {
         return;
       }
       clearUserMeCache();
+      analytics.identifySession();
       setSuccess(data.message || `Signed in as ${data.user?.email || cleanEmail}. Redirecting...`);
       const target = getSafeNextPath();
       setTimeout(() => {
@@ -102,6 +107,7 @@ export default function LoginPage() {
       <div className="space-y-4">
         <a
           href={googleHref}
+          data-track="auth_google_login"
           className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white/[0.04] hover:border-cyan-400/60 hover:bg-white/[0.08] text-[#e2f1ff] hover:text-white py-2.5 px-4 text-xs font-bold tracking-[0.12em] transition-all shadow-[0_6px_20px_rgba(0,0,0,0.35)]"
         >
           <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
