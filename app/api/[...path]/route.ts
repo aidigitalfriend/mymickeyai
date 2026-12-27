@@ -4961,8 +4961,23 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
     if (gateDenied) return gateDenied;
-    await dispatchBackgroundEmail(runtime, 'usage-chat', logUsageEvent(request, env, 'chat', path));
-    return handleChat(request, env, await readJson(request));
+    const chatBody = await readJson(request);
+    const rawChatText = typeof chatBody.message === 'string'
+      ? chatBody.message
+      : Array.isArray(chatBody.messages)
+        ? chatBody.messages.map((m: unknown) => (typeof (m as { content?: unknown })?.content === 'string' ? (m as { content: string }).content : '')).join(' ')
+        : '';
+    const estTokens = Math.max(24, Math.ceil(rawChatText.length / 4));
+    const chatRes = await handleChat(request, env, chatBody);
+    await dispatchBackgroundEmail(
+      runtime,
+      'usage-chat',
+      logUsageEvent(request, env, 'chat', path, {
+        tokensUsed: estTokens,
+        status: chatRes.status >= 400 ? 'error' : 'ok',
+      }),
+    );
+    return chatRes;
   }
 
   // Realtime voice session token (+ /api/realtime/session alias)

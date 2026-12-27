@@ -218,6 +218,7 @@ export async function logUsageEvent(
   env: EnvMap,
   category: UsageCategory,
   actionName: string,
+  options?: { tokensUsed?: number; status?: 'ok' | 'error' },
 ): Promise<void> {
   const db = getExtendedDb(env);
   if (!db) return;
@@ -231,10 +232,22 @@ export async function logUsageEvent(
       .bind(tokenHash, now)
       .first<{ user_id: string }>();
     if (!sess?.user_id) return;
-    await db
-      .prepare('INSERT INTO usage_logs (id, user_id, category, action_name, created_at) VALUES (?, ?, ?, ?, ?)')
-      .bind(crypto.randomUUID(), sess.user_id, category, actionName.slice(0, 100), now)
-      .run();
+    const tokensUsed = Math.max(0, Math.round(Number(options?.tokensUsed || 0)));
+    const status = options?.status === 'error' ? 'error' : 'ok';
+    try {
+      await db
+        .prepare(
+          'INSERT INTO usage_logs (id, user_id, category, action_name, tokens_used, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(crypto.randomUUID(), sess.user_id, category, actionName.slice(0, 100), tokensUsed, status, now)
+        .run();
+    } catch {
+      // Fallback for databases prior to migration 0004
+      await db
+        .prepare('INSERT INTO usage_logs (id, user_id, category, action_name, created_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), sess.user_id, category, actionName.slice(0, 100), now)
+        .run();
+    }
   } catch {
     // Non-blocking analytics
   }
@@ -1107,6 +1120,160 @@ export async function handleGetUserInvoices(request: Request, env: EnvMap): Prom
   }
 }
 
+type AnalyticsRange = 'day' | 'week' | 'month' | 'year' | 'custom';
+type AnalyticsGranularity = 'hour' | 'day' | 'month';
+
+interface UsageRow {
+  category: string;
+  action_name: string;
+  tokens_used?: number | null;
+  status?: string | null;
+  created_at: string;
+}
+
+interface AnalyticsCounters {
+  total_requests: number;
+  tokens_used: number;
+  tools_run: number;
+  ai_lab_runs: number;
+  voice_sessions: number;
+  errors: number;
+}
+
+interface AnalyticsBucket extends AnalyticsCounters {
+  key: string;
+  label: string;
+  fullLabel: string;
+}
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function emptyAnalyticsCounters(): AnalyticsCounters {
+  return {
+    total_requests: 0,
+    tokens_used: 0,
+    tools_run: 0,
+    ai_lab_runs: 0,
+    voice_sessions: 0,
+    errors: 0,
+  };
+}
+
+function parseIsoDateOnly(raw: string | null): number | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const ms = Date.parse(`${raw}T00:00:00.000Z`);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function computeDeltaPct(current: number, previous: number): number | null {
+  if (previous <= 0) return null;
+  return Math.round(((current - previous) / previous) * 1000) / 10;
+}
+
+function formatHourKey(d: Date): string {
+  return `${d.toISOString().slice(0, 13)}:00:00.000Z`;
+}
+
+function formatDayKey(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function formatMonthKey(d: Date): string {
+  return d.toISOString().slice(0, 7);
+}
+
+function buildAnalyticsBuckets(
+  startMs: number,
+  endMs: number,
+  granularity: AnalyticsGranularity,
+): { buckets: AnalyticsBucket[]; indexByKey: Map<string, number> } {
+  const buckets: AnalyticsBucket[] = [];
+  const indexByKey = new Map<string, number>();
+
+  if (granularity === 'hour') {
+    const startDate = new Date(startMs);
+    startDate.setUTCMinutes(0, 0, 0);
+    let cursor = startDate.getTime();
+    const limit = Math.min(endMs, cursor + 72 * 60 * 60 * 1000);
+    while (cursor <= limit) {
+      const d = new Date(cursor);
+      const key = formatHourKey(d);
+      const hh = String(d.getUTCHours()).padStart(2, '0');
+      const mon = MONTH_SHORT[d.getUTCMonth()];
+      const day = d.getUTCDate();
+      indexByKey.set(key, buckets.length);
+      buckets.push({
+        key,
+        label: `${hh}:00`,
+        fullLabel: `${mon} ${day}, ${hh}:00 UTC`,
+        ...emptyAnalyticsCounters(),
+      });
+      cursor += 60 * 60 * 1000;
+    }
+  } else if (granularity === 'month') {
+    const startDate = new Date(startMs);
+    let year = startDate.getUTCFullYear();
+    let month = startDate.getUTCMonth();
+    const endDate = new Date(endMs);
+    const endYear = endDate.getUTCFullYear();
+    const endMonth = endDate.getUTCMonth();
+    let guard = 0;
+    while ((year < endYear || (year === endYear && month <= endMonth)) && guard < 24) {
+      const d = new Date(Date.UTC(year, month, 1));
+      const key = formatMonthKey(d);
+      const mon = MONTH_SHORT[month];
+      const shortYear = String(year).slice(-2);
+      indexByKey.set(key, buckets.length);
+      buckets.push({
+        key,
+        label: `${mon} '${shortYear}`,
+        fullLabel: `${mon} ${year}`,
+        ...emptyAnalyticsCounters(),
+      });
+      month++;
+      if (month > 11) {
+        month = 0;
+        year++;
+      }
+      guard++;
+    }
+  } else {
+    const startDate = new Date(startMs);
+    startDate.setUTCHours(0, 0, 0, 0);
+    let cursor = startDate.getTime();
+    const endDate = new Date(endMs);
+    endDate.setUTCHours(23, 59, 59, 999);
+    const limit = Math.min(endDate.getTime(), cursor + 120 * 24 * 60 * 60 * 1000);
+    while (cursor <= limit) {
+      const d = new Date(cursor);
+      const key = formatDayKey(d);
+      const mon = MONTH_SHORT[d.getUTCMonth()];
+      const day = d.getUTCDate();
+      indexByKey.set(key, buckets.length);
+      buckets.push({
+        key,
+        label: `${mon} ${day}`,
+        fullLabel: `${mon} ${day}, ${d.getUTCFullYear()}`,
+        ...emptyAnalyticsCounters(),
+      });
+      cursor += 24 * 60 * 60 * 1000;
+    }
+  }
+
+  return { buckets, indexByKey };
+}
+
+function addRowToCounters(target: AnalyticsCounters, row: UsageRow): void {
+  const cat = row.category as UsageCategory;
+  target.total_requests += 1;
+  const tok = Number(row.tokens_used || 0);
+  if (Number.isFinite(tok) && tok > 0) target.tokens_used += Math.round(tok);
+  if (cat === 'tool') target.tools_run += 1;
+  else if (cat === 'lab') target.ai_lab_runs += 1;
+  else if (cat === 'voice') target.voice_sessions += 1;
+  if (row.status === 'error') target.errors += 1;
+}
+
 export async function handleGetUserUsage(request: Request, env: EnvMap): Promise<Response> {
   const ctx = await getAuthenticatedUserWithSubscription(request, env);
   if (!ctx.authenticated || !ctx.user) {
@@ -1116,19 +1283,107 @@ export async function handleGetUserUsage(request: Request, env: EnvMap): Promise
   if (!db) return jsonResponse({ error: 'Account service unavailable.' }, 503);
 
   try {
-    const stmt = db
-      .prepare(
-        `SELECT category, action_name, created_at
-         FROM usage_logs
-         WHERE user_id = ?
-         ORDER BY created_at DESC
-         LIMIT 500`,
-      )
-      .bind(ctx.user.id);
-
-    const rows = stmt.all ? (await stmt.all<{ category: string; action_name: string; created_at: string }>()).results || [] : [];
+    const url = new URL(request.url);
+    const rawRange = (url.searchParams.get('range') || 'week').toLowerCase();
+    const fromParam = url.searchParams.get('from');
+    const toParam = url.searchParams.get('to');
 
     const nowMs = Date.now();
+    const nowDate = new Date(nowMs);
+    let range: AnalyticsRange =
+      rawRange === 'day' || rawRange === 'week' || rawRange === 'month' || rawRange === 'year'
+        ? rawRange
+        : 'week';
+    let granularity: AnalyticsGranularity = 'day';
+    let startMs = nowMs - 6 * 24 * 60 * 60 * 1000;
+    let endMs = nowMs;
+
+    const parsedFrom = parseIsoDateOnly(fromParam);
+    const parsedTo = parseIsoDateOnly(toParam);
+
+    if (parsedFrom !== null && parsedTo !== null && parsedFrom <= parsedTo) {
+      range = 'custom';
+      const maxSpanMs = 366 * 24 * 60 * 60 * 1000;
+      startMs = parsedFrom;
+      endMs = Math.min(parsedTo + (24 * 60 * 60 * 1000 - 1), startMs + maxSpanMs);
+      const spanDays = Math.max(1, Math.ceil((endMs - startMs) / (24 * 60 * 60 * 1000)));
+      if (spanDays <= 2) granularity = 'hour';
+      else if (spanDays <= 92) granularity = 'day';
+      else granularity = 'month';
+    } else if (range === 'day') {
+      granularity = 'hour';
+      const endHour = new Date(nowMs);
+      endHour.setUTCMinutes(59, 59, 999);
+      endMs = endHour.getTime();
+      const startHour = new Date(endHour.getTime() - 23 * 60 * 60 * 1000);
+      startHour.setUTCMinutes(0, 0, 0);
+      startMs = startHour.getTime();
+    } else if (range === 'week') {
+      granularity = 'day';
+      const endDay = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate(), 23, 59, 59, 999));
+      endMs = endDay.getTime();
+      startMs = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate() - 6, 0, 0, 0, 0);
+    } else if (range === 'month') {
+      granularity = 'day';
+      const endDay = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate(), 23, 59, 59, 999));
+      endMs = endDay.getTime();
+      startMs = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate() - 29, 0, 0, 0, 0);
+    } else {
+      granularity = 'month';
+      const startMonth = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth() - 11, 1, 0, 0, 0, 0));
+      startMs = startMonth.getTime();
+      const endMonth = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth() + 1, 0, 23, 59, 59, 999));
+      endMs = endMonth.getTime();
+    }
+
+    const spanMs = Math.max(60 * 60 * 1000, endMs - startMs);
+    const prevStartMs = startMs - spanMs;
+    const prevStartIso = new Date(prevStartMs).toISOString();
+    const endIso = new Date(endMs).toISOString();
+
+    // 1. Legacy summary rows (keeps existing Overview tab intact)
+    let summaryRows: UsageRow[] = [];
+    let windowRows: UsageRow[] = [];
+    try {
+      const summaryStmt = db
+        .prepare(
+          `SELECT category, action_name, COALESCE(tokens_used, 0) AS tokens_used, COALESCE(status, 'ok') AS status, created_at
+           FROM usage_logs
+           WHERE user_id = ?
+           ORDER BY created_at DESC
+           LIMIT 500`,
+        )
+        .bind(ctx.user.id);
+      summaryRows = summaryStmt.all ? (await summaryStmt.all<UsageRow>()).results || [] : [];
+
+      const windowStmt = db
+        .prepare(
+          `SELECT category, action_name, COALESCE(tokens_used, 0) AS tokens_used, COALESCE(status, 'ok') AS status, created_at
+           FROM usage_logs
+           WHERE user_id = ? AND created_at >= ? AND created_at <= ?
+           ORDER BY created_at ASC
+           LIMIT 20000`,
+        )
+        .bind(ctx.user.id, prevStartIso, endIso);
+      windowRows = windowStmt.all ? (await windowStmt.all<UsageRow>()).results || [] : [];
+    } catch {
+      // Fallback if migration 0004 columns do not exist yet
+      const fallbackStmt = db
+        .prepare(
+          `SELECT category, action_name, created_at
+           FROM usage_logs
+           WHERE user_id = ?
+           ORDER BY created_at DESC
+           LIMIT 500`,
+        )
+        .bind(ctx.user.id);
+      summaryRows = fallbackStmt.all ? (await fallbackStmt.all<UsageRow>()).results || [] : [];
+      windowRows = summaryRows.filter((r) => {
+        const ts = Date.parse(r.created_at || '');
+        return Number.isFinite(ts) && ts >= prevStartMs && ts <= endMs;
+      });
+    }
+
     const cut7 = nowMs - 7 * 24 * 60 * 60 * 1000;
     const cut30 = nowMs - 30 * 24 * 60 * 60 * 1000;
 
@@ -1143,7 +1398,7 @@ export async function handleGetUserUsage(request: Request, env: EnvMap): Promise
       dayMap.set(d, { date: d, chat: 0, tool: 0, lab: 0, voice: 0, total: 0 });
     }
 
-    for (const r of rows) {
+    for (const r of summaryRows) {
       const cat = r.category as UsageCategory;
       if (cat !== 'chat' && cat !== 'tool' && cat !== 'lab' && cat !== 'voice') continue;
       totals[cat]++;
@@ -1168,16 +1423,86 @@ export async function handleGetUserUsage(request: Request, env: EnvMap): Promise
       }
     }
 
+    // 2. Interactive Analytics aggregation (current vs previous period + time-series buckets)
+    const currentTotals = emptyAnalyticsCounters();
+    const previousTotals = emptyAnalyticsCounters();
+    const { buckets, indexByKey } = buildAnalyticsBuckets(startMs, endMs, granularity);
+
+    for (const row of windowRows) {
+      const ts = Date.parse(row.created_at || '');
+      if (!Number.isFinite(ts)) continue;
+      if (ts >= startMs && ts <= endMs) {
+        addRowToCounters(currentTotals, row);
+        const d = new Date(ts);
+        const key =
+          granularity === 'hour'
+            ? formatHourKey(d)
+            : granularity === 'month'
+              ? formatMonthKey(d)
+              : formatDayKey(d);
+        const idx = indexByKey.get(key);
+        if (idx !== undefined) {
+          addRowToCounters(buckets[idx], row);
+        }
+      } else if (ts >= prevStartMs && ts < startMs) {
+        addRowToCounters(previousTotals, row);
+      }
+    }
+
+    const metrics = {
+      total_requests: {
+        current: currentTotals.total_requests,
+        previous: previousTotals.total_requests,
+        deltaPct: computeDeltaPct(currentTotals.total_requests, previousTotals.total_requests),
+      },
+      tokens_used: {
+        current: currentTotals.tokens_used,
+        previous: previousTotals.tokens_used,
+        deltaPct: computeDeltaPct(currentTotals.tokens_used, previousTotals.tokens_used),
+      },
+      tools_run: {
+        current: currentTotals.tools_run,
+        previous: previousTotals.tools_run,
+        deltaPct: computeDeltaPct(currentTotals.tools_run, previousTotals.tools_run),
+      },
+      ai_lab_runs: {
+        current: currentTotals.ai_lab_runs,
+        previous: previousTotals.ai_lab_runs,
+        deltaPct: computeDeltaPct(currentTotals.ai_lab_runs, previousTotals.ai_lab_runs),
+      },
+      voice_sessions: {
+        current: currentTotals.voice_sessions,
+        previous: previousTotals.voice_sessions,
+        deltaPct: computeDeltaPct(currentTotals.voice_sessions, previousTotals.voice_sessions),
+      },
+      errors: {
+        current: currentTotals.errors,
+        previous: previousTotals.errors,
+        deltaPct: computeDeltaPct(currentTotals.errors, previousTotals.errors),
+      },
+    };
+
     return jsonResponse({
       totals,
       last7Days,
       last30Days,
       dailySeries: Array.from(dayMap.values()),
-      recent: rows.slice(0, 15).map((r) => ({
+      recent: summaryRows.slice(0, 15).map((r) => ({
         category: r.category,
         actionName: r.action_name,
         createdAt: r.created_at,
       })),
+      analytics: {
+        range,
+        granularity,
+        from: new Date(startMs).toISOString().slice(0, 10),
+        to: new Date(endMs).toISOString().slice(0, 10),
+        updatedAt: new Date(nowMs).toISOString(),
+        totals: currentTotals,
+        previousTotals,
+        metrics,
+        series: buckets,
+      },
     });
   } catch {
     return jsonResponse({ error: 'Unable to load usage analytics.' }, 500);

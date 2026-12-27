@@ -33,6 +33,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { clearUserMeCache, useSubscriptions } from '@/contexts/SubscriptionContext';
+import DashboardAnalyticsSection from '@/components/DashboardAnalyticsSection';
 
 type DashboardTab = 'overview' | 'billing' | 'security' | 'sessions';
 
@@ -1404,6 +1405,9 @@ export default function DashboardPage() {
                   </section>
                 </div>
               )}
+
+              {/* LIVE INTERACTIVE USAGE ANALYTICS (BOTTOM OF DASHBOARD) */}
+              <DashboardAnalyticsSection />
             </>
           )}
         </div>
