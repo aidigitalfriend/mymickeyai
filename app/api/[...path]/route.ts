@@ -15,6 +15,13 @@ import {
   handleGoogleOAuthStart,
   handleUserMe,
 } from '../lib/auth-billing';
+import {
+  extractRequestEmailMeta,
+  sendLoginAlertEmail,
+  sendPasswordChangedEmail,
+  sendPasswordResetEmail,
+  sendWelcomeEmail,
+} from '../../../lib/email';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +46,7 @@ interface CfProperties {
 interface RuntimeContext {
   env: EnvMap;
   cf?: CfProperties;
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 const CF_CONTEXT_SYMBOL = Symbol.for('__cloudflare-context__');
@@ -46,12 +54,14 @@ const CF_CONTEXT_SYMBOL = Symbol.for('__cloudflare-context__');
 async function getRuntimeContext(): Promise<RuntimeContext> {
   // Prefer the native Cloudflare Worker runtime context set on globalThis in production / wrangler dev.
   const globalCtx = (globalThis as Record<symbol, unknown>)[CF_CONTEXT_SYMBOL] as
-    | { env?: EnvMap; cf?: CfProperties }
+    | { env?: EnvMap; cf?: CfProperties; ctx?: { waitUntil?: (p: Promise<unknown>) => void } }
     | undefined;
   if (globalCtx) {
+    const wu = globalCtx.ctx?.waitUntil ? globalCtx.ctx.waitUntil.bind(globalCtx.ctx) : undefined;
     return {
       env: (globalCtx.env ?? {}) as EnvMap,
       cf: globalCtx.cf,
+      waitUntil: wu,
     };
   }
 
@@ -66,15 +76,35 @@ async function getRuntimeContext(): Promise<RuntimeContext> {
 
   try {
     const context = await getCloudflareContext({ async: true });
+    const ctxObj = context.ctx as { waitUntil?: (p: Promise<unknown>) => void } | undefined;
+    const wu = ctxObj?.waitUntil ? ctxObj.waitUntil.bind(ctxObj) : undefined;
     return {
       env: (context.env ?? {}) as EnvMap,
       cf: context.cf as CfProperties | undefined,
+      waitUntil: wu,
     };
   } catch {
     return {
       env: {},
       cf: undefined,
     };
+  }
+}
+
+async function dispatchBackgroundEmail(
+  runtime: RuntimeContext,
+  label: string,
+  task: Promise<unknown>,
+): Promise<void> {
+  const safe = task.catch((err) => {
+    logServerIssue(`email:${label}`, 'Transactional email dispatch failed.', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  });
+  if (typeof runtime.waitUntil === 'function') {
+    runtime.waitUntil(safe);
+  } else {
+    await safe;
   }
 }
 
@@ -4269,11 +4299,18 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
           .bind(crypto.randomUUID(), userId, tokenHash, expiresAt, now)
           .run();
 
+        const displayName = name || email.split('@')[0];
+        await dispatchBackgroundEmail(
+          runtime,
+          'welcome',
+          sendWelcomeEmail(env, { to: email, name: displayName, origin: url.origin }),
+        );
+
         const res = json(
           {
             success: true,
             message: 'Account created cleanly.',
-            user: { id: userId, email, name: name || email.split('@')[0], role: 'user' },
+            user: { id: userId, email, name: displayName, role: 'user' },
           },
           201,
         );
@@ -4309,6 +4346,22 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
           .bind(crypto.randomUUID(), user.id, tokenHash, expiresAt, now)
           .run();
 
+        const meta = extractRequestEmailMeta(request, runtime.cf);
+        await dispatchBackgroundEmail(
+          runtime,
+          'login-alert',
+          sendLoginAlertEmail(env, {
+            to: user.email,
+            name: user.name,
+            origin: url.origin,
+            ip: meta.ip,
+            location: meta.location,
+            userAgent: meta.userAgent,
+            timestampUtc: meta.timestampUtc,
+            method: 'Email & Password',
+          }),
+        );
+
         const res = json({
           success: true,
           message: 'Signed in successfully.',
@@ -4326,7 +4379,10 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
       if (!emailRe.test(email)) return json({ error: 'Please enter a valid email address.' }, 400);
       try {
-        const user = await db.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
+        const user = await db
+          .prepare('SELECT id, name FROM users WHERE email = ?')
+          .bind(email)
+          .first<{ id: string; name: string }>();
         if (user) {
           const rawToken = toHex(crypto.getRandomValues(new Uint8Array(24)));
           const tokenHash = await sha256Hex(rawToken);
@@ -4336,10 +4392,20 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
             .prepare('INSERT INTO password_resets (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
             .bind(crypto.randomUUID(), user.id, tokenHash, expiresAt, now)
             .run();
+          await dispatchBackgroundEmail(
+            runtime,
+            'password-reset',
+            sendPasswordResetEmail(env, {
+              to: email,
+              name: user.name,
+              origin: url.origin,
+              rawToken,
+            }),
+          );
         }
         return json({
           success: true,
-          message: 'If an account matches that email address, a password reset link has been prepared.',
+          message: 'If an account matches that email address, a password reset link has been sent.',
         });
       } catch (err) {
         logServerIssue('auth:forgot', 'Forgot-password D1 operation failed.', { error: err instanceof Error ? err.message : String(err) });
@@ -4370,6 +4436,26 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
         await db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').bind(passwordHash, now, resetRow.user_id).run();
         await db.prepare('UPDATE password_resets SET used_at = ? WHERE id = ?').bind(now, resetRow.id).run();
         await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(resetRow.user_id).run();
+
+        const userInfo = await db
+          .prepare('SELECT email, name FROM users WHERE id = ? LIMIT 1')
+          .bind(resetRow.user_id)
+          .first<{ email: string; name: string }>();
+        if (userInfo?.email) {
+          const meta = extractRequestEmailMeta(request, runtime.cf);
+          await dispatchBackgroundEmail(
+            runtime,
+            'password-changed',
+            sendPasswordChangedEmail(env, {
+              to: userInfo.email,
+              name: userInfo.name,
+              origin: url.origin,
+              ip: meta.ip,
+              timestampUtc: meta.timestampUtc,
+            }),
+          );
+        }
+
         return json({ success: true, message: 'Your password has been updated. You may now sign in.' });
       } catch (err) {
         logServerIssue('auth:reset', 'Reset-password D1 operation failed.', { error: err instanceof Error ? err.message : String(err) });
@@ -4383,7 +4469,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     return handleGoogleOAuthStart(env, url.origin, url);
   }
   if (path === '/api/auth/google/callback' && request.method === 'GET') {
-    return handleGoogleOAuthCallback(request, env, url.origin, url);
+    return handleGoogleOAuthCallback(request, env, url.origin, url, runtime.cf, runtime.waitUntil);
   }
   if (path === '/api/auth/logout' && request.method === 'POST') {
     return handleAuthLogout(request, env, url.protocol === 'https:');

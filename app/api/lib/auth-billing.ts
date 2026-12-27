@@ -1,3 +1,9 @@
+import {
+  extractRequestEmailMeta,
+  sendLoginAlertEmail,
+  sendWelcomeEmail,
+} from '../../../lib/email';
+
 const TEXT_ENCODER = new TextEncoder();
 
 export const AUTH_COOKIE_NAME = 'mymickey_auth';
@@ -751,6 +757,8 @@ export async function handleGoogleOAuthCallback(
   env: EnvMap,
   origin: string,
   url: URL,
+  cf?: { country?: string; region?: string; city?: string },
+  waitUntil?: (promise: Promise<unknown>) => void,
 ): Promise<Response> {
   const isHttps = url.protocol === 'https:';
   const secureFlag = isHttps ? '; Secure' : '';
@@ -857,6 +865,7 @@ export async function handleGoogleOAuthCallback(
       .bind(email)
       .first<{ id: string; name: string }>();
 
+    const isNewUser = !(existing && existing.id);
     let userId: string;
     if (existing && existing.id) {
       userId = existing.id;
@@ -894,6 +903,33 @@ export async function handleGoogleOAuthCallback(
 
     const authCookie = `${AUTH_COOKIE_NAME}=${rawToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${sessionMaxAge}${secureFlag}`;
     const targetUrl = new URL(nextPath, origin).toString();
+
+    const meta = extractRequestEmailMeta(request, cf);
+    const emailPromise = (
+      isNewUser
+        ? sendWelcomeEmail(env, { to: email, name: displayName, origin })
+        : sendLoginAlertEmail(env, {
+            to: email,
+            name: existing?.name || displayName,
+            origin,
+            ip: meta.ip,
+            location: meta.location,
+            userAgent: meta.userAgent,
+            timestampUtc: meta.timestampUtc,
+            method: 'Google Sign-In',
+          })
+    ).catch((err) => {
+      console.error('[email] Google OAuth email dispatch failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
+
+    if (typeof waitUntil === 'function') {
+      waitUntil(emailPromise);
+    } else {
+      await emailPromise;
+    }
+
     return buildRedirectWithCookies(targetUrl, [clearStateCookie, authCookie]);
   } catch {
     return redirectError('google_auth_failed');
