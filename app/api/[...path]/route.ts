@@ -48,6 +48,7 @@ export const dynamic = 'force-dynamic';
 const SESSION_COOKIE = 'mymickey_session';
 const DEFAULT_SESSION_TTL_SECONDS = 3600;
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_CHAT_JSON_BYTES = 36 * 1024 * 1024;
 const TEXT_ENCODER = new TextEncoder();
 
 type EnvMap = Record<string, unknown>;
@@ -371,9 +372,9 @@ function withCookie(request: Request, response: Response, identity: SessionIdent
   });
 }
 
-async function readJson(request: Request): Promise<Record<string, unknown>> {
+async function readJson(request: Request, maxBytes = MAX_JSON_BYTES): Promise<Record<string, unknown>> {
   const text = await request.text();
-  if (TEXT_ENCODER.encode(text).byteLength > MAX_JSON_BYTES) {
+  if (TEXT_ENCODER.encode(text).byteLength > maxBytes) {
     throw json({ error: 'Request body is too large.' }, 413);
   }
   if (!text.trim()) return {};
@@ -536,12 +537,19 @@ function parseMessages(input: Record<string, unknown>, personaCtx?: ResolvedPers
   return messages;
 }
 
+interface VisionImageInput {
+  base64: string;
+  mimeType: string;
+  fileName?: string;
+}
+
 interface CallChatOptions {
   provider?: string;
   model?: string;
   temperature?: number;
   maxTokens?: number;
   reasoning?: boolean;
+  images?: VisionImageInput[];
 }
 
 interface ParsedThinkingResult {
@@ -579,9 +587,21 @@ async function callGeminiChat(
     .filter(m => m.role === 'system')
     .map(m => m.content)
     .join('\n');
-  const contents = messages
-    .filter(m => m.role !== 'system')
-    .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  const nonSystem = messages.filter(m => m.role !== 'system');
+  const contents = nonSystem.map((m, idx) => {
+    const parts: Array<Record<string, unknown>> = [{ text: m.content }];
+    if (idx === nonSystem.length - 1 && m.role === 'user' && options.images && options.images.length > 0) {
+      for (const img of options.images) {
+        parts.push({
+          inlineData: {
+            mimeType: img.mimeType,
+            data: img.base64,
+          },
+        });
+      }
+    }
+    return { role: m.role === 'assistant' ? 'model' : 'user', parts };
+  });
   const generationConfig: Record<string, unknown> = {
     temperature: options.temperature ?? 0.7,
     maxOutputTokens: options.maxTokens ?? 2048,
@@ -630,9 +650,27 @@ async function callOpenAiChat(
       : getEnv(env, 'OPENAI_CHAT_MODEL') || 'gpt-4o-mini';
   const openAiBaseUrl = envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1');
   const isReasoner = isOpenAiReasoningModel(model);
+  const formattedMessages =
+    options.images && options.images.length > 0
+      ? messages.map((m, idx) => {
+          if (idx === messages.length - 1 && m.role === 'user') {
+            return {
+              role: m.role,
+              content: [
+                { type: 'text', text: m.content },
+                ...options.images!.map((img) => ({
+                  type: 'image_url',
+                  image_url: { url: `data:${img.mimeType};base64,${img.base64}` },
+                })),
+              ],
+            };
+          }
+          return m;
+        })
+      : messages;
   const payload: Record<string, unknown> = {
     model,
-    messages,
+    messages: formattedMessages,
   };
   if (isReasoner) {
     payload.max_completion_tokens = options.maxTokens ?? 4096;
@@ -4072,12 +4110,33 @@ async function handleChat(request: Request, env: EnvMap, body: Record<string, un
     );
   }
 
+  const parsedImages: VisionImageInput[] = [];
+  const rawImageCandidates = Array.isArray(body.images)
+    ? body.images
+    : body.imageData && typeof body.imageData === 'object'
+      ? [body.imageData]
+      : [];
+  const allowedImageMimes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+  for (const item of rawImageCandidates.slice(0, 10)) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const base64 = typeof rec.base64 === 'string' ? rec.base64.trim() : '';
+    const mimeType = typeof rec.mimeType === 'string' ? rec.mimeType.trim().toLowerCase() : '';
+    if (!base64 || !allowedImageMimes.has(mimeType)) continue;
+    parsedImages.push({
+      base64,
+      mimeType,
+      fileName: typeof rec.fileName === 'string' ? rec.fileName.slice(0, 140) : undefined,
+    });
+  }
+
   const upstream = await callUpstreamChat(env, messages, {
     provider: requestedProvider,
     model: requestedModel,
     temperature,
     maxTokens,
     reasoning: mode === 'thinking',
+    images: parsedImages.length > 0 ? parsedImages : undefined,
   });
 
   if (!upstream.ok) {
@@ -4965,7 +5024,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
     if (gateDenied) return gateDenied;
-    const chatBody = await readJson(request);
+    const chatBody = await readJson(request, MAX_CHAT_JSON_BYTES);
     const rawChatText = typeof chatBody.message === 'string'
       ? chatBody.message
       : Array.isArray(chatBody.messages)

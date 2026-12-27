@@ -5,7 +5,21 @@ export interface FileAttachment {
   name: string;
   type: 'pdf' | 'doc' | 'docx' | 'csv' | 'tsv' | 'code' | 'text' | 'image' | 'video' | 'spreadsheet' | 'unknown';
   sizeKB: number;
+  sizeBytes?: number;
+  mimeType?: string;
+  previewUrl?: string;
   meta?: string; // e.g. "5,000 rows, 60 columns" or "12 pages"
+}
+
+export interface PendingAttachment {
+  id: string;
+  file: File;
+  name: string;
+  size: number;
+  mimeType: string;
+  kind: 'image' | 'file';
+  attachmentType: FileAttachment['type'];
+  previewUrl?: string; // Temporary Object URL for image thumbnails (revoked on remove/send/unmount)
 }
 
 export type ComposerMode =
@@ -81,6 +95,7 @@ export interface Message {
   groundingUrls?: string[];
   imagePreview?: string; // Base64 image for display only (not sent to API)
   fileAttachment?: FileAttachment; // Uploaded file metadata for display
+  attachments?: FileAttachment[]; // Multi-attachment display metadata (images & documents)
   // Mode-specific metadata (optional, backwards-compatible)
   mode?: ComposerMode;
   dataMode?: 'live' | 'preview' | 'missing_env' | 'unavailable';

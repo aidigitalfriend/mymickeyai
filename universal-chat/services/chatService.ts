@@ -352,12 +352,17 @@ export const sendMessage = async (
   prompt: string,
   settings: SettingsState,
   conversationHistory: ChatMessage[] = [],
-  imageData?: ImageData,
+  imageData?: ImageData | ImageData[],
   signal?: AbortSignal,
   sessionId?: string,
   userId?: string,
 ): Promise<ChatResponse> => {
   try {
+    const imagesList = Array.isArray(imageData)
+      ? imageData
+      : imageData
+        ? [imageData]
+        : undefined;
     const response = await fetch(`${API_BASE}/studio/chat`, {
       method: 'POST',
       headers: {
@@ -370,7 +375,8 @@ export const sendMessage = async (
         provider: settings.provider,           // gemini or openai
         model: settings.model,                 // User's selected model
         systemPrompt: settings.customPrompt,   // Custom system instructions
-        imageData,                             // Vision support for images
+        imageData: imagesList?.[0],            // Legacy single-image field
+        images: imagesList,                    // Multi-image vision support
         temperature: settings.temperature,     // User's temperature setting
         maxTokens: settings.maxTokens,         // User's max tokens setting
         activeTool: settings.activeTool || 'none', // Mode: none, web_search, deep_research, thinking, image_gen, video_generate

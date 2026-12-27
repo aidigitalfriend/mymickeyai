@@ -14,7 +14,7 @@ import MapPanel, { MapLocation, MapRoute, MapTab } from './MapPanel';
 import Overlay from './components/Overlay';
 import Footer from './components/Footer';
 // Fix: Import WorkspaceMode which was missing and causing a reference error on line 312
-import { ChatSession, Message, SettingsState, NavItem, CanvasState, WorkspaceMode, VideoJobState } from './types';
+import { ChatSession, Message, SettingsState, NavItem, CanvasState, WorkspaceMode, VideoJobState, FileAttachment } from './types';
 import { DEFAULT_SETTINGS, NEURAL_PRESETS, PROVIDER_CONFIG } from './constants';
 import { getAgentConfig } from '../src/agents';
 import { sendMessage, sendMessageStream, pollVideoStatus, formatConversationHistory, ImageData, extractDocumentText, FileOperation, AgentUIEvent } from './services/chatService';
@@ -513,7 +513,35 @@ const App: React.FC<AppProps> = ({
     }
   }, []);
 
-  const handleSend = async (text: string, imageData?: ImageData) => {
+  const readFileAsDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error(`Unable to read ${file.name}`));
+      reader.readAsDataURL(file);
+    });
+
+  const classifyFileType = (file: File): FileAttachment['type'] => {
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (file.type.startsWith('image/')) return 'image';
+    if (file.type.startsWith('video/')) return 'video';
+    if (ext === 'pdf') return 'pdf';
+    if (ext === 'doc') return 'doc';
+    if (ext === 'docx') return 'docx';
+    if (ext === 'csv') return 'csv';
+    if (ext === 'tsv') return 'tsv';
+    if (['js', 'jsx', 'ts', 'tsx', 'py', 'html', 'css', 'scss', 'json', 'xml', 'yaml', 'yml', 'sql', 'sh'].includes(ext)) {
+      return 'code';
+    }
+    if (['txt', 'md', 'log'].includes(ext) || file.type.startsWith('text/')) return 'text';
+    return 'unknown';
+  };
+
+  const handleSend = async (text: string, attachments?: File[]) => {
+    const trimmedText = text.trim();
+    const files = Array.isArray(attachments) ? attachments : [];
+    if (!trimmedText && files.length === 0) return;
+
     if (isThinking) {
       console.log('[Chat] Blocked - already processing a request');
       return;
@@ -527,14 +555,145 @@ const App: React.FC<AppProps> = ({
     const persistUserId: string | undefined = undefined;
     const persistSessionId = activeSession?.id;
 
+    setIsThinking(true);
+
+    // Prepare any staged attachments (images -> vision base64 + preview; docs/text -> extracted context)
+    const displayAttachments: FileAttachment[] = [];
+    const visionImages: ImageData[] = [];
+    const fileContextBlocks: string[] = [];
+    const MAX_PER_FILE_CHARS = 24000;
+    const MAX_TOTAL_CONTEXT_CHARS = 48000;
+    let totalContextChars = 0;
+
+    if (files.length > 0) {
+      for (const file of files) {
+        const ext = file.name.split('.').pop()?.toLowerCase() || '';
+        const isImage = file.type.startsWith('image/');
+        const isBinaryDoc = ['pdf', 'doc', 'docx'].includes(ext);
+        const isSpreadsheet = ['csv', 'tsv'].includes(ext);
+        const sizeKB = Math.max(1, Math.round(file.size / 1024));
+        const attType = classifyFileType(file);
+
+        try {
+          if (isImage) {
+            const dataUrl = await readFileAsDataUrl(file);
+            const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+            if (match) {
+              visionImages.push({
+                mimeType: match[1],
+                base64: match[2],
+                fileName: file.name,
+              });
+            }
+            displayAttachments.push({
+              name: file.name,
+              type: 'image',
+              sizeKB,
+              sizeBytes: file.size,
+              mimeType: file.type,
+              previewUrl: dataUrl,
+            });
+          } else if (isBinaryDoc) {
+            const docData = await extractDocumentText(file);
+            const remainingBudget = Math.max(2000, MAX_TOTAL_CONTEXT_CHARS - totalContextChars);
+            const cap = Math.min(MAX_PER_FILE_CHARS, remainingBudget);
+            const snippet =
+              docData.content.length > cap
+                ? `${docData.content.slice(0, cap)}\n... (truncated due to length)`
+                : docData.content;
+            totalContextChars += snippet.length;
+            fileContextBlocks.push(
+              `[Attached Document: ${file.name}${docData.pageCount ? ` (${docData.pageCount} pages)` : ''}]\n---\n${snippet}\n---`,
+            );
+            displayAttachments.push({
+              name: file.name,
+              type: attType,
+              sizeKB,
+              sizeBytes: file.size,
+              mimeType: file.type,
+              meta: docData.pageCount ? `${docData.pageCount} pages` : undefined,
+            });
+          } else {
+            const rawText = await file.text();
+            let snippet = rawText;
+            let meta: string | undefined;
+            if (isSpreadsheet) {
+              const delimiter = ext === 'tsv' ? '\t' : ',';
+              const lines = rawText.split('\n').filter((l) => l.trim());
+              const totalRows = Math.max(0, lines.length - 1);
+              const totalCols = lines[0] ? lines[0].split(delimiter).length : 0;
+              meta = `${totalRows.toLocaleString()} rows, ${totalCols} columns`;
+              const previewLines = lines.slice(0, 51).join('\n');
+              snippet =
+                lines.length > 51
+                  ? `${previewLines}\n... (${(totalRows - 50).toLocaleString()} more rows truncated)`
+                  : previewLines;
+            }
+            const remainingBudget = Math.max(2000, MAX_TOTAL_CONTEXT_CHARS - totalContextChars);
+            const cap = Math.min(MAX_PER_FILE_CHARS, remainingBudget);
+            if (snippet.length > cap) {
+              snippet = `${snippet.slice(0, cap)}\n... (truncated due to length)`;
+            }
+            totalContextChars += snippet.length;
+            fileContextBlocks.push(
+              `[Attached File: ${file.name}${meta ? ` (${meta})` : ''}]\n\`\`\`${ext || 'text'}\n${snippet}\n\`\`\``,
+            );
+            displayAttachments.push({
+              name: file.name,
+              type: attType,
+              sizeKB,
+              sizeBytes: file.size,
+              mimeType: file.type,
+              meta,
+            });
+          }
+        } catch (fileErr) {
+          console.error('[Chat] Failed reading attachment:', file.name, fileErr);
+          displayAttachments.push({
+            name: file.name,
+            type: attType,
+            sizeKB,
+            sizeBytes: file.size,
+            mimeType: file.type,
+            meta: 'Read failed',
+          });
+          fileContextBlocks.push(`[Attached File: ${file.name} — unable to extract text content]`);
+        }
+      }
+    }
+
+    const aiPromptParts: string[] = [];
+    if (trimmedText) {
+      aiPromptParts.push(trimmedText);
+    } else if (visionImages.length > 0 && fileContextBlocks.length > 0) {
+      aiPromptParts.push('Please analyze the attached images and files in detail.');
+    } else if (visionImages.length > 0) {
+      aiPromptParts.push(
+        visionImages.length === 1
+          ? 'Please analyze this image in detail. Describe what you see, any text, objects, and key details.'
+          : `Please analyze these ${visionImages.length} images in detail and describe what you see in each.`,
+      );
+    } else {
+      aiPromptParts.push('Please analyze the attached file(s) and summarize the key points.');
+    }
+
+    if (fileContextBlocks.length > 0) {
+      aiPromptParts.push(fileContextBlocks.join('\n\n'));
+    }
+    const aiPrompt = aiPromptParts.join('\n\n');
+
     const timestamp = new Date().toLocaleTimeString();
-    const userMsg: Message = { id: Date.now().toString(), sender: 'YOU', text, timestamp };
+    const userMsg: Message = {
+      id: Date.now().toString(),
+      sender: 'YOU',
+      text: trimmedText,
+      timestamp,
+      ...(displayAttachments.length > 0 ? { attachments: displayAttachments } : {}),
+    };
 
     setSessions(prev => prev.map(s =>
       s.active ? { ...s, messages: [...s.messages, userMsg] } : s
     ));
-
-    setIsThinking(true);
 
     // Create abort controller for this request
     abortControllerRef.current = new AbortController();
@@ -576,15 +735,14 @@ const App: React.FC<AppProps> = ({
         activeSession.messages.map(m => ({ sender: m.sender, text: m.text }))
       );
 
-      // If there's an image, use non-streaming API (vision)
-      if (imageData) {
-        console.log('[Chat] Sending request with vision (non-streaming)...');
-        const visionStart = Date.now();
+      // If there are staged images, use multimodal vision endpoint
+      if (visionImages.length > 0) {
+        console.log(`[Chat] Sending request with ${visionImages.length} image(s) for vision...`);
         const result = await sendMessage(
-          text,
+          aiPrompt,
           activeSession.settings,
           history,
-          imageData,
+          visionImages,
           abortControllerRef.current.signal,
           persistSessionId,
           persistUserId
@@ -604,17 +762,19 @@ const App: React.FC<AppProps> = ({
       } else {
         // Auto-extract user profile/facts/reminders immediately before calling API so even this turn remembers them
         try {
-          extractAndSaveMemoriesFromMessage(text, activeSession.id);
+          if (trimmedText) {
+            extractAndSaveMemoriesFromMessage(trimmedText, activeSession.id);
+          }
         } catch {
           // Non-fatal
         }
-        // Use streaming API for text-only requests
+        // Use streaming API for text & document requests
         console.log('[Chat] Starting streaming response...');
         const requestSignal = abortControllerRef.current.signal;
         const videoJobHolder: { current: VideoJobState | null } = { current: null };
 
         await sendMessageStream(
-          text,
+          aiPrompt,
           activeSession.settings,
           history,
           {

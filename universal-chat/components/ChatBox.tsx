@@ -122,7 +122,7 @@ import remarkBreaks from 'remark-breaks';
 import rehypeKatex from 'rehype-katex';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/cjs/styles/prism';
-import { Message, NeuralTool, SettingsState, WorkspaceMode, FileAttachment } from '../types';
+import { Message, NeuralTool, SettingsState, WorkspaceMode, FileAttachment, PendingAttachment } from '../types';
 import { AGENT_VOICE_MAP } from '../constants';
 import { getAgentConfig } from '../../src/agents';
 import VoiceCallModal from './VoiceCallModal';
@@ -1189,12 +1189,52 @@ function getMessageErrorInfo(msg: Message): MessageErrorInfo | null {
   return null;
 }
 
+const MAX_PENDING_ATTACHMENTS = 10;
+const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;   // 5 MB
+const MAX_TOTAL_PAYLOAD_BYTES = 25 * 1024 * 1024; // 25 MB
+
+const ALLOWED_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+]);
+
+const ALLOWED_DOC_EXTENSIONS = new Set([
+  'txt', 'json', 'md', 'csv', 'tsv', 'log', 'pdf', 'doc', 'docx',
+  'xml', 'yaml', 'yml', 'js', 'jsx', 'ts', 'tsx', 'py', 'html',
+  'css', 'scss', 'sql', 'sh',
+]);
+
+function formatAttachmentBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function classifyAttachmentType(file: File): FileAttachment['type'] {
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  if (file.type.startsWith('image/')) return 'image';
+  if (ext === 'pdf') return 'pdf';
+  if (ext === 'doc') return 'doc';
+  if (ext === 'docx') return 'docx';
+  if (ext === 'csv') return 'csv';
+  if (ext === 'tsv') return 'tsv';
+  if (['js', 'jsx', 'ts', 'tsx', 'py', 'html', 'css', 'scss', 'json', 'xml', 'yaml', 'yml', 'sql', 'sh'].includes(ext)) {
+    return 'code';
+  }
+  if (['txt', 'md', 'log'].includes(ext) || file.type.startsWith('text/')) return 'text';
+  return 'unknown';
+}
+
 interface ChatBoxProps {
   messages: Message[];
   isThinking: boolean;
   isRecordingSTT: boolean;
-  onSend: (text: string) => void;
-  onFileUpload: (file: File) => void;
+  onSend: (text: string, attachments?: File[]) => void;
+  onFileUpload?: (file: File) => void;
   onToggleSTT: () => void;
   onRegenerateResponse?: () => void;
   onEditMessage?: (messageId: string, newText: string) => void;
@@ -1391,6 +1431,143 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   const animatedMsgIdsRef = useRef<Set<string>>(new Set());
   const wasThinkingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
+  const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
+  const pendingAttachmentsRef = useRef<PendingAttachment[]>([]);
+  const attachmentNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    pendingAttachmentsRef.current = pendingAttachments;
+  }, [pendingAttachments]);
+
+  useEffect(() => {
+    return () => {
+      if (attachmentNoticeTimerRef.current) clearTimeout(attachmentNoticeTimerRef.current);
+      for (const item of pendingAttachmentsRef.current) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+    };
+  }, []);
+
+  const showAttachmentNotice = useCallback((message: string) => {
+    setAttachmentNotice(message);
+    if (attachmentNoticeTimerRef.current) clearTimeout(attachmentNoticeTimerRef.current);
+    attachmentNoticeTimerRef.current = setTimeout(() => {
+      setAttachmentNotice(null);
+    }, 6000);
+  }, []);
+
+  const addPendingFiles = useCallback(
+    (incomingList: FileList | File[] | null) => {
+      if (!incomingList || incomingList.length === 0) return;
+      const incoming = Array.from(incomingList);
+      const current = pendingAttachmentsRef.current;
+      let runningCount = current.length;
+      let runningBytes = current.reduce((sum, item) => sum + item.size, 0);
+
+      const added: PendingAttachment[] = [];
+      const errors: string[] = [];
+
+      for (const file of incoming) {
+        const ext = file.name.split('.').pop()?.toLowerCase() || '';
+        const mime = (file.type || '').toLowerCase();
+        const isImage = mime.startsWith('image/');
+
+        // Duplicate check (filename + size)
+        const isDuplicate =
+          current.some((item) => item.name === file.name && item.size === file.size) ||
+          added.some((item) => item.name === file.name && item.size === file.size);
+        if (isDuplicate) {
+          errors.push(`"${file.name}" is already attached.`);
+          continue;
+        }
+
+        // Count cap
+        if (runningCount >= MAX_PENDING_ATTACHMENTS) {
+          errors.push(`Maximum ${MAX_PENDING_ATTACHMENTS} attachments per message.`);
+          break;
+        }
+
+        // Type & per-file size validation
+        if (isImage) {
+          if (!ALLOWED_IMAGE_MIMES.has(mime)) {
+            errors.push(`"${file.name}" uses an unsupported image format (allowed: PNG, JPEG, WebP, GIF).`);
+            continue;
+          }
+          if (file.size > MAX_IMAGE_SIZE_BYTES) {
+            errors.push(`Image "${file.name}" (${formatAttachmentBytes(file.size)}) exceeds the 10 MB per-image limit.`);
+            continue;
+          }
+        } else {
+          const isAllowedDoc = ALLOWED_DOC_EXTENSIONS.has(ext) || mime.startsWith('text/') || mime === 'application/json' || mime === 'application/pdf';
+          if (!isAllowedDoc) {
+            errors.push(`"${file.name}" is not a supported file type.`);
+            continue;
+          }
+          if (file.size > MAX_FILE_SIZE_BYTES) {
+            errors.push(`File "${file.name}" (${formatAttachmentBytes(file.size)}) exceeds the 5 MB per-file limit.`);
+            continue;
+          }
+        }
+
+        // Combined payload cap (25 MB)
+        if (runningBytes + file.size > MAX_TOTAL_PAYLOAD_BYTES) {
+          errors.push(`Adding "${file.name}" would exceed the 25 MB total attachment limit.`);
+          continue;
+        }
+
+        const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
+        added.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          file,
+          name: file.name,
+          size: file.size,
+          mimeType: mime || 'application/octet-stream',
+          kind: isImage ? 'image' : 'file',
+          attachmentType: classifyAttachmentType(file),
+          previewUrl,
+        });
+        runningCount += 1;
+        runningBytes += file.size;
+      }
+
+      if (added.length > 0) {
+        setPendingAttachments((prev) => [...prev, ...added]);
+      }
+      if (errors.length > 0) {
+        showAttachmentNotice(errors.slice(0, 2).join(' '));
+      } else {
+        setAttachmentNotice(null);
+      }
+    },
+    [showAttachmentNotice],
+  );
+
+  const removePendingAttachment = useCallback((id: string) => {
+    setPendingAttachments((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((item) => item.id !== id);
+    });
+  }, []);
+
+  const clearPendingAttachments = useCallback(() => {
+    setPendingAttachments((prev) => {
+      for (const item of prev) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+      return [];
+    });
+    setAttachmentNotice(null);
+  }, []);
+
+  const totalPendingBytes = useMemo(
+    () => pendingAttachments.reduce((sum, item) => sum + item.size, 0),
+    [pendingAttachments],
+  );
+  const canSendMessage = !isThinking && (Boolean(inputText.trim()) || pendingAttachments.length > 0);
   const providerDropdownRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1677,7 +1854,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       // Ctrl/Cmd + Enter: Send message
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
-        if (inputText.trim() && !isThinking) {
+        if ((inputText.trim() || pendingAttachmentsRef.current.length > 0) && !isThinking) {
           handleSend();
         }
       }
@@ -1833,9 +2010,17 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   }, [messages, isThinking, scrollToBottomIfNear]);
 
   const handleSend = () => {
-    if (!inputText.trim() || isThinking) return;
+    const trimmed = inputText.trim();
+    const staged = pendingAttachmentsRef.current;
+    if ((!trimmed && staged.length === 0) || isThinking) return;
     isNearBottomRef.current = true;
-    onSend(inputText.trim());
+    const filesToSend = staged.map((item) => item.file);
+    for (const item of staged) {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    }
+    setPendingAttachments([]);
+    setAttachmentNotice(null);
+    onSend(trimmed, filesToSend.length > 0 ? filesToSend : undefined);
     setInputText("");
     // Reset textarea height after sending
     if (inputRef.current) {
@@ -2329,12 +2514,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   };
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    console.log('[ChatBox] File selected:', file?.name, file?.type, file?.size);
-    if (file) {
-      onFileUpload(file);
+    if (e.target.files && e.target.files.length > 0) {
+      addPendingFiles(e.target.files);
     }
-    // Reset the input so the same file can be selected again
+    // Reset the input so the same file can be selected again or more files added incrementally
     e.target.value = '';
   };
 
@@ -2701,6 +2884,70 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   ) : msg.isImage ? (
                     <div className="relative group/img overflow-hidden rounded-lg border border-slate-800 hover:border-[#00f0ff]/45 shadow-[0_10px_28px_rgba(0,0,0,0.8)] cursor-pointer transition-colors" onClick={() => onUpdateSettings({ ...agentSettings, canvas: { content: msg.text, type: 'image', title: 'Asset View' }, workspaceMode: 'CANVAS' })}>
                       <img src={msg.text} alt="Synth" className="max-w-full transition-transform duration-500 group-hover/img:scale-105" />
+                    </div>
+                  ) : msg.attachments && msg.attachments.length > 0 ? (
+                    // Multi-attachment user message (staged images + documents + optional prompt)
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-start gap-2.5">
+                        {msg.attachments.map((att, idx) =>
+                          att.type === 'image' && att.previewUrl ? (
+                            <div
+                              key={`${att.name}-${idx}`}
+                              className="relative group/img overflow-hidden rounded-xl border border-cyan-400/35 bg-[#020408] shadow-lg w-28 h-28 sm:w-36 sm:h-36 cursor-pointer"
+                              onClick={() => setLightboxImage(att.previewUrl!)}
+                              title={att.name}
+                            >
+                              <img
+                                src={att.previewUrl}
+                                alt={att.name}
+                                className="w-full h-full object-cover transition-transform duration-300 group-hover/img:scale-105"
+                              />
+                              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2 py-1 text-[9.5px] font-mono text-zinc-200 truncate">
+                                {att.name}
+                              </div>
+                            </div>
+                          ) : (
+                            <div
+                              key={`${att.name}-${idx}`}
+                              className="relative flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-700/85 bg-[#030710]/95 max-w-[260px]"
+                            >
+                              <span className="pointer-events-none absolute top-0 left-0 h-1.5 w-1.5 border-t border-l border-[#00f0ff]/55" aria-hidden="true" />
+                              <span className="pointer-events-none absolute bottom-0 right-0 h-1.5 w-1.5 border-b border-r border-[#00ff88]/55" aria-hidden="true" />
+                              <div className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-[#050b15] border border-slate-800">
+                                {(() => {
+                                  const t = att.type;
+                                  if (t === 'pdf') return <FileText size={16} className="text-red-400" />;
+                                  if (t === 'doc' || t === 'docx') return <FileText size={16} className="text-blue-400" />;
+                                  if (t === 'csv' || t === 'tsv' || t === 'spreadsheet') return <Table2 size={16} className="text-[#00ff88]" />;
+                                  if (t === 'code') return <FileCode size={16} className="text-[#ffaa00]" />;
+                                  if (t === 'image') return <ImageIcon size={16} className="text-violet-400" />;
+                                  return <FileText size={16} className="text-[#00f0ff]" />;
+                                })()}
+                              </div>
+                              <div className="flex-1 min-w-0 text-left">
+                                <p className="text-xs font-medium text-[#e2e8f0] truncate">{att.name}</p>
+                                <p className="font-mono text-[10px] text-[#64748b] truncate">
+                                  {att.type.toUpperCase()} &middot; {att.sizeBytes !== undefined ? formatAttachmentBytes(att.sizeBytes) : `${att.sizeKB} KB`}
+                                  {att.meta ? ` · ${att.meta}` : ''}
+                                </p>
+                              </div>
+                            </div>
+                          ),
+                        )}
+                      </div>
+                      {msg.text.trim() && (
+                        <div className="markdown-body text-[15px] leading-[1.74] text-[#e2f1ff] max-w-none">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
+                            rehypePlugins={[rehypeKatex]}
+                            components={markdownComponents}
+                            skipHtml
+                            urlTransform={defaultUrlTransform}
+                          >
+                            {msg.text.trim()}
+                          </ReactMarkdown>
+                        </div>
+                      )}
                     </div>
                   ) : msg.imagePreview ? (
                     // User uploaded image with preview
@@ -3625,13 +3872,138 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         />
       )}
 
+      {/* Staged Attachments Preview Tray (Directly Above Input Bar) */}
+      {(pendingAttachments.length > 0 || attachmentNotice) && (
+        <div className="relative z-40 flex-shrink-0 border-t border-slate-800/85 bg-[#020408]/95 backdrop-blur-md px-3 py-2.5 space-y-2 shadow-[0_-6px_22px_rgba(0,0,0,0.7)]">
+          {attachmentNotice && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/45 bg-rose-950/35 px-3 py-1.5 text-[11px] font-mono text-rose-200"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertCircle size={13} className="text-rose-400 shrink-0" />
+                <span className="truncate sm:whitespace-normal">{attachmentNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAttachmentNotice(null)}
+                className="p-0.5 rounded text-rose-300/80 hover:text-white transition-colors shrink-0"
+                aria-label="Dismiss attachment warning"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          )}
+
+          {pendingAttachments.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.14em] text-slate-400">
+                <span className="flex items-center gap-1.5">
+                  <Paperclip size={11} className="text-[#00f0ff]" />
+                  <span>
+                    Staged ({pendingAttachments.length}/{MAX_PENDING_ATTACHMENTS}) &middot;{' '}
+                    <span className="text-cyan-300 tabular-nums">{formatAttachmentBytes(totalPendingBytes)}</span> / 25 MB
+                  </span>
+                </span>
+                <div className="flex items-center gap-2">
+                  {pendingAttachments.length < MAX_PENDING_ATTACHMENTS && (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 text-cyan-300 hover:text-white transition-colors"
+                    >
+                      <Plus size={11} />
+                      <span>Add more</span>
+                    </button>
+                  )}
+                  {pendingAttachments.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={clearPendingAttachments}
+                      className="text-slate-400 hover:text-rose-300 transition-colors"
+                    >
+                      Clear all
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 max-h-36 overflow-y-auto custom-scrollbar pt-1 pr-1">
+                {pendingAttachments.map((item) =>
+                  item.kind === 'image' && item.previewUrl ? (
+                    <div
+                      key={item.id}
+                      className="relative group flex-shrink-0 w-[60px] h-[60px] rounded-xl border border-cyan-400/40 bg-[#040912] shadow-[0_4px_14px_rgba(0,0,0,0.55)]"
+                      title={`${item.name} (${formatAttachmentBytes(item.size)})`}
+                    >
+                      <img
+                        src={item.previewUrl}
+                        alt={item.name}
+                        className="w-full h-full object-cover rounded-[11px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removePendingAttachment(item.id)}
+                        aria-label={`Remove ${item.name}`}
+                        title={`Remove ${item.name}`}
+                        className="absolute -top-1.5 -right-1.5 z-10 w-5 h-5 rounded-full bg-[#020408]/95 border border-white/25 text-zinc-200 hover:border-rose-400 hover:bg-rose-950 hover:text-rose-200 flex items-center justify-center shadow-md transition-colors"
+                      >
+                        <X size={11} strokeWidth={2.4} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      key={item.id}
+                      className="relative flex items-center gap-2 pl-2.5 pr-7 py-2 rounded-xl border border-slate-700/85 bg-[#040912]/90 max-w-[215px] shadow-[0_4px_14px_rgba(0,0,0,0.5)]"
+                      title={`${item.name} (${formatAttachmentBytes(item.size)})`}
+                    >
+                      <div className="flex-shrink-0 w-7 h-7 rounded-lg bg-[#02050b] border border-white/10 flex items-center justify-center">
+                        {item.attachmentType === 'pdf' ? (
+                          <FileText size={14} className="text-red-400" />
+                        ) : item.attachmentType === 'doc' || item.attachmentType === 'docx' ? (
+                          <FileText size={14} className="text-blue-400" />
+                        ) : item.attachmentType === 'csv' || item.attachmentType === 'tsv' ? (
+                          <Table2 size={14} className="text-[#00ff88]" />
+                        ) : item.attachmentType === 'code' ? (
+                          <FileCode size={14} className="text-[#ffaa00]" />
+                        ) : (
+                          <FileText size={14} className="text-[#00f0ff]" />
+                        )}
+                      </div>
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[11px] font-medium text-[#e2e8f0] truncate max-w-[130px]">
+                          {item.name}
+                        </div>
+                        <div className="font-mono text-[9.5px] text-slate-400 tabular-nums">
+                          {formatAttachmentBytes(item.size)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removePendingAttachment(item.id)}
+                        aria-label={`Remove ${item.name}`}
+                        title={`Remove ${item.name}`}
+                        className="absolute top-1 right-1 z-10 w-5 h-5 rounded-full bg-[#020408]/95 border border-white/20 text-zinc-300 hover:border-rose-400 hover:bg-rose-950 hover:text-rose-200 flex items-center justify-center transition-colors"
+                      >
+                        <X size={10} strokeWidth={2.4} />
+                      </button>
+                    </div>
+                  ),
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Universal Input Bar - Deep Obsidian Terminal HUD */}
       <div className="chat-composer-surface flex-shrink-0 relative z-40 px-3 py-2.5 border-t border-slate-800/85 bg-[#020408]/98 backdrop-blur-md flex items-end gap-3 shadow-[0_-8px_28px_rgba(0,0,0,0.85)]">
         <input
           type="file"
           ref={fileInputRef}
+          multiple
           onChange={onFileChange}
-          accept="image/*,video/*,.pdf,.doc,.docx,.js,.ts,.py,.html,.css,.json,.txt,.md,.csv,.xml,.yaml,.yml"
+          accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.txt,.json,.md,.csv,.tsv,.log,.xml,.yaml,.yml,.js,.jsx,.ts,.tsx,.py,.html,.css,.scss,.sql,.sh"
           className="hidden"
         />
 
@@ -3720,15 +4092,23 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                 handleSend();
               }
             }}
+            onPaste={(e) => {
+              const files = e.clipboardData?.files;
+              if (files && files.length > 0) {
+                e.preventDefault();
+                addPendingFiles(files);
+              }
+            }}
             rows={1}
             className={`chat-hud-input w-full border bg-[#03060c] rounded-xl px-4 py-2 pr-12 text-[#e2e8f0] placeholder:text-[#475569] text-sm focus:outline-none focus:border-[#00f0ff]/65 transition-colors duration-300 resize-none overflow-y-auto custom-scrollbar shadow-[inset_0_2px_8px_rgba(0,0,0,0.65)] ${isRecordingSTT ? 'chat-hud-input--recording border-red-400/75' : 'border-slate-800 hover:border-slate-700'}`}
             style={{ minHeight: '38px', maxHeight: '240px', height: '38px' }}
             placeholder={
               isRecordingSTT ? "Listening..." :
                 isThinking ? "AI is generating..." :
-                  agentSettings.workspaceMode === 'PORTAL' ? "Enter URL or ask to browse..." :
-                    agentSettings.workspaceMode === 'CANVAS' ? "Describe what to create..." :
-                      "Type a message... (Shift+Enter for new line)"
+                  pendingAttachments.length > 0 ? "Add a message for your attachments, or press Send..." :
+                    agentSettings.workspaceMode === 'PORTAL' ? "Enter URL or ask to browse..." :
+                      agentSettings.workspaceMode === 'CANVAS' ? "Describe what to create..." :
+                        "Type a message... (Shift+Enter for new line)"
             }
             disabled={isThinking}
           />
@@ -3745,9 +4125,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           ) : (
             <button
               onClick={handleSend}
-              disabled={!inputText.trim()}
+              disabled={!canSendMessage}
               className={`absolute right-2.5 bottom-2 rounded-lg transition-all duration-300 p-1.5 ${
-                inputText.trim()
+                canSendMessage
                   ? 'bg-gradient-to-r from-[#00f0ff] to-[#00ff88] text-[#020408] shadow-[0_0_12px_rgba(0,240,255,0.3)] hover:brightness-110'
                   : 'text-slate-700 bg-transparent'
               }`}
