@@ -156,16 +156,27 @@ function renderHudEmailLayout(opts: {
           </tr>
           <!-- Header -->
           <tr>
-            <td style="padding:22px 26px 14px 26px;border-bottom:1px solid #252836;background-color:#111219;">
+            <td style="padding:22px 26px 16px 26px;border-bottom:1px solid #252836;background-color:#111219;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td>
-                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:14px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;color:#67e8f9;">
-                      MY MICKEY AI
-                    </div>
-                    <div style="margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#64748b;">
-                      MYMICKEY.AI
-                    </div>
+                  <td valign="middle">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td valign="middle" style="padding-right:12px;">
+                          <a href="${escapeHtml(base)}/home" style="text-decoration:none;display:inline-block;">
+                            <img src="${escapeHtml(base)}/icon-192.png" alt="My Mickey AI" width="40" height="40" style="display:block;width:40px;height:40px;border-radius:50%;border:1px solid #22d3ee;background-color:#050507;" />
+                          </a>
+                        </td>
+                        <td valign="middle">
+                          <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:15px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;color:#67e8f9;line-height:1.2;">
+                            MY MICKEY AI
+                          </div>
+                          <div style="margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#64748b;line-height:1.2;">
+                            MYMICKEY.AI
+                          </div>
+                        </td>
+                      </tr>
+                    </table>
                   </td>
                   <td align="right" valign="middle">
                     <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#0a131c;border:1px solid #293548;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:${badgeColor};">

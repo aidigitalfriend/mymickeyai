@@ -56,12 +56,23 @@ export default function LoginPage() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail, password }),
+        body: JSON.stringify({ email: cleanEmail, password, next: getSafeNextPath() }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string; user?: { name?: string; email?: string } };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+        requires2fa?: boolean;
+        redirectTo?: string;
+        user?: { name?: string; email?: string };
+      };
       if (!res.ok) {
         setError(data.error || 'Unable to sign in. Please verify your credentials.');
         setLoading(false);
+        return;
+      }
+      if (data.requires2fa) {
+        setSuccess('Two-factor verification required. Redirecting...');
+        window.location.href = data.redirectTo || '/login/2fa';
         return;
       }
       clearUserMeCache();

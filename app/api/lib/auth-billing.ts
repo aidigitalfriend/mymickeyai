@@ -167,7 +167,7 @@ export async function getAuthenticatedUserWithSubscription(
         `SELECT u.id, u.email, u.name, u.role
          FROM sessions s
          INNER JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ? AND s.expires_at > ?
+         WHERE s.token_hash = ? AND s.expires_at > ? AND s.revoked_at IS NULL
          LIMIT 1`,
       )
       .bind(tokenHash, nowIso)
@@ -222,13 +222,41 @@ export async function handleAuthLogout(
   request: Request,
   env: EnvMap,
   isHttps: boolean,
+  cf?: { country?: string; region?: string; city?: string },
 ): Promise<Response> {
   const db = getD1Database(env);
   const rawToken = readCookie(request, AUTH_COOKIE_NAME);
   if (db && rawToken) {
     try {
       const tokenHash = await sha256Hex(rawToken);
-      await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
+      const now = new Date().toISOString();
+      const sess = await db
+        .prepare('SELECT user_id FROM sessions WHERE token_hash = ? LIMIT 1')
+        .bind(tokenHash)
+        .first<{ user_id: string }>();
+      await db.prepare('UPDATE sessions SET revoked_at = ? WHERE token_hash = ?').bind(now, tokenHash).run();
+      if (sess?.user_id) {
+        const ip =
+          request.headers.get('cf-connecting-ip')?.trim() ||
+          request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+          'Unknown';
+        const country = (cf?.country || request.headers.get('cf-ipcountry') || 'Unknown').trim();
+        await db
+          .prepare(
+            'INSERT INTO security_logs (id, user_id, event_type, ip_address, country, user_agent, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          )
+          .bind(
+            crypto.randomUUID(),
+            sess.user_id,
+            'logout',
+            ip.slice(0, 80),
+            country.slice(0, 12),
+            (request.headers.get('user-agent') || '').slice(0, 200),
+            'Signed out from session.',
+            now,
+          )
+          .run();
+      }
     } catch {
       // Ignore cleanup failures on logout
     }
@@ -244,6 +272,28 @@ export async function handleAuthLogout(
 
 export async function handleUserMe(request: Request, env: EnvMap): Promise<Response> {
   const ctx = await getAuthenticatedUserWithSubscription(request, env);
+  let twoFactorEnabled = false;
+  let backupCodesRemaining = 0;
+
+  if (ctx.authenticated && ctx.user) {
+    const db = getD1Database(env);
+    if (db) {
+      try {
+        const row = await db
+          .prepare('SELECT enabled, backup_codes_hashes FROM user_2fa WHERE user_id = ? LIMIT 1')
+          .bind(ctx.user.id)
+          .first<{ enabled: number; backup_codes_hashes: string }>();
+        twoFactorEnabled = Number(row?.enabled) === 1;
+        if (twoFactorEnabled && row?.backup_codes_hashes) {
+          const arr = JSON.parse(row.backup_codes_hashes);
+          if (Array.isArray(arr)) backupCodesRemaining = arr.length;
+        }
+      } catch {
+        twoFactorEnabled = false;
+      }
+    }
+  }
+
   return jsonResponse({
     authenticated: ctx.authenticated,
     billingConfigured: ctx.billingConfigured,
@@ -253,6 +303,8 @@ export async function handleUserMe(request: Request, env: EnvMap): Promise<Respo
     status: ctx.status,
     current_period_end: ctx.current_period_end,
     hasBillingPortal: ctx.hasBillingPortal,
+    twoFactorEnabled,
+    backupCodesRemaining,
   });
 }
 
@@ -528,6 +580,22 @@ async function upsertSubscriptionRow(
         existing.id,
       )
       .run();
+    await db
+      .prepare(
+        'INSERT INTO security_logs (id, user_id, event_type, ip_address, country, user_agent, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .bind(
+        crypto.randomUUID(),
+        existing.user_id,
+        'plan_changed',
+        'Billing Webhook',
+        'Global',
+        'Billing System',
+        `Plan updated to ${params.planName} (${params.status}).`,
+        now,
+      )
+      .run()
+      .catch(() => {});
     return;
   }
 
@@ -550,6 +618,22 @@ async function upsertSubscriptionRow(
       now,
     )
     .run();
+  await db
+    .prepare(
+      'INSERT INTO security_logs (id, user_id, event_type, ip_address, country, user_agent, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    .bind(
+      crypto.randomUUID(),
+      params.userId,
+      'plan_changed',
+      'Billing Webhook',
+      'Global',
+      'Billing System',
+      `Subscription activated: ${params.planName} (${params.status}).`,
+      now,
+    )
+    .run()
+    .catch(() => {});
 }
 
 export async function handleBillingWebhook(request: Request, env: EnvMap): Promise<Response> {
@@ -752,6 +836,42 @@ export function handleGoogleOAuthStart(
   return buildRedirectWithCookies(googleAuthUrl.toString(), [stateCookie]);
 }
 
+export interface GoogleCallbackSecurityHooks {
+  isUser2faEnabled: (db: D1DatabaseLike, userId: string) => Promise<boolean>;
+  build2faChallengeCookie: (
+    env: EnvMap,
+    params: {
+      userId: string;
+      passwordHash: string;
+      nextPath: string;
+      method: string;
+      isHttps: boolean;
+    },
+  ) => Promise<string>;
+  insertSessionWithMeta: (
+    db: D1DatabaseLike,
+    params: {
+      userId: string;
+      tokenHash: string;
+      expiresAt: string;
+      meta: { ip: string; country: string; userAgent: string; deviceLabel: string };
+    },
+  ) => Promise<string>;
+  extractClientMetadata: (
+    request: Request,
+    cf?: { country?: string; region?: string; city?: string },
+  ) => { ip: string; country: string; userAgent: string; deviceLabel: string };
+  logSecurityEvent: (
+    db: D1DatabaseLike | null,
+    params: {
+      userId: string;
+      eventType: 'login_success';
+      meta: { ip: string; country: string; userAgent: string; deviceLabel: string };
+      details: string;
+    },
+  ) => Promise<void>;
+}
+
 export async function handleGoogleOAuthCallback(
   request: Request,
   env: EnvMap,
@@ -759,6 +879,7 @@ export async function handleGoogleOAuthCallback(
   url: URL,
   cf?: { country?: string; region?: string; city?: string },
   waitUntil?: (promise: Promise<unknown>) => void,
+  hooks?: GoogleCallbackSecurityHooks,
 ): Promise<Response> {
   const isHttps = url.protocol === 'https:';
   const secureFlag = isHttps ? '; Secure' : '';
@@ -861,14 +982,16 @@ export async function handleGoogleOAuthCallback(
     // 3. Upsert user in D1 `users` table
     const now = new Date().toISOString();
     const existing = await db
-      .prepare('SELECT id, name FROM users WHERE email = ? LIMIT 1')
+      .prepare('SELECT id, name, password_hash FROM users WHERE email = ? LIMIT 1')
       .bind(email)
-      .first<{ id: string; name: string }>();
+      .first<{ id: string; name: string; password_hash: string }>();
 
     const isNewUser = !(existing && existing.id);
     let userId: string;
+    let userPasswordHash: string;
     if (existing && existing.id) {
       userId = existing.id;
+      userPasswordHash = existing.password_hash;
       if (!existing.name && displayName) {
         await db
           .prepare('UPDATE users SET name = ?, updated_at = ? WHERE id = ?')
@@ -883,6 +1006,7 @@ export async function handleGoogleOAuthCallback(
     } else {
       userId = crypto.randomUUID();
       const nonLoginHash = `oauth$google$${toHex(crypto.getRandomValues(new Uint8Array(24)))}`;
+      userPasswordHash = nonLoginHash;
       await db
         .prepare(
           'INSERT INTO users (id, email, name, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -891,15 +1015,39 @@ export async function handleGoogleOAuthCallback(
         .run();
     }
 
-    // 4. Create SHA-256 hashed session in D1 `sessions` table
+    // 3b. If 2FA is enabled for this account, issue pending challenge cookie and redirect to /login/2fa
+    if (!isNewUser && hooks && (await hooks.isUser2faEnabled(db, userId))) {
+      const challengeCookie = await hooks.build2faChallengeCookie(env, {
+        userId,
+        passwordHash: userPasswordHash,
+        nextPath,
+        method: 'Google Sign-In',
+        isHttps,
+      });
+      const twoFaUrl = new URL('/login/2fa', origin).toString();
+      return buildRedirectWithCookies(twoFaUrl, [clearStateCookie, challengeCookie]);
+    }
+
+    // 4. Create SHA-256 hashed session in D1 `sessions` table with device metadata
     const rawToken = toHex(crypto.getRandomValues(new Uint8Array(32)));
     const tokenHash = await sha256Hex(rawToken);
     const sessionMaxAge = 60 * 60 * 24 * 7;
     const expiresAt = new Date(Date.now() + sessionMaxAge * 1000).toISOString();
-    await db
-      .prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
-      .bind(crypto.randomUUID(), userId, tokenHash, expiresAt, now)
-      .run();
+    if (hooks) {
+      const clientMeta = hooks.extractClientMetadata(request, cf);
+      await hooks.insertSessionWithMeta(db, { userId, tokenHash, expiresAt, meta: clientMeta });
+      await hooks.logSecurityEvent(db, {
+        userId,
+        eventType: 'login_success',
+        meta: clientMeta,
+        details: isNewUser ? 'Account created via Google Sign-In.' : 'Signed in via Google Sign-In.',
+      });
+    } else {
+      await db
+        .prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), userId, tokenHash, expiresAt, now)
+        .run();
+    }
 
     const authCookie = `${AUTH_COOKIE_NAME}=${rawToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${sessionMaxAge}${secureFlag}`;
     const targetUrl = new URL(nextPath, origin).toString();

@@ -22,6 +22,25 @@ import {
   sendPasswordResetEmail,
   sendWelcomeEmail,
 } from '../../../lib/email';
+import {
+  build2faChallengeCookie,
+  extractClientMetadata,
+  handle2faDisable,
+  handle2faEnable,
+  handle2faRegenerateBackupCodes,
+  handle2faSetup,
+  handle2faVerifyLogin,
+  handleGetSecurityLogs,
+  handleGetUserInvoices,
+  handleGetUserSessions,
+  handleGetUserUsage,
+  handleRevokeAllSessions,
+  handleRevokeSession,
+  insertSessionWithMeta,
+  isUser2faEnabled,
+  logSecurityEvent,
+  logUsageEvent,
+} from '../lib/security-2fa';
 
 export const dynamic = 'force-dynamic';
 
@@ -4294,10 +4313,14 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
         const tokenHash = await sha256Hex(rawToken);
         const sessionMaxAge = 60 * 60 * 24 * 7;
         const expiresAt = new Date(Date.now() + sessionMaxAge * 1000).toISOString();
-        await db
-          .prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
-          .bind(crypto.randomUUID(), userId, tokenHash, expiresAt, now)
-          .run();
+        const clientMeta = extractClientMetadata(request, runtime.cf);
+        await insertSessionWithMeta(db, { userId, tokenHash, expiresAt, meta: clientMeta });
+        await logSecurityEvent(db, {
+          userId,
+          eventType: 'login_success',
+          meta: clientMeta,
+          details: 'Account created via email & password.',
+        });
 
         const displayName = name || email.split('@')[0];
         await dispatchBackgroundEmail(
@@ -4333,18 +4356,52 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
           .prepare('SELECT id, email, name, password_hash, role FROM users WHERE email = ?')
           .bind(email)
           .first<{ id: string; email: string; name: string; password_hash: string; role: string }>();
+        const clientMeta = extractClientMetadata(request, runtime.cf);
         if (!user || !(await verifyPassword(password, user.password_hash))) {
+          if (user?.id) {
+            await logSecurityEvent(db, {
+              userId: user.id,
+              eventType: 'login_failed',
+              meta: clientMeta,
+              details: 'Invalid password attempt.',
+            });
+          }
           return json({ error: 'Invalid email address or password.' }, 401);
         }
+
+        // If TOTP 2FA is enabled, issue short-lived pending challenge cookie and redirect to /login/2fa
+        if (await isUser2faEnabled(db, user.id)) {
+          const nextPath = typeof body.next === 'string' && body.next.startsWith('/') && !body.next.startsWith('//')
+            ? body.next
+            : '/dashboard';
+          const challengeCookie = await build2faChallengeCookie(env, {
+            userId: user.id,
+            passwordHash: user.password_hash,
+            nextPath,
+            method: 'Email & Password',
+            isHttps: url.protocol === 'https:',
+          });
+          const res = json({
+            success: true,
+            requires2fa: true,
+            redirectTo: '/login/2fa',
+            message: 'Two-factor authentication verification required.',
+          });
+          res.headers.append('Set-Cookie', challengeCookie);
+          return res;
+        }
+
         const rawToken = toHex(crypto.getRandomValues(new Uint8Array(32)));
         const tokenHash = await sha256Hex(rawToken);
         const sessionMaxAge = 60 * 60 * 24 * 7;
-        const now = new Date().toISOString();
         const expiresAt = new Date(Date.now() + sessionMaxAge * 1000).toISOString();
-        await db
-          .prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
-          .bind(crypto.randomUUID(), user.id, tokenHash, expiresAt, now)
-          .run();
+        await insertSessionWithMeta(db, { userId: user.id, tokenHash, expiresAt, meta: clientMeta });
+        await logSecurityEvent(db, {
+          userId: user.id,
+          eventType: 'login_success',
+          meta: clientMeta,
+          details: 'Signed in via email & password.',
+        });
 
         const meta = extractRequestEmailMeta(request, runtime.cf);
         await dispatchBackgroundEmail(
@@ -4435,7 +4492,13 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
         const passwordHash = await hashPassword(password);
         await db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').bind(passwordHash, now, resetRow.user_id).run();
         await db.prepare('UPDATE password_resets SET used_at = ? WHERE id = ?').bind(now, resetRow.id).run();
-        await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(resetRow.user_id).run();
+        await db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, resetRow.user_id).run();
+        await logSecurityEvent(db, {
+          userId: resetRow.user_id,
+          eventType: 'password_changed',
+          meta: extractClientMetadata(request, runtime.cf),
+          details: 'Password reset completed; all active sessions revoked.',
+        });
 
         const userInfo = await db
           .prepare('SELECT email, name FROM users WHERE id = ? LIMIT 1')
@@ -4469,13 +4532,52 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     return handleGoogleOAuthStart(env, url.origin, url);
   }
   if (path === '/api/auth/google/callback' && request.method === 'GET') {
-    return handleGoogleOAuthCallback(request, env, url.origin, url, runtime.cf, runtime.waitUntil);
+    return handleGoogleOAuthCallback(request, env, url.origin, url, runtime.cf, runtime.waitUntil, {
+      isUser2faEnabled,
+      build2faChallengeCookie,
+      insertSessionWithMeta,
+      extractClientMetadata,
+      logSecurityEvent,
+    });
   }
   if (path === '/api/auth/logout' && request.method === 'POST') {
-    return handleAuthLogout(request, env, url.protocol === 'https:');
+    return handleAuthLogout(request, env, url.protocol === 'https:', runtime.cf);
+  }
+  if (path === '/api/auth/2fa/setup' && request.method === 'POST') {
+    return handle2faSetup(request, env);
+  }
+  if (path === '/api/auth/2fa/enable' && request.method === 'POST') {
+    return handle2faEnable(request, env, await readJson(request), runtime.cf);
+  }
+  if (path === '/api/auth/2fa/disable' && request.method === 'POST') {
+    return handle2faDisable(request, env, await readJson(request), runtime.cf);
+  }
+  if (path === '/api/auth/2fa/backup-codes/regenerate' && request.method === 'POST') {
+    return handle2faRegenerateBackupCodes(request, env, await readJson(request), runtime.cf);
+  }
+  if (path === '/api/auth/2fa/verify-login' && request.method === 'POST') {
+    return handle2faVerifyLogin(request, env, url.origin, await readJson(request), runtime.cf, runtime.waitUntil);
   }
   if (path === '/api/user/me' && request.method === 'GET') {
     return handleUserMe(request, env);
+  }
+  if (path === '/api/user/sessions' && request.method === 'GET') {
+    return handleGetUserSessions(request, env);
+  }
+  if (path === '/api/user/sessions/revoke' && request.method === 'POST') {
+    return handleRevokeSession(request, env, await readJson(request), url.protocol === 'https:', runtime.cf);
+  }
+  if (path === '/api/user/sessions/revoke-all' && request.method === 'POST') {
+    return handleRevokeAllSessions(request, env, await readJson(request), url.protocol === 'https:', runtime.cf);
+  }
+  if (path === '/api/user/security-logs' && request.method === 'GET') {
+    return handleGetSecurityLogs(request, env);
+  }
+  if (path === '/api/user/invoices' && request.method === 'GET') {
+    return handleGetUserInvoices(request, env);
+  }
+  if (path === '/api/user/usage' && request.method === 'GET') {
+    return handleGetUserUsage(request, env);
   }
   if (path === '/api/billing/checkout' && request.method === 'POST') {
     return handleBillingCheckout(request, env, url.origin, await readJson(request));
@@ -4859,6 +4961,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
     if (gateDenied) return gateDenied;
+    await dispatchBackgroundEmail(runtime, 'usage-chat', logUsageEvent(request, env, 'chat', path));
     return handleChat(request, env, await readJson(request));
   }
 
@@ -4868,6 +4971,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   if ((realtimeMatch || path === '/api/realtime/session') && request.method === 'POST') {
     const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
     if (gateDenied) return gateDenied;
+    await dispatchBackgroundEmail(runtime, 'usage-voice', logUsageEvent(request, env, 'voice', path));
     const openaiKey = getEnv(env, 'OPENAI_API_KEY');
     if (!openaiKey) {
       return missingEnvResponse(['OPENAI_API_KEY'], 'OPENAI_API_KEY is required for live realtime voice sessions.');
@@ -5594,6 +5698,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   if (path.startsWith('/api/tools/')) {
     const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
     if (gateDenied) return gateDenied;
+    await dispatchBackgroundEmail(runtime, 'usage-tool', logUsageEvent(request, env, 'tool', path.replace('/api/tools/', '')));
     const validDomainRe = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/;
     const validIpv4Re = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
     const validIpv6Re = /^[0-9a-fA-F:]{2,39}$/;
@@ -6917,6 +7022,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   if (path === '/api/lab/nasa' && (request.method === 'GET' || request.method === 'POST')) {
     const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
     if (gateDenied) return gateDenied;
+    await dispatchBackgroundEmail(runtime, 'usage-lab', logUsageEvent(request, env, 'lab', 'nasa'));
     const body = request.method === 'POST' ? await readJson(request) : {};
     const rawFeed = String(url.searchParams.get('feed') || body.feed || 'apod').toLowerCase();
     const feed: 'apod' | 'neo' | 'mars' = rawFeed === 'neo' ? 'neo' : rawFeed === 'mars' ? 'mars' : 'apod';
@@ -7053,6 +7159,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
   if (path.startsWith('/api/lab/') && request.method === 'POST') {
     const gateDenied = await enforceSubscriptionGateIfConfigured(request, env);
     if (gateDenied) return gateDenied;
+    await dispatchBackgroundEmail(runtime, 'usage-lab', logUsageEvent(request, env, 'lab', path.replace('/api/lab/', '')));
     const body = await readJson(request);
     const geminiKey = getEnv(env, 'GEMINI_API_KEY');
     const openaiKey = getEnv(env, 'OPENAI_API_KEY');

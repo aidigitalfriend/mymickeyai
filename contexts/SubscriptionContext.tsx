@@ -28,6 +28,8 @@ export interface UserMeSnapshot {
   status: string;
   current_period_end: string | null;
   hasBillingPortal: boolean;
+  twoFactorEnabled: boolean;
+  backupCodesRemaining: number;
 }
 
 const DEFAULT_SNAPSHOT: UserMeSnapshot = {
@@ -39,6 +41,8 @@ const DEFAULT_SNAPSHOT: UserMeSnapshot = {
   status: 'inactive',
   current_period_end: null,
   hasBillingPortal: false,
+  twoFactorEnabled: false,
+  backupCodesRemaining: 0,
 };
 
 export const SUBSCRIPTION_REQUIRED_EVENT = 'mickey:subscription-required';
@@ -68,6 +72,9 @@ export async function fetchUserMeSnapshot(force = false): Promise<UserMeSnapshot
       current_period_end:
         typeof data.current_period_end === 'string' ? data.current_period_end : null,
       hasBillingPortal: Boolean(data.hasBillingPortal),
+      twoFactorEnabled: Boolean(data.twoFactorEnabled),
+      backupCodesRemaining:
+        typeof data.backupCodesRemaining === 'number' ? data.backupCodesRemaining : 0,
     };
     cachedSnapshot = normalized;
     cachedAtMs = Date.now();
@@ -112,6 +119,8 @@ interface SubscriptionContextValue {
   status: string;
   currentPeriodEnd: string | null;
   hasBillingPortal: boolean;
+  twoFactorEnabled: boolean;
+  backupCodesRemaining: number;
   /** Backwards-compatible helpers */
   hasActiveSubscription: (agentId?: string) => boolean;
   plan: string;
@@ -131,6 +140,8 @@ const SubscriptionContext = createContext<SubscriptionContextValue>({
   status: 'inactive',
   currentPeriodEnd: null,
   hasBillingPortal: false,
+  twoFactorEnabled: false,
+  backupCodesRemaining: 0,
   hasActiveSubscription: () => false,
   plan: 'free',
   refresh: async () => DEFAULT_SNAPSHOT,
@@ -199,6 +210,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       status: snapshot.status,
       currentPeriodEnd: snapshot.current_period_end,
       hasBillingPortal: snapshot.hasBillingPortal,
+      twoFactorEnabled: snapshot.twoFactorEnabled,
+      backupCodesRemaining: snapshot.backupCodesRemaining,
       hasActiveSubscription: () => snapshot.isSubscribed,
       plan: snapshot.plan_name,
       refresh,
