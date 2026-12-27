@@ -3,13 +3,8 @@ import Link from 'next/link';
 import HomeNavActions from './HomeNavActions';
 import HomeNewsletterBar from './HomeNewsletterBar';
 import HomeTechMarquee from './HomeTechMarquee';
-import HomeLenisProvider from './motion/HomeLenisProvider';
-import ScrollProgressBar from './motion/ScrollProgressBar';
-import ScrollHeroStage from './motion/ScrollHeroStage';
-import SectionScrollStage from './motion/SectionScrollStage';
-import DirectionalCard, { type CardDirection } from './motion/DirectionalCard';
-import SplitGateReveal from './motion/SplitGateReveal';
-import KineticHeading from './motion/KineticHeading';
+import HomeGsapOrchestrator from './motion/HomeGsapOrchestrator';
+import { GsapGateWrap, GsapHeading } from './motion/HomeMotionMarkup';
 import {
   ArrowRight,
   Brain,
@@ -177,10 +172,17 @@ const LAB_MODULES = [
 
 export default function HomePage() {
   return (
-    <HomeLenisProvider>
-    <div className="relative min-h-screen w-full overflow-x-clip bg-[#020408] text-[#e2f1ff] font-mono flex flex-col">
-      {/* Razor-thin glowing scroll progress bar */}
-      <ScrollProgressBar />
+    <HomeGsapOrchestrator>
+      {/* Razor-thin glowing top scroll progress bar (GSAP scaleX 0 -> 1) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed top-0 left-0 right-0 z-[60] h-[2px] bg-transparent"
+      >
+        <div
+          data-gsap-progress="true"
+          className="h-full w-full origin-left scale-x-0 bg-gradient-to-r from-[#00f0ff] via-[#a78bfa] to-[#00ff88] shadow-[0_0_12px_rgba(0,240,255,0.8),0_0_20px_rgba(0,255,136,0.45)]"
+        />
+      </div>
 
       {/* Lightweight static fixed background artwork + HUD grid (zero continuous repaints) */}
       <div
@@ -285,8 +287,9 @@ export default function HomePage() {
       </header>
 
       <main className="relative z-10 flex-1">
-        {/* Hero Section with Bold Cinematic Exit (scale 1 -> 0.85, upward lift, curtain overlap) */}
-        <ScrollHeroStage>
+        {/* Hero Section — normal document flow (NO sticky overlap with SYSTEM OVERVIEW) */}
+        <section id="home" className="scroll-mt-24 relative z-[1] pt-12 pb-14 sm:pt-20 sm:pb-20 px-4 sm:px-6">
+          <div data-gsap-hero-content="true" className="mx-auto max-w-6xl">
             <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_18px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
               {/* Top electric wire & HUD corner reticles */}
               <div
@@ -321,9 +324,9 @@ export default function HomePage() {
                   <span>PRIVATE HUD WORKSPACE · EDGE-NATIVE</span>
                 </div>
 
-                <KineticHeading
+                <GsapHeading
                   as="h1"
-                  mode="hero"
+                  hero
                   className="text-3xl sm:text-5xl lg:text-[3.35rem] font-bold tracking-[0.03em] leading-[1.12] text-[#e2f1ff]"
                   segments={[
                     { text: 'One Private Command Center for' },
@@ -398,15 +401,14 @@ export default function HomePage() {
                 </div>
               </div>
             </div>
-        </ScrollHeroStage>
+          </div>
+        </section>
 
-        {/* Cinematic Rising Curtain Container (rises smoothly over the receding Hero) */}
-        <div className="relative z-20 bg-gradient-to-b from-transparent via-[#020408]/35 to-transparent">
         {/* Double Opposing Tech-Stack Marquee Banner (100% pure CSS GPU transforms) */}
         <HomeTechMarquee />
 
         {/* Overview / Platform Highlights Section */}
-        <SectionScrollStage ariaLabelledBy="overview-heading" className="py-10 sm:py-14 px-4 sm:px-6">
+        <section aria-labelledby="overview-heading" className="py-10 sm:py-14 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="space-y-2">
@@ -414,11 +416,9 @@ export default function HomePage() {
                   <Layers className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>SYSTEM OVERVIEW</span>
                 </div>
-                <KineticHeading
+                <GsapHeading
                   as="h2"
                   id="overview-heading"
-                  start={0.0}
-                  end={0.32}
                   className="text-2xl sm:text-3xl font-bold tracking-[0.04em]"
                   segments={[
                     {
@@ -435,20 +435,15 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div data-gsap-grid="true" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {OVERVIEW_CARDS.map((item, idx) => {
                 const Icon = item.icon;
-                const dirs: CardDirection[] = ['left', 'bottom', 'bottom', 'right'];
+                const dirs = ['left', 'bottom', 'bottom', 'right'] as const;
                 return (
-                  <DirectionalCard
-                    key={item.title}
-                    direction={dirs[idx % dirs.length]}
-                    index={idx}
-                    baseStart={0.08}
-                    span={0.3}
-                    className="h-full"
-                  >
                   <article
+                    key={item.title}
+                    data-gsap-card="true"
+                    data-gsap-dir={dirs[idx % dirs.length]}
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col"
                   >
                     <div
@@ -476,28 +471,25 @@ export default function HomePage() {
                       </p>
                     </div>
                   </article>
-                  </DirectionalCard>
                 );
               })}
             </div>
           </div>
-        </SectionScrollStage>
+        </section>
 
-        {/* Tools Hub Showcase Section (Split Gate Reveal + Alternating Directional Cards) */}
-        <SectionScrollStage id="tools" ariaLabelledBy="tools-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
+        {/* Tools Hub Showcase Section */}
+        <section id="tools" aria-labelledby="tools-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
-            <SplitGateReveal accent="emerald" start={0.0} end={0.28}>
+            <GsapGateWrap accent="emerald">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
                   <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>LIVE TOOLS HUB</span>
                 </div>
-                <KineticHeading
+                <GsapHeading
                   as="h2"
                   id="tools-heading"
-                  start={0.02}
-                  end={0.34}
                   className="text-2xl sm:text-3xl font-bold tracking-[0.04em]"
                   segments={[
                     {
@@ -522,21 +514,16 @@ export default function HomePage() {
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
-            </SplitGateReveal>
+            </GsapGateWrap>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div data-gsap-grid="true" className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {TOOLS_CATEGORIES.map((cat, idx) => {
                 const Icon = cat.icon;
                 return (
-                  <DirectionalCard
-                    key={cat.title}
-                    direction={idx % 2 === 0 ? 'left' : 'right'}
-                    index={idx}
-                    baseStart={0.12}
-                    span={0.28}
-                    className="h-full"
-                  >
                   <article
+                    key={cat.title}
+                    data-gsap-card="true"
+                    data-gsap-dir={idx % 2 === 0 ? 'left' : 'right'}
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
                     <div
@@ -584,28 +571,25 @@ export default function HomePage() {
                       </div>
                     </div>
                   </article>
-                  </DirectionalCard>
                 );
               })}
             </div>
           </div>
-        </SectionScrollStage>
+        </section>
 
-        {/* AI Lab Showcase Section (Split Gate Reveal + Left/Bottom/Right Cards) */}
-        <SectionScrollStage id="lab" ariaLabelledBy="lab-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
+        {/* AI Lab Showcase Section */}
+        <section id="lab" aria-labelledby="lab-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
-            <SplitGateReveal accent="violet" start={0.0} end={0.3}>
+            <GsapGateWrap accent="violet">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-300">
                   <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>EXPERIMENTAL STUDIO // AI LAB</span>
                 </div>
-                <KineticHeading
+                <GsapHeading
                   as="h2"
                   id="lab-heading"
-                  start={0.02}
-                  end={0.34}
                   className="text-2xl sm:text-3xl font-bold tracking-[0.04em]"
                   segments={[
                     {
@@ -630,22 +614,17 @@ export default function HomePage() {
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
-            </SplitGateReveal>
+            </GsapGateWrap>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div data-gsap-grid="true" className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               {LAB_MODULES.map((mod, idx) => {
                 const Icon = mod.icon;
-                const labDirs: CardDirection[] = ['left', 'bottom', 'right'];
+                const labDirs = ['left', 'bottom', 'right'] as const;
                 return (
-                  <DirectionalCard
-                    key={mod.code}
-                    direction={labDirs[idx % labDirs.length]}
-                    index={idx}
-                    baseStart={0.14}
-                    span={0.3}
-                    className="h-full"
-                  >
                   <article
+                    key={mod.code}
+                    data-gsap-card="true"
+                    data-gsap-dir={labDirs[idx % labDirs.length]}
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
                     <div
@@ -687,22 +666,22 @@ export default function HomePage() {
                       </ul>
                     </div>
                   </article>
-                  </DirectionalCard>
                 );
               })}
             </div>
           </div>
-        </SectionScrollStage>
+        </section>
 
         {/* Dedicated Preview Sections: Pricing, About (Digital Friend Zone), Privacy, Terms & Data Control */}
-        <SectionScrollStage endOffset="end 0.65" className="py-8 sm:py-12 px-4 sm:px-6">
+        <section className="py-8 sm:py-12 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-6">
               {/* 1. Pricing & Plans Preview + 2. About Digital Friend Zone Preview */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <DirectionalCard direction="left" index={0} baseStart={0.04} span={0.3} className="h-full">
+              <div data-gsap-grid="true" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <article
                   id="pricing-preview"
                   aria-labelledby="pricing-preview-heading"
+                  data-gsap-card="true"
+                  data-gsap-dir="left"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
@@ -718,11 +697,9 @@ export default function HomePage() {
                       <CreditCard className="h-3 w-3" aria-hidden="true" />
                       <span>PRICING &amp; PLANS // 7-DAY FREE TRIAL</span>
                     </div>
-                    <KineticHeading
+                    <GsapHeading
                       as="h2"
                       id="pricing-preview-heading"
-                      start={0.06}
-                      end={0.36}
                       className="text-xl sm:text-2xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.24)]"
                       segments={[{ text: 'Flexible Plans Built for Everyday Edge AI' }]}
                     />
@@ -743,12 +720,12 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
-                </DirectionalCard>
 
-                <DirectionalCard direction="right" index={1} baseStart={0.04} span={0.3} className="h-full">
                 <article
                   id="about-preview"
                   aria-labelledby="about-preview-heading"
+                  data-gsap-card="true"
+                  data-gsap-dir="right"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-violet-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
@@ -764,11 +741,9 @@ export default function HomePage() {
                       <Building2 className="h-3 w-3" aria-hidden="true" />
                       <span>ABOUT MY MICKEY AI // DIGITAL FRIEND ZONE</span>
                     </div>
-                    <KineticHeading
+                    <GsapHeading
                       as="h2"
                       id="about-preview-heading"
-                      start={0.1}
-                      end={0.4}
                       className="text-xl sm:text-2xl font-bold text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.24)]"
                       segments={[{ text: '12 Years of Crafting Practical, Human-First AI' }]}
                     />
@@ -790,14 +765,14 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
-                </DirectionalCard>
               </div>
 
               {/* 3. Privacy Policy + 4. Terms of Service + 5. Account & Data Control */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                <DirectionalCard direction="left" index={0} baseStart={0.28} span={0.28} className="h-full">
+              <div data-gsap-grid="true" data-gsap-grid-position="low" className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 <article
                   aria-labelledby="privacy-preview-heading"
+                  data-gsap-card="true"
+                  data-gsap-dir="left"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
@@ -832,11 +807,11 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
-                </DirectionalCard>
 
-                <DirectionalCard direction="bottom" index={1} baseStart={0.28} span={0.28} className="h-full">
                 <article
                   aria-labelledby="terms-preview-heading"
+                  data-gsap-card="true"
+                  data-gsap-dir="bottom"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
@@ -871,11 +846,11 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
-                </DirectionalCard>
 
-                <DirectionalCard direction="right" index={2} baseStart={0.28} span={0.28} className="h-full">
                 <article
                   aria-labelledby="data-control-preview-heading"
+                  data-gsap-card="true"
+                  data-gsap-dir="right"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                 >
                   <div
@@ -909,15 +884,14 @@ export default function HomePage() {
                     </Link>
                   </div>
                 </article>
-                </DirectionalCard>
               </div>
           </div>
-        </SectionScrollStage>
+        </section>
 
-        {/* Bottom Launch Callout (Dedicated SectionScrollStage so gate opens 100% before footer) */}
-        <SectionScrollStage endOffset="end 0.92" className="pt-2 pb-14 px-4 sm:px-6">
+        {/* Bottom Launch Callout */}
+        <section className="pt-2 pb-14 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl">
-            <SplitGateReveal accent="cyan" start={0.05} end={0.62}>
+            <GsapGateWrap accent="cyan" bottom>
             <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 overflow-hidden">
               <div
                 className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/80"
@@ -927,10 +901,9 @@ export default function HomePage() {
                 <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   READY WHEN YOU ARE
                 </div>
-                <KineticHeading
+                <GsapHeading
                   as="h3"
-                  start={0.1}
-                  end={0.7}
+                  bottom
                   className="text-lg sm:text-xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.22)]"
                   segments={[{ text: 'Start using My Mickey AI immediately—no account gate required.' }]}
                 />
@@ -947,10 +920,9 @@ export default function HomePage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
-            </SplitGateReveal>
+            </GsapGateWrap>
           </div>
-        </SectionScrollStage>
-        </div>
+        </section>
       </main>
 
       {/* Footer */}
@@ -1012,7 +984,6 @@ export default function HomePage() {
           </div>
         </div>
       </footer>
-    </div>
-    </HomeLenisProvider>
+    </HomeGsapOrchestrator>
   );
 }
