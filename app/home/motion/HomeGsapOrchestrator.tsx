@@ -74,7 +74,7 @@ export default function HomeGsapOrchestrator({ children }: HomeGsapOrchestratorP
         const reduceMotion = Boolean(cond.reduceMotion);
 
         if (reduceMotion) {
-          gsap.set('[data-gsap-gate-left], [data-gsap-gate-right]', { display: 'none' });
+          gsap.set('[data-gsap-gate-left], [data-gsap-gate-right], [data-gsap-gate-cover]', { display: 'none' });
           gsap.set('[data-gsap-progress]', { display: 'none' });
           return;
         }
@@ -138,11 +138,13 @@ export default function HomeGsapOrchestrator({ children }: HomeGsapOrchestratorP
           });
         }
 
-        // 3. Unified Split / Gate Reveals (exact AI Lab intro block animation across ALL intro blocks & cards)
+        // 3. Unified Directional Shutter / Split Gate Reveals (5-variant cycle across /home cards)
         const gates = root.querySelectorAll<HTMLElement>('[data-gsap-gate]');
         gates.forEach((gate) => {
+          const variant = gate.dataset.gsapGateVariant || 'split';
           const leftShutter = gate.querySelector<HTMLElement>('[data-gsap-gate-left]');
           const rightShutter = gate.querySelector<HTMLElement>('[data-gsap-gate-right]');
+          const coverShutter = gate.querySelector<HTMLElement>('[data-gsap-gate-cover]');
           const inner = gate.querySelector<HTMLElement>('[data-gsap-gate-inner]');
           const isBottomGate = gate.dataset.gsapGatePosition === 'bottom';
 
@@ -163,21 +165,54 @@ export default function HomeGsapOrchestrator({ children }: HomeGsapOrchestratorP
               0,
             );
           }
-          if (leftShutter) {
-            tl.fromTo(
-              leftShutter,
-              { xPercent: 0, autoAlpha: 0.92 },
-              { xPercent: -105, autoAlpha: 0, ease: 'power2.inOut' },
-              0,
-            );
-          }
-          if (rightShutter) {
-            tl.fromTo(
-              rightShutter,
-              { xPercent: 0, autoAlpha: 0.92 },
-              { xPercent: 105, autoAlpha: 0, ease: 'power2.inOut' },
-              0,
-            );
+
+          if (variant === 'split') {
+            if (leftShutter) {
+              tl.fromTo(
+                leftShutter,
+                { xPercent: 0, autoAlpha: 0.92 },
+                { xPercent: -105, autoAlpha: 0, ease: 'power2.inOut' },
+                0,
+              );
+            }
+            if (rightShutter) {
+              tl.fromTo(
+                rightShutter,
+                { xPercent: 0, autoAlpha: 0.92 },
+                { xPercent: 105, autoAlpha: 0, ease: 'power2.inOut' },
+                0,
+              );
+            }
+          } else if (coverShutter) {
+            if (variant === 'left-to-right') {
+              tl.fromTo(
+                coverShutter,
+                { xPercent: 0, autoAlpha: 0.92 },
+                { xPercent: 105, autoAlpha: 0, ease: 'power2.inOut' },
+                0,
+              );
+            } else if (variant === 'right-to-left') {
+              tl.fromTo(
+                coverShutter,
+                { xPercent: 0, autoAlpha: 0.92 },
+                { xPercent: -105, autoAlpha: 0, ease: 'power2.inOut' },
+                0,
+              );
+            } else if (variant === 'top-to-bottom') {
+              tl.fromTo(
+                coverShutter,
+                { yPercent: 0, autoAlpha: 0.92 },
+                { yPercent: 105, autoAlpha: 0, ease: 'power2.inOut' },
+                0,
+              );
+            } else if (variant === 'bottom-to-top') {
+              tl.fromTo(
+                coverShutter,
+                { yPercent: 0, autoAlpha: 0.92 },
+                { yPercent: -105, autoAlpha: 0, ease: 'power2.inOut' },
+                0,
+              );
+            }
           }
         });
 

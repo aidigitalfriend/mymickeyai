@@ -4,7 +4,7 @@ import HomeNavActions from './HomeNavActions';
 import HomeNewsletterBar from './HomeNewsletterBar';
 import HomeTechMarquee from './HomeTechMarquee';
 import HomeGsapOrchestrator from './motion/HomeGsapOrchestrator';
-import { GsapGateWrap, GsapHeading, type GateAccent } from './motion/HomeMotionMarkup';
+import { getRevealVariant, GsapGateWrap, GsapHeading, type GateAccent } from './motion/HomeMotionMarkup';
 import {
   ArrowRight,
   Brain,
@@ -436,10 +436,15 @@ export default function HomePage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {OVERVIEW_CARDS.map((item) => {
+              {OVERVIEW_CARDS.map((item, idx) => {
                 const Icon = item.icon;
                 return (
-                  <GsapGateWrap key={item.title} accent={item.accent as GateAccent} className="h-full">
+                  <GsapGateWrap
+                    key={item.title}
+                    accent={item.accent as GateAccent}
+                    revealVariant={getRevealVariant(idx)}
+                    className="h-full"
+                  >
                   <article
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col"
                   >
@@ -519,7 +524,12 @@ export default function HomePage() {
                 const Icon = cat.icon;
                 const toolAccents: GateAccent[] = ['cyan', 'amber', 'emerald', 'violet'];
                 return (
-                  <GsapGateWrap key={cat.title} accent={toolAccents[idx % toolAccents.length]} className="h-full">
+                  <GsapGateWrap
+                    key={cat.title}
+                    accent={toolAccents[idx % toolAccents.length]}
+                    revealVariant={getRevealVariant(4 + idx)}
+                    className="h-full"
+                  >
                   <article
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
@@ -619,7 +629,12 @@ export default function HomePage() {
                 const Icon = mod.icon;
                 const labAccents: GateAccent[] = ['cyan', 'violet', 'emerald'];
                 return (
-                  <GsapGateWrap key={mod.code} accent={labAccents[idx % labAccents.length]} className="h-full">
+                  <GsapGateWrap
+                    key={mod.code}
+                    accent={labAccents[idx % labAccents.length]}
+                    revealVariant={getRevealVariant(8 + idx)}
+                    className="h-full"
+                  >
                   <article
                     className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
                   >
@@ -674,7 +689,7 @@ export default function HomePage() {
           <div className="mx-auto max-w-6xl space-y-6">
               {/* 1. Pricing & Plans Preview + 2. About Digital Friend Zone Preview */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <GsapGateWrap accent="cyan" className="h-full">
+                <GsapGateWrap accent="cyan" revealVariant={getRevealVariant(11)} className="h-full">
                 <article
                   id="pricing-preview"
                   aria-labelledby="pricing-preview-heading"
@@ -718,7 +733,7 @@ export default function HomePage() {
                 </article>
                 </GsapGateWrap>
 
-                <GsapGateWrap accent="violet" className="h-full">
+                <GsapGateWrap accent="violet" revealVariant={getRevealVariant(12)} className="h-full">
                 <article
                   id="about-preview"
                   aria-labelledby="about-preview-heading"
@@ -766,7 +781,7 @@ export default function HomePage() {
 
               {/* 3. Privacy Policy + 4. Terms of Service + 5. Account & Data Control */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                <GsapGateWrap accent="emerald" bottom className="h-full">
+                <GsapGateWrap accent="emerald" revealVariant={getRevealVariant(13)} bottom className="h-full">
                 <article
                   aria-labelledby="privacy-preview-heading"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
@@ -805,7 +820,7 @@ export default function HomePage() {
                 </article>
                 </GsapGateWrap>
 
-                <GsapGateWrap accent="cyan" bottom className="h-full">
+                <GsapGateWrap accent="cyan" revealVariant={getRevealVariant(14)} bottom className="h-full">
                 <article
                   aria-labelledby="terms-preview-heading"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
@@ -844,7 +859,7 @@ export default function HomePage() {
                 </article>
                 </GsapGateWrap>
 
-                <GsapGateWrap accent="amber" bottom className="h-full">
+                <GsapGateWrap accent="amber" revealVariant={getRevealVariant(15)} bottom className="h-full">
                 <article
                   aria-labelledby="data-control-preview-heading"
                   className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
@@ -888,7 +903,7 @@ export default function HomePage() {
         {/* Bottom Launch Callout */}
         <section className="pt-2 pb-14 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl">
-            <GsapGateWrap accent="cyan" bottom>
+            <GsapGateWrap accent="cyan" revealVariant={getRevealVariant(16)} bottom>
             <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 overflow-hidden">
               <div
                 className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/80"
