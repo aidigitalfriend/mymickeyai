@@ -433,6 +433,307 @@ const TypewriterMarkdown: React.FC<TypewriterMarkdownProps> = React.memo(({
 });
 TypewriterMarkdown.displayName = 'TypewriterMarkdown';
 
+type AssistantSegment =
+  | { kind: 'text'; content: string }
+  | { kind: 'code'; language: string; content: string }
+  | { kind: 'image'; src: string; alt: string };
+
+function splitAssistantBlocks(markdown: string): AssistantSegment[] {
+  if (!markdown) return [];
+  const segments: AssistantSegment[] = [];
+  const lines = markdown.split('\n');
+  let textBuffer: string[] = [];
+  let inCode = false;
+  let codeLang = 'text';
+  let codeBuffer: string[] = [];
+
+  const flushText = () => {
+    const joined = textBuffer.join('\n').trim();
+    textBuffer = [];
+    if (!joined) return;
+    // Also extract standalone markdown images on their own line: ![alt](url)
+    const imgLineRe = /^!\[([^\]]*)\]\((https?:\/\/[^\s)]+|data:image\/[^\s)]+)\)$/;
+    const subLines = joined.split('\n');
+    let proseRun: string[] = [];
+    const flushProse = () => {
+      const p = proseRun.join('\n').trim();
+      proseRun = [];
+      if (p) segments.push({ kind: 'text', content: p });
+    };
+    for (const ln of subLines) {
+      const m = ln.trim().match(imgLineRe);
+      if (m) {
+        flushProse();
+        segments.push({ kind: 'image', alt: m[1] || 'Generated Image', src: m[2] });
+      } else {
+        proseRun.push(ln);
+      }
+    }
+    flushProse();
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const fenceOpen = !inCode ? line.match(/^\s*```([\w+#.-]*)\s*$/) : null;
+    if (fenceOpen) {
+      flushText();
+      inCode = true;
+      codeLang = fenceOpen[1] || 'text';
+      codeBuffer = [];
+      continue;
+    }
+    if (inCode && /^\s*```\s*$/.test(line)) {
+      segments.push({
+        kind: 'code',
+        language: codeLang,
+        content: codeBuffer.join('\n'),
+      });
+      inCode = false;
+      codeLang = 'text';
+      codeBuffer = [];
+      continue;
+    }
+    if (inCode) {
+      codeBuffer.push(line);
+    } else {
+      textBuffer.push(line);
+    }
+  }
+
+  if (inCode) {
+    // Unclosed code fence (e.g., while streaming)
+    segments.push({
+      kind: 'code',
+      language: codeLang,
+      content: codeBuffer.join('\n'),
+    });
+  } else {
+    flushText();
+  }
+
+  return segments;
+}
+
+function extractProseOnly(markdown: string): string {
+  const blocks = splitAssistantBlocks(markdown);
+  const prose = blocks
+    .filter((b): b is { kind: 'text'; content: string } => b.kind === 'text')
+    .map((b) => b.content)
+    .join('\n\n')
+    .trim();
+  return prose || markdown.trim();
+}
+
+interface AssistantSegmentedBlocksProps {
+  msgId: string;
+  text: string;
+  isStreaming?: boolean;
+  animateReveal: boolean;
+  components: Components;
+  onRevealTick?: () => void;
+  onCopy: (id: string, value: string) => void;
+  onLightbox: (src: string) => void;
+  onCopyImage: (src: string) => void;
+  onDownloadImage: (src: string) => void;
+}
+
+const AssistantSegmentedBlocks: React.FC<AssistantSegmentedBlocksProps> = React.memo(({
+  msgId,
+  text,
+  isStreaming,
+  animateReveal,
+  components,
+  onRevealTick,
+  onCopy,
+  onLightbox,
+  onCopyImage,
+  onDownloadImage,
+}) => {
+  const [revealedLen, setRevealedLen] = useState<number>(() => (animateReveal ? 0 : text.length));
+  const [copiedBlockKey, setCopiedBlockKey] = useState<string | null>(null);
+  const revealedLenRef = useRef<number>(animateReveal ? 0 : text.length);
+  const targetTextRef = useRef<string>(text);
+  const onRevealTickRef = useRef(onRevealTick);
+  targetTextRef.current = text;
+  onRevealTickRef.current = onRevealTick;
+
+  useEffect(() => {
+    if (!animateReveal) {
+      if (revealedLenRef.current !== text.length) {
+        revealedLenRef.current = text.length;
+        setRevealedLen(text.length);
+      }
+      return;
+    }
+
+    if (text.length < revealedLenRef.current) {
+      revealedLenRef.current = text.length;
+      setRevealedLen(text.length);
+      return;
+    }
+
+    if (revealedLenRef.current >= text.length) {
+      return;
+    }
+
+    let rafId: number | null = null;
+    let lastTick = performance.now();
+    const STEP_INTERVAL_MS = 16;
+
+    const step = (now: number) => {
+      const target = targetTextRef.current;
+      const cur = revealedLenRef.current;
+      if (cur >= target.length) {
+        rafId = null;
+        return;
+      }
+
+      if (now - lastTick >= STEP_INTERVAL_MS) {
+        lastTick = now;
+        const remaining = target.length - cur;
+        const advance =
+          remaining <= 28
+            ? 2
+            : remaining <= 96
+              ? 4
+              : remaining <= 260
+                ? 8
+                : remaining <= 680
+                  ? 16
+                  : Math.min(44, Math.ceil(remaining / 26));
+
+        let next = Math.min(target.length, cur + advance);
+
+        if (next < target.length && remaining > 12) {
+          const lookAhead = target.slice(next, Math.min(target.length, next + 4));
+          const boundaryOffset = lookAhead.search(/[\s\n]/);
+          if (boundaryOffset > 0 && boundaryOffset <= 3) {
+            next += boundaryOffset + 1;
+          }
+        }
+
+        if (next > 0 && next < target.length) {
+          const prevCode = target.charCodeAt(next - 1);
+          if (prevCode >= 0xd800 && prevCode <= 0xdbff) {
+            next = Math.min(target.length, next + 1);
+          }
+        }
+
+        revealedLenRef.current = next;
+        setRevealedLen(next);
+        onRevealTickRef.current?.();
+      }
+
+      if (revealedLenRef.current < targetTextRef.current.length) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        rafId = null;
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [text, animateReveal]);
+
+  const visibleText = animateReveal ? text.slice(0, revealedLen) : text;
+  const isActivelyTyping = Boolean(isStreaming) || (animateReveal && revealedLen < text.length);
+  const segments = useMemo(() => splitAssistantBlocks(visibleText), [visibleText]);
+
+  const handleCopyTextBlock = (blockKey: string, content: string) => {
+    onCopy(blockKey, content);
+    setCopiedBlockKey(blockKey);
+    window.setTimeout(() => {
+      setCopiedBlockKey((prev) => (prev === blockKey ? null : prev));
+    }, 1600);
+  };
+
+  if (segments.length === 0) {
+    if (!isActivelyTyping) return null;
+    return (
+      <div className="relative w-fit max-w-full px-4 py-3 rounded-lg backdrop-blur-sm bg-[#04080f]/92 border border-slate-800/85 border-l-2 border-l-[#00f0ff]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,240,255,0.06)]">
+        <span className="chat-hud-cursor" aria-hidden="true">▍</span>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {segments.map((seg, idx) => {
+        const isLast = idx === segments.length - 1;
+        if (seg.kind === 'code') {
+          return (
+            <div key={`${msgId}-code-${idx}`} className="w-full max-w-full">
+              <CollapsibleCode
+                language={seg.language}
+                codeString={seg.content}
+                onCopy={onCopy}
+                msgId={`${msgId}-b${idx}`}
+                standalone
+              />
+            </div>
+          );
+        }
+        if (seg.kind === 'image') {
+          return (
+            <CollapsibleImage
+              key={`${msgId}-img-${idx}`}
+              src={seg.src}
+              alt={seg.alt}
+              onLightbox={onLightbox}
+              onShare={onCopyImage}
+              onDownload={onDownloadImage}
+            />
+          );
+        }
+        const blockKey = `${msgId}-txt-${idx}`;
+        const isCopied = copiedBlockKey === blockKey;
+        const normalized = normalizeMarkdownForDisplay(seg.content, isLast && isActivelyTyping);
+        return (
+          <div
+            key={blockKey}
+            className="group/textblock relative w-fit max-w-full px-4 py-3 rounded-lg backdrop-blur-sm bg-[#04080f]/92 border border-slate-800/85 border-l-2 border-l-[#00f0ff]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,240,255,0.06)] text-left"
+          >
+            <span className="pointer-events-none absolute top-0 right-0 h-2 w-2 border-t border-r border-[#00f0ff]/40" aria-hidden="true" />
+            <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#00f0ff]/40" aria-hidden="true" />
+            <div className="markdown-body text-[15px] leading-[1.74] text-[#e2f1ff] max-w-none pr-6">
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
+                rehypePlugins={[rehypeKatex]}
+                components={components}
+                skipHtml
+                urlTransform={defaultUrlTransform}
+              >
+                {normalized}
+              </ReactMarkdown>
+              {isLast && isActivelyTyping && (
+                <span className="chat-hud-cursor" aria-hidden="true">▍</span>
+              )}
+            </div>
+            {!isActivelyTyping && (
+              <button
+                type="button"
+                onClick={() => handleCopyTextBlock(blockKey, seg.content)}
+                className={`absolute top-2 right-2 p-1 rounded-md border transition-all duration-200 ${
+                  isCopied
+                    ? 'opacity-100 text-[#00ff88] bg-[#03120c] border-[#00ff88]/45'
+                    : 'opacity-0 group-hover/textblock:opacity-100 focus:opacity-100 bg-[#020408]/90 border-slate-800/90 text-[#64748b] hover:text-[#00f0ff] hover:border-[#00f0ff]/45'
+                }`}
+                title={isCopied ? 'Copied text!' : 'Copy text'}
+                aria-label="Copy text"
+              >
+                {isCopied ? <Check size={12} /> : <Copy size={12} />}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+});
+AssistantSegmentedBlocks.displayName = 'AssistantSegmentedBlocks';
+
 // ============================================================================
 // INTERACTIVE CODE BLOCK — Preview, Edit, Copy, Download, Share + Expand Modal
 // ============================================================================
@@ -441,7 +742,8 @@ const CollapsibleCode: React.FC<{
   codeString: string;
   onCopy: (id: string, text: string) => void;
   msgId: string;
-}> = ({ language, codeString, onCopy, msgId }) => {
+  standalone?: boolean;
+}> = ({ language, codeString, onCopy, msgId, standalone = false }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [expandedModal, setExpandedModal] = useState(false);
@@ -577,7 +879,7 @@ try{${safeScript}}catch(e){_log('Error: '+e.message,'error');}
   };
 
   return (
-    <div className="relative my-4 rounded-xl overflow-hidden bg-[#03060c] border border-[#00f0ff]/32 shadow-[inset_0_0_0_1px_rgba(0,240,255,0.06),0_12px_36px_rgba(0,0,0,0.88)]">
+    <div className={`relative w-full max-w-full ${standalone ? 'my-0' : 'my-3'} rounded-xl overflow-hidden bg-[#03060c] border border-[#00f0ff]/32 shadow-[inset_0_0_0_1px_rgba(0,240,255,0.06),0_12px_36px_rgba(0,0,0,0.88)]`}>
       {/* Static electric cyan-to-violet-to-emerald wire hairline */}
       <div className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/70" aria-hidden="true" />
       {/* Corner reticle brackets */}
@@ -837,7 +1139,7 @@ try{${safeScript}}catch(e){_log('Error: '+e.message,'error');}
 };
 
 // ============================================================================
-// COLLAPSIBLE IMAGE — foldable image with preview thumbnail when collapsed
+// COLLAPSIBLE IMAGE — Independent fit-content card sized tightly to the image
 // ============================================================================
 const CollapsibleImage: React.FC<{
   src: string;
@@ -847,80 +1149,108 @@ const CollapsibleImage: React.FC<{
   onDownload: (src: string) => void;
 }> = ({ src, alt, onLightbox, onShare, onDownload }) => {
   const [collapsed, setCollapsed] = useState(false);
+  const [copiedImg, setCopiedImg] = useState(false);
   const isGeneratedImage = alt === 'Generated Image';
 
+  const handleCopyClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onShare(src);
+    setCopiedImg(true);
+    window.setTimeout(() => setCopiedImg(false), 1600);
+  };
+
   return (
-    <div className="relative my-3 rounded-xl overflow-hidden bg-[#03060c] border border-slate-800/90 shadow-[0_12px_32px_rgba(0,0,0,0.85)]">
-      <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00f0ff]/60 z-10" aria-hidden="true" />
-      <span className="pointer-events-none absolute top-0 right-0 h-2 w-2 border-t border-r border-violet-400/55 z-10" aria-hidden="true" />
-      {/* Header — clickable to toggle */}
+    <div
+      className="relative rounded-xl overflow-hidden bg-[#03060c] border border-[#00f0ff]/30 shadow-[0_12px_32px_rgba(0,0,0,0.85)]"
+      style={{ width: 'fit-content', maxWidth: 'min(100%, 420px)' }}
+    >
+      <div className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/55 to-[#00ff88]/70" aria-hidden="true" />
+      <span className="pointer-events-none absolute top-[1px] left-0 h-2 w-2 border-t border-l border-[#00f0ff]/75 z-10" aria-hidden="true" />
+      <span className="pointer-events-none absolute top-[1px] right-0 h-2 w-2 border-t border-r border-violet-400/65 z-10" aria-hidden="true" />
+      {/* Header — strictly sized to the image card width */}
       <div
-        className="flex items-center justify-between px-3 py-2 bg-[#020408] border-b border-slate-800/85 cursor-pointer select-none hover:bg-[#050b12] transition-colors"
+        className="flex items-center justify-between gap-3 px-3 py-2 bg-[#020408] border-b border-slate-800/85 cursor-pointer select-none hover:bg-[#050b12] transition-colors"
         onClick={() => setCollapsed(!collapsed)}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <ChevronRight
             size={14}
-            className={`text-[#64748b] transition-transform duration-200 ${collapsed ? '' : 'rotate-90'}`}
+            className={`text-[#64748b] transition-transform duration-200 shrink-0 ${collapsed ? '' : 'rotate-90'}`}
           />
-          <ImageIcon size={13} className="text-violet-400" />
-          <span className="text-[11px] font-mono tracking-wide text-[#e2e8f0]">
+          <ImageIcon size={13} className="text-violet-400 shrink-0" />
+          <span className="text-[11px] font-mono tracking-wide text-[#e2e8f0] truncate">
             {isGeneratedImage ? 'AI_GENERATED_IMAGE' : (alt || 'IMAGE_ASSET')}
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
           <button
+            type="button"
             onClick={(e) => { e.stopPropagation(); onLightbox(src); }}
             className="p-1.5 text-[#64748b] hover:text-[#00f0ff] hover:bg-[#031018] border border-transparent hover:border-[#00f0ff]/35 rounded-md transition-all"
-            title="View full size"
+            title="Open / Expand"
+            aria-label="Open image full size"
           >
             <ExternalLink size={12} />
           </button>
           <button
-            onClick={(e) => { e.stopPropagation(); onShare(src); }}
-            className="p-1.5 text-[#64748b] hover:text-violet-300 hover:bg-[#0c0614] border border-transparent hover:border-violet-400/35 rounded-md transition-all"
-            title="Copy / Share"
+            type="button"
+            onClick={handleCopyClick}
+            className={`inline-flex items-center gap-1 px-1.5 py-1 border rounded-md text-[10px] font-mono transition-all ${
+              copiedImg
+                ? 'text-[#00ff88] bg-[#03120c] border-[#00ff88]/45'
+                : 'text-[#64748b] hover:text-violet-300 hover:bg-[#0c0614] border-transparent hover:border-violet-400/35'
+            }`}
+            title="Copy Image"
+            aria-label="Copy image"
           >
-            <Copy size={12} />
+            {copiedImg ? <Check size={11} /> : <Copy size={11} />}
+            <span className="hidden sm:inline">{copiedImg ? 'Copied' : 'Copy'}</span>
           </button>
           <button
+            type="button"
             onClick={(e) => { e.stopPropagation(); onDownload(src); }}
             className="p-1.5 text-[#64748b] hover:text-[#00ff88] hover:bg-[#03120c] border border-transparent hover:border-[#00ff88]/35 rounded-md transition-all"
-            title="Download"
+            title="Download Image"
+            aria-label="Download image"
           >
             <Download size={12} />
           </button>
         </div>
       </div>
-      {/* Image content — collapsible */}
+      {/* Image content — hugs the image tightly with zero dead space */}
       {!collapsed && (
-        <div className={`relative group/imgbox ${isGeneratedImage ? 'max-w-[300px]' : 'max-w-full'}`}>
+        <div className="relative group/imgbox bg-[#020408]">
           <img
             src={src}
             alt={alt || 'Image'}
-            className={`w-full h-auto transition-all duration-200 ${isGeneratedImage ? 'aspect-square object-cover' : ''}`}
+            onClick={() => onLightbox(src)}
+            className="block max-w-full h-auto cursor-zoom-in transition-opacity duration-200"
+            style={{ display: 'block', maxWidth: 'min(100%, 420px)', height: 'auto' }}
             loading="lazy"
           />
           {/* Hover overlay */}
-          <div className="absolute inset-0 bg-[#020408]/80 backdrop-blur-[1px] opacity-0 group-hover/imgbox:opacity-100 transition-opacity duration-200 flex items-center justify-center gap-3">
+          <div className="absolute inset-0 bg-[#020408]/75 backdrop-blur-[1px] opacity-0 group-hover/imgbox:opacity-100 transition-opacity duration-200 flex items-center justify-center gap-3">
             <button
+              type="button"
               onClick={() => onLightbox(src)}
-              className="p-2.5 bg-[#03060c] hover:bg-[#05141f] border border-[#00f0ff]/40 rounded-lg transition-all text-[#00f0ff]"
-              title="View full size"
+              className="p-2.5 bg-[#03060c] hover:bg-[#05141f] border border-[#00f0ff]/45 rounded-lg transition-all text-[#00f0ff]"
+              title="Open / Expand"
             >
               <ExternalLink size={17} />
             </button>
             <button
-              onClick={() => onShare(src)}
-              className="p-2.5 bg-[#03060c] hover:bg-[#10071a] border border-violet-400/40 rounded-lg transition-all text-violet-300"
-              title="Share"
+              type="button"
+              onClick={handleCopyClick}
+              className="p-2.5 bg-[#03060c] hover:bg-[#10071a] border border-violet-400/45 rounded-lg transition-all text-violet-300"
+              title="Copy Image"
             >
-              <Share2 size={17} />
+              {copiedImg ? <Check size={17} className="text-[#00ff88]" /> : <Copy size={17} />}
             </button>
             <button
+              type="button"
               onClick={() => onDownload(src)}
-              className="p-2.5 bg-[#03060c] hover:bg-[#04170f] border border-[#00ff88]/40 rounded-lg transition-all text-[#00ff88]"
-              title="Download"
+              className="p-2.5 bg-[#03060c] hover:bg-[#04170f] border border-[#00ff88]/45 rounded-lg transition-all text-[#00ff88]"
+              title="Download Image"
             >
               <Download size={17} />
             </button>
@@ -2130,38 +2460,61 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   // Pinned messages for display at top
   const pinnedMessages = messages.filter(m => pinnedMessageIds.has(m.id));
 
-  // Share image
+  // Copy Image to clipboard (PNG blob when supported, falls back cleanly to image URL)
   const handleShareImage = useCallback(async (imageUrl: string) => {
     const isDataOrBlob = imageUrl.startsWith('data:') || imageUrl.startsWith('blob:');
-    if (navigator.share && !isDataOrBlob) {
-      try {
-        await navigator.share({
-          title: 'AI Generated Image',
-          text: 'Check out this AI generated image!',
-          url: imageUrl,
-        });
-        return;
-      } catch {
-        // User cancelled or share failed — fall through to clipboard copy
-      }
-    }
     try {
-      if (isDataOrBlob && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         const res = await fetch(imageUrl);
-        const blob = await res.blob();
-        if (blob.type.startsWith('image/')) {
-          await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
-          const { toast } = await import('./Toast');
-          toast.success('Copied', 'Image copied to clipboard.');
-          return;
+        if (res.ok) {
+          const rawBlob = await res.blob();
+          if (rawBlob.type.startsWith('image/')) {
+            let pngBlob = rawBlob;
+            // Chromium ClipboardItem requires image/png; transcode JPEG/WebP via offscreen canvas
+            if (rawBlob.type !== 'image/png' && typeof document !== 'undefined') {
+              try {
+                const bitmapUrl = URL.createObjectURL(rawBlob);
+                const imgEl = await new Promise<HTMLImageElement>((resolve, reject) => {
+                  const el = new Image();
+                  el.onload = () => resolve(el);
+                  el.onerror = reject;
+                  el.src = bitmapUrl;
+                });
+                const canvas = document.createElement('canvas');
+                canvas.width = imgEl.naturalWidth || imgEl.width;
+                canvas.height = imgEl.naturalHeight || imgEl.height;
+                const ctx = canvas.getContext('2d');
+                if (ctx) {
+                  ctx.drawImage(imgEl, 0, 0);
+                  const converted = await new Promise<Blob | null>((resolve) =>
+                    canvas.toBlob((b) => resolve(b), 'image/png'),
+                  );
+                  if (converted) pngBlob = converted;
+                }
+                URL.revokeObjectURL(bitmapUrl);
+              } catch {
+                // Keep original blob if transcoding fails
+              }
+            }
+            await navigator.clipboard.write([new ClipboardItem({ [pngBlob.type]: pngBlob })]);
+            const { toast } = await import('./Toast');
+            toast.success('Copied Image', 'Image copied to clipboard.');
+            return;
+          }
         }
       }
       await navigator.clipboard.writeText(imageUrl);
       const { toast } = await import('./Toast');
       toast.success('Copied', isDataOrBlob ? 'Image data copied to clipboard.' : 'Image URL copied to clipboard.');
     } catch {
-      const { toast } = await import('./Toast');
-      toast.error('Copy Failed', 'Clipboard access was blocked by the browser.');
+      try {
+        await navigator.clipboard.writeText(imageUrl);
+        const { toast } = await import('./Toast');
+        toast.success('Copied', isDataOrBlob ? 'Image data copied to clipboard.' : 'Image URL copied to clipboard.');
+      } catch {
+        const { toast } = await import('./Toast');
+        toast.error('Copy Failed', 'Clipboard access was blocked by the browser.');
+      }
     }
   }, []);
 
@@ -2825,15 +3178,180 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   )}
                 </div>
 
+                {msg.sender === 'AGENT' && editingMessageId !== msg.id && !msg.isImage ? (
+                  /* Assistant Message — Independent stacked blocks (fit-content images, standalone code blocks, separate text blocks) */
+                  <div className="flex flex-col items-start gap-2.5 max-w-[88%] sm:max-w-[78%] mb-2">
+                    {msg.toolEvents && msg.toolEvents.length > 0 && (
+                      <ToolEventPills events={msg.toolEvents} />
+                    )}
+                    {(msg.mode === 'web-search' || msg.mode === 'deep-search') && (
+                      <div className="w-full">
+                        <ResearchProgressCard
+                          mode={msg.mode}
+                          stage={msg.researchStage}
+                          isStreaming={msg.isStreaming}
+                        />
+                      </div>
+                    )}
+                    {(
+                      msg.mode === 'thinking' ||
+                      Boolean(msg.reasoningTrace) ||
+                      Boolean(msg.thinkingSteps && msg.thinkingSteps.length > 0)
+                    ) && (
+                      <div className="w-full">
+                        <ThinkingProcessAccordion
+                          steps={msg.thinkingSteps}
+                          reasoningTrace={msg.reasoningTrace}
+                          hasReasoning={msg.hasReasoning}
+                          note={msg.thinkingNote}
+                          isStreaming={msg.isStreaming && !msg.text}
+                        />
+                      </div>
+                    )}
+                    {(msg.mode === 'create-image' || msg.mode === 'create-video') && msg.isStreaming && !msg.media && (
+                      <div className="w-full max-w-[420px]">
+                        <MediaScannerCard
+                          kind={msg.mode === 'create-video' ? 'video' : 'image'}
+                          progress={msg.mediaProgress}
+                          label={msg.mediaStatusLabel}
+                        />
+                      </div>
+                    )}
+                    {/* Independent Image Block — hugs image tightly (width: fit-content, max-width: min(100%, 420px)) */}
+                    {msg.media?.kind === 'image' && (
+                      <CollapsibleImage
+                        src={msg.media.url}
+                        alt={msg.media.alt || 'Generated Image'}
+                        onLightbox={setLightboxImage}
+                        onShare={handleShareImage}
+                        onDownload={handleDownloadImage}
+                      />
+                    )}
+                    {/* Independent Video Block */}
+                    {msg.media?.kind === 'video' && (
+                      <div className="w-full max-w-[520px]">
+                        <GeneratedVideoCard
+                          media={msg.media}
+                          dataMode={msg.dataMode}
+                          onDownload={async (url, filename) => {
+                            const trigger = (href: string) => {
+                              const a = document.createElement('a');
+                              a.href = href;
+                              a.download = filename;
+                              a.rel = 'noopener noreferrer';
+                              document.body.appendChild(a);
+                              a.click();
+                              document.body.removeChild(a);
+                            };
+                            if (url.startsWith('blob:') || url.startsWith('data:video/')) {
+                              trigger(url);
+                              return;
+                            }
+                            try {
+                              const res = await fetch(url);
+                              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                              const blob = await res.blob();
+                              const objectUrl = URL.createObjectURL(blob);
+                              trigger(objectUrl);
+                              window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+                            } catch {
+                              trigger(url);
+                            }
+                          }}
+                        />
+                      </div>
+                    )}
+                    {/* Error Card OR Segmented Text & Code Blocks */}
+                    {errorInfo ? (
+                      <div
+                        className={`relative w-fit max-w-full rounded-lg border p-3.5 space-y-2.5 bg-[#04080f]/92 backdrop-blur-sm shadow-[0_8px_24px_rgba(0,0,0,0.78)] ${
+                          errorInfo.tone === 'amber'
+                            ? 'border-amber-500/35 border-l-2 border-l-[#ffaa00]/90'
+                            : 'border-red-500/35 border-l-2 border-l-red-400/90'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] ${
+                              errorInfo.tone === 'amber' ? 'text-[#ffaa00]' : 'text-red-400'
+                            }`}
+                          >
+                            <AlertCircle size={13} className="shrink-0" />
+                            {errorInfo.code}
+                          </span>
+                          {onRegenerateResponse && (
+                            <button
+                              type="button"
+                              onClick={() => onRegenerateResponse()}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-mono text-[10px] font-bold uppercase tracking-[0.14em] transition-all ${
+                                errorInfo.tone === 'amber'
+                                  ? 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00] hover:bg-[#1a1103] hover:border-[#ffaa00]'
+                                  : 'bg-[#140507] border-red-500/45 text-red-300 hover:bg-[#1d080c] hover:border-red-400'
+                              }`}
+                            >
+                              <RefreshCw size={10} />
+                              Retry
+                            </button>
+                          )}
+                        </div>
+                        <p className="font-mono text-[12px] leading-relaxed text-[#cbd5e1]">
+                          {errorInfo.detail}
+                        </p>
+                      </div>
+                    ) : (
+                      <AssistantSegmentedBlocks
+                        msgId={msg.id}
+                        text={msg.text}
+                        isStreaming={msg.isStreaming}
+                        animateReveal={animatedMsgIdsRef.current.has(msg.id)}
+                        components={markdownComponents}
+                        onRevealTick={scrollToBottomIfNear}
+                        onCopy={handleCopy}
+                        onLightbox={setLightboxImage}
+                        onCopyImage={handleShareImage}
+                        onDownloadImage={handleDownloadImage}
+                      />
+                    )}
+                    {msg.interactivePrompt && (
+                      <div className="w-full">
+                        <AgentPromptCard
+                          prompt={msg.interactivePrompt}
+                          onSelectOption={(choice) => {
+                            if (msg.interactivePrompt?.kind === 'approval') {
+                              const lower = choice.toLowerCase();
+                              if (lower === 'approve' || lower.startsWith('confirm') || lower === 'yes') {
+                                onSend(`Approved: ${msg.interactivePrompt.prompt}. Please proceed.`);
+                              } else {
+                                onSend(`Cancelled: Do not proceed with "${msg.interactivePrompt.prompt}".`);
+                              }
+                            } else {
+                              onSend(choice);
+                            }
+                          }}
+                        />
+                      </div>
+                    )}
+                    {msg.sources && msg.sources.length > 0 && (
+                      <div className="w-full">
+                        <SourceCitationCards sources={msg.sources} onOpenPortal={mountPortal} />
+                      </div>
+                    )}
+                    {msg.groundingUrls && msg.groundingUrls.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {msg.groundingUrls.map((url, i) => (
+                          <button key={i} onClick={() => mountPortal(url)} className="flex items-center gap-1.5 font-mono text-[9.5px] tracking-wider text-[#00f0ff] hover:text-white transition-all bg-[#031018] hover:bg-[#051a28] px-2.5 py-1 rounded border border-[#00f0ff]/30 hover:border-[#00f0ff]/70">
+                            <Globe size={10} /> OPEN_PORTAL_{i + 1}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
                 <div
                   className={`relative max-w-[88%] sm:max-w-[78%] px-4 py-3 mb-2 rounded-lg backdrop-blur-sm bg-[#04080f]/92 border ${
                     msg.sender === 'YOU'
                       ? 'text-right border-slate-800/85 border-r-2 border-r-[#00ff88]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,255,136,0.06)]'
-                      : errorInfo?.tone === 'amber'
-                        ? 'text-left border-amber-500/35 border-l-2 border-l-[#ffaa00]/90 shadow-[0_8px_24px_rgba(0,0,0,0.78),inset_0_1px_0_rgba(255,170,0,0.08)]'
-                        : errorInfo?.tone === 'red'
-                          ? 'text-left border-red-500/35 border-l-2 border-l-red-400/90 shadow-[0_8px_24px_rgba(0,0,0,0.78),inset_0_1px_0_rgba(248,113,113,0.08)]'
-                          : 'text-left border-slate-800/85 border-l-2 border-l-[#00f0ff]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,240,255,0.06)]'
+                      : 'text-left border-slate-800/85 border-l-2 border-l-[#00f0ff]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,240,255,0.06)]'
                   }`}
                 >
                   {/* Subtle corner reticle ticks */}
@@ -2841,11 +3359,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     className={`pointer-events-none absolute top-0 h-2 w-2 border-t ${
                       msg.sender === 'YOU'
                         ? 'left-0 border-l border-[#00ff88]/40'
-                        : errorInfo?.tone === 'amber'
-                          ? 'right-0 border-r border-[#ffaa00]/50'
-                          : errorInfo?.tone === 'red'
-                            ? 'right-0 border-r border-red-400/50'
-                            : 'right-0 border-r border-[#00f0ff]/40'
+                        : 'right-0 border-r border-[#00f0ff]/40'
                     }`}
                     aria-hidden="true"
                   />
@@ -2853,11 +3367,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     className={`pointer-events-none absolute bottom-0 h-2 w-2 border-b ${
                       msg.sender === 'YOU'
                         ? 'left-0 border-l border-[#00ff88]/40'
-                        : errorInfo?.tone === 'amber'
-                          ? 'right-0 border-r border-[#ffaa00]/50'
-                          : errorInfo?.tone === 'red'
-                            ? 'right-0 border-r border-red-400/50'
-                            : 'right-0 border-r border-[#00f0ff]/40'
+                        : 'right-0 border-r border-[#00f0ff]/40'
                     }`}
                     aria-hidden="true"
                   />
@@ -2998,155 +3508,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       )}
                     </div>
                   ) : (
-                    <>
-                      {/* Mode-specific progress / reasoning / tool widgets */}
-                      {msg.sender === 'AGENT' && msg.toolEvents && msg.toolEvents.length > 0 && (
-                        <ToolEventPills events={msg.toolEvents} />
-                      )}
-                      {msg.sender === 'AGENT' && (msg.mode === 'web-search' || msg.mode === 'deep-search') && (
-                        <ResearchProgressCard
-                          mode={msg.mode}
-                          stage={msg.researchStage}
-                          isStreaming={msg.isStreaming}
-                        />
-                      )}
-                      {msg.sender === 'AGENT' && (
-                        msg.mode === 'thinking' ||
-                        Boolean(msg.reasoningTrace) ||
-                        Boolean(msg.thinkingSteps && msg.thinkingSteps.length > 0)
-                      ) && (
-                        <ThinkingProcessAccordion
-                          steps={msg.thinkingSteps}
-                          reasoningTrace={msg.reasoningTrace}
-                          hasReasoning={msg.hasReasoning}
-                          note={msg.thinkingNote}
-                          isStreaming={msg.isStreaming && !msg.text}
-                        />
-                      )}
-                      {msg.sender === 'AGENT' && (msg.mode === 'create-image' || msg.mode === 'create-video') && msg.isStreaming && !msg.media && (
-                        <MediaScannerCard
-                          kind={msg.mode === 'create-video' ? 'video' : 'image'}
-                          progress={msg.mediaProgress}
-                          label={msg.mediaStatusLabel}
-                        />
-                      )}
-                      {msg.sender === 'AGENT' && msg.media?.kind === 'image' && (
-                        <CollapsibleImage
-                          src={msg.media.url}
-                          alt={msg.media.alt || 'Generated Image'}
-                          onLightbox={setLightboxImage}
-                          onShare={handleShareImage}
-                          onDownload={handleDownloadImage}
-                        />
-                      )}
-                      {msg.sender === 'AGENT' && msg.media?.kind === 'video' && (
-                        <GeneratedVideoCard
-                          media={msg.media}
-                          dataMode={msg.dataMode}
-                          onDownload={async (url, filename) => {
-                            const trigger = (href: string) => {
-                              const a = document.createElement('a');
-                              a.href = href;
-                              a.download = filename;
-                              a.rel = 'noopener noreferrer';
-                              document.body.appendChild(a);
-                              a.click();
-                              document.body.removeChild(a);
-                            };
-                            if (url.startsWith('blob:') || url.startsWith('data:video/')) {
-                              trigger(url);
-                              return;
-                            }
-                            try {
-                              const res = await fetch(url);
-                              if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                              const blob = await res.blob();
-                              const objectUrl = URL.createObjectURL(blob);
-                              trigger(objectUrl);
-                              window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-                            } catch {
-                              trigger(url);
-                            }
-                          }}
-                        />
-                      )}
-                      {errorInfo ? (
-                        <div
-                          className={`rounded-lg border p-3.5 space-y-2.5 bg-[#02050a]/95 ${
-                            errorInfo.tone === 'amber'
-                              ? 'border-[#ffaa00]/40'
-                              : 'border-red-500/40'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <span
-                              className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] ${
-                                errorInfo.tone === 'amber' ? 'text-[#ffaa00]' : 'text-red-400'
-                              }`}
-                            >
-                              <AlertCircle size={13} className="shrink-0" />
-                              {errorInfo.code}
-                            </span>
-                            {onRegenerateResponse && (
-                              <button
-                                type="button"
-                                onClick={() => onRegenerateResponse()}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-mono text-[10px] font-bold uppercase tracking-[0.14em] transition-all ${
-                                  errorInfo.tone === 'amber'
-                                    ? 'bg-[#120c02] border-[#ffaa00]/45 text-[#ffaa00] hover:bg-[#1a1103] hover:border-[#ffaa00]'
-                                    : 'bg-[#140507] border-red-500/45 text-red-300 hover:bg-[#1d080c] hover:border-red-400'
-                                }`}
-                              >
-                                <RefreshCw size={10} />
-                                Retry
-                              </button>
-                            )}
-                          </div>
-                          <p className="font-mono text-[12px] leading-relaxed text-[#cbd5e1]">
-                            {errorInfo.detail}
-                          </p>
-                        </div>
-                      ) : (
-                        <TypewriterMarkdown
-                          text={msg.text}
-                          isStreaming={msg.isStreaming}
-                          animateReveal={msg.sender === 'AGENT' && animatedMsgIdsRef.current.has(msg.id)}
-                          components={markdownComponents}
-                          onRevealTick={scrollToBottomIfNear}
-                        />
-                      )}
-                      {msg.sender === 'AGENT' && msg.interactivePrompt && (
-                        <AgentPromptCard
-                          prompt={msg.interactivePrompt}
-                          onSelectOption={(choice) => {
-                            if (msg.interactivePrompt?.kind === 'approval') {
-                              const lower = choice.toLowerCase();
-                              if (lower === 'approve' || lower.startsWith('confirm') || lower === 'yes') {
-                                onSend(`Approved: ${msg.interactivePrompt.prompt}. Please proceed.`);
-                              } else {
-                                onSend(`Cancelled: Do not proceed with "${msg.interactivePrompt.prompt}".`);
-                              }
-                            } else {
-                              onSend(choice);
-                            }
-                          }}
-                        />
-                      )}
-                      {msg.sender === 'AGENT' && msg.sources && msg.sources.length > 0 && (
-                        <SourceCitationCards sources={msg.sources} onOpenPortal={mountPortal} />
-                      )}
-                    </>
-                  )}
-                  {msg.groundingUrls && msg.groundingUrls.length > 0 && (
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {msg.groundingUrls.map((url, i) => (
-                        <button key={i} onClick={() => mountPortal(url)} className="flex items-center gap-1.5 font-mono text-[9.5px] tracking-wider text-[#00f0ff] hover:text-white transition-all bg-[#031018] hover:bg-[#051a28] px-2.5 py-1 rounded border border-[#00f0ff]/30 hover:border-[#00f0ff]/70">
-                          <Globe size={10} /> OPEN_PORTAL_{i + 1}
-                        </button>
-                      ))}
-                    </div>
+                    <TypewriterMarkdown
+                      text={msg.text}
+                      isStreaming={msg.isStreaming}
+                      animateReveal={false}
+                      components={markdownComponents}
+                      onRevealTick={scrollToBottomIfNear}
+                    />
                   )}
                 </div>
+                )}
 
                 {/* Message Action Buttons — smoked obsidian micro-badges */}
                 {editingMessageId !== msg.id && (
@@ -3169,9 +3540,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                           <ThumbsDown size={13} />
                         </button>
                         <button
-                          onClick={() => handleCopy(msg.id, msg.text)}
+                          onClick={() => handleCopy(msg.id, extractProseOnly(msg.text))}
                           className={`p-1.5 rounded-md border transition-all ${copiedId === msg.id ? 'text-[#00f0ff] bg-[#031018] border-[#00f0ff]/55' : 'bg-[#03060b] border-slate-800/90 text-[#64748b] hover:text-[#00f0ff] hover:bg-[#031018] hover:border-[#00f0ff]/40'}`}
-                          title={copiedId === msg.id ? "Copied!" : "Copy Response"}
+                          title={copiedId === msg.id ? "Copied text!" : "Copy Text"}
                         >
                           {copiedId === msg.id ? <Check size={13} /> : <Copy size={13} />}
                         </button>
