@@ -1216,14 +1216,41 @@ async function fetchNewsSignals(
 }
 
 type ImageResult =
-  | { ok: true; url: string; provider: 'openai' | 'gemini' | 'replicate' }
-  | { ok: false; status: 'MISSING_ENV' | 'UNAVAILABLE'; missingEnv?: string[]; error: string };
+  | { ok: true; url: string; provider: 'openai' | 'gemini' | 'replicate' | 'cloudflare-ai'; model?: string }
+  | {
+      ok: false;
+      status: 'MISSING_ENV' | 'UNAVAILABLE';
+      missingEnv?: string[];
+      error: string;
+      diagnostics?: Array<{ provider: string; model: string; status: number | string; detail: string }>;
+    };
 
 function isSafeImagePayload(url: string): boolean {
   return /^https:\/\//i.test(url) || /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(url);
 }
 
-async function generateReplicateImage(replicateKey: string, prompt: string): Promise<string | null> {
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function readSafeErrorSnippet(res: Response): Promise<string> {
+  try {
+    const raw = (await res.text()).slice(0, 400);
+    return raw.replace(/(sk-[A-Za-z0-9_-]{8,}|r8_[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,})/g, '[REDACTED]');
+  } catch {
+    return 'unreadable error body';
+  }
+}
+
+async function generateReplicateImage(
+  replicateKey: string,
+  prompt: string,
+): Promise<{ url: string | null; status: number | string; detail: string }> {
   try {
     const createRes = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions', {
       method: 'POST',
@@ -1242,10 +1269,14 @@ async function generateReplicateImage(replicateKey: string, prompt: string): Pro
       }),
       signal: AbortSignal.timeout(30_000),
     });
-    if (!createRes.ok) return null;
+    if (!createRes.ok) {
+      const detail = await readSafeErrorSnippet(createRes);
+      return { url: null, status: createRes.status, detail };
+    }
     let pred = (await createRes.json()) as {
       id?: string;
       status?: string;
+      error?: string;
       output?: string | string[];
       urls?: { get?: string };
     };
@@ -1254,7 +1285,7 @@ async function generateReplicateImage(replicateKey: string, prompt: string): Pro
       return candidate && isSafeImagePayload(candidate) ? candidate : null;
     };
     const immediate = extractUrl(pred.output);
-    if (immediate) return immediate;
+    if (immediate) return { url: immediate, status: 200, detail: 'ok' };
 
     const pollUrl = pred.urls?.get && /^https:\/\/api\.replicate\.com\//i.test(pred.urls.get) ? pred.urls.get : null;
     for (let attempt = 0; attempt < 8 && pollUrl && (pred.status === 'starting' || pred.status === 'processing'); attempt++) {
@@ -1263,15 +1294,54 @@ async function generateReplicateImage(replicateKey: string, prompt: string): Pro
         headers: { Authorization: `Bearer ${replicateKey}` },
         signal: AbortSignal.timeout(8_000),
       });
-      if (!pollRes.ok) break;
+      if (!pollRes.ok) {
+        return { url: null, status: pollRes.status, detail: await readSafeErrorSnippet(pollRes) };
+      }
       pred = (await pollRes.json()) as typeof pred;
       const doneUrl = extractUrl(pred.output);
-      if (doneUrl) return doneUrl;
-      if (pred.status === 'failed' || pred.status === 'canceled') break;
+      if (doneUrl) return { url: doneUrl, status: 200, detail: 'ok' };
+      if (pred.status === 'failed' || pred.status === 'canceled') {
+        return { url: null, status: pred.status, detail: String(pred.error || 'prediction failed') };
+      }
     }
-    return null;
-  } catch {
-    return null;
+    return { url: null, status: pred.status || 'timeout', detail: String(pred.error || 'no image url returned') };
+  } catch (err) {
+    return { url: null, status: 'exception', detail: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+async function generateCloudflareAiImage(
+  env: EnvMap,
+  prompt: string,
+): Promise<{ url: string | null; status: number | string; detail: string; model: string }> {
+  const model = '@cf/black-forest-labs/flux-1-schnell';
+  const ai = env.AI as { run?: (m: string, input: Record<string, unknown>) => Promise<unknown> } | undefined;
+  if (!ai || typeof ai.run !== 'function') {
+    return { url: null, status: 'unbound', detail: 'Workers AI binding (env.AI) not configured', model };
+  }
+  try {
+    const out = await ai.run(model, { prompt, steps: 4 });
+    if (out && typeof out === 'object' && 'image' in out && typeof (out as { image?: unknown }).image === 'string') {
+      const rawImg = (out as { image: string }).image.trim();
+      if (rawImg.startsWith('data:image/')) {
+        return { url: rawImg, status: 200, detail: 'ok', model };
+      }
+      if (rawImg.length > 64) {
+        return { url: `data:image/jpeg;base64,${rawImg}`, status: 200, detail: 'ok', model };
+      }
+    }
+    if (out instanceof Uint8Array && out.byteLength > 64) {
+      return { url: `data:image/png;base64,${uint8ToBase64(out)}`, status: 200, detail: 'ok', model };
+    }
+    if (out instanceof ReadableStream) {
+      const buf = new Uint8Array(await new Response(out).arrayBuffer());
+      if (buf.byteLength > 64) {
+        return { url: `data:image/png;base64,${uint8ToBase64(buf)}`, status: 200, detail: 'ok', model };
+      }
+    }
+    return { url: null, status: 'empty', detail: 'Workers AI returned an unrecognized image payload', model };
+  } catch (err) {
+    return { url: null, status: 'exception', detail: err instanceof Error ? err.message : String(err), model };
   }
 }
 
@@ -1283,88 +1353,172 @@ async function generateLiveImage(env: EnvMap, prompt: string, preferredProvider?
   const openaiKey = getEnv(env, 'OPENAI_API_KEY');
   const geminiKey = getEnv(env, 'GEMINI_API_KEY');
   const replicateKey = getEnv(env, 'REPLICATE_API_KEY');
-  if (!openaiKey && !geminiKey && !replicateKey) {
-    logServerIssue('image', 'Missing OPENAI_API_KEY, GEMINI_API_KEY, and REPLICATE_API_KEY for image generation.');
+  const hasWorkersAi = Boolean(env.AI && typeof (env.AI as { run?: unknown }).run === 'function');
+  if (!openaiKey && !geminiKey && !replicateKey && !hasWorkersAi) {
+    logServerIssue('image', 'Missing OPENAI_API_KEY, GEMINI_API_KEY, REPLICATE_API_KEY, and Workers AI binding.');
     return { ok: false, status: 'MISSING_ENV', error: FRIENDLY_UNAVAILABLE_MSG };
   }
 
   const strict = resolveStrictProvider(preferredProvider);
-  const order: Array<'openai' | 'gemini' | 'replicate'> =
-    strict === 'gemini' ? ['gemini', 'replicate', 'openai'] : ['openai', 'replicate', 'gemini'];
+  const order: Array<'openai' | 'cloudflare-ai' | 'replicate' | 'gemini'> =
+    strict === 'gemini'
+      ? ['gemini', 'openai', 'cloudflare-ai', 'replicate']
+      : ['openai', 'cloudflare-ai', 'replicate', 'gemini'];
 
-  let lastError = 'Image generation request failed.';
+  const diagnostics: Array<{ provider: string; model: string; status: number | string; detail: string }> = [];
+
   for (const provider of order) {
     if (provider === 'openai' && openaiKey) {
-      try {
-        const model = getEnv(env, 'OPENAI_IMAGE_MODEL') || 'gpt-image-1';
-        const res = await fetch(`${envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/images/generations`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
-          body: JSON.stringify({ model, prompt: safePrompt, n: 1, size: '1024x1024' }),
-          signal: AbortSignal.timeout(45_000),
-        });
-        if (!res.ok) {
-          lastError = `Primary image engine responded with status ${res.status}.`;
-          continue;
+      const configuredModel = getEnv(env, 'OPENAI_IMAGE_MODEL') || 'dall-e-3';
+      const openAiModels = Array.from(new Set([configuredModel, 'dall-e-3', 'gpt-image-1']));
+      for (const model of openAiModels) {
+        try {
+          const isGptImage = model.startsWith('gpt-image');
+          const reqBody: Record<string, unknown> = {
+            model,
+            prompt: safePrompt,
+            n: 1,
+            size: '1024x1024',
+          };
+          if (!isGptImage) {
+            reqBody.response_format = 'b64_json';
+          }
+          const res = await fetch(`${envBaseUrl(env, 'OPENAI_API_BASE_URL', 'https://api.openai.com/v1')}/images/generations`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+            body: JSON.stringify(reqBody),
+            signal: AbortSignal.timeout(45_000),
+          });
+          if (!res.ok) {
+            const detail = await readSafeErrorSnippet(res);
+            diagnostics.push({ provider: 'openai', model, status: res.status, detail });
+            logServerIssue('image', `OpenAI ${model} failed (${res.status})`, { detail });
+            continue;
+          }
+          const data = (await res.json()) as { data?: Array<{ url?: string; b64_json?: string }> };
+          const first = data.data?.[0];
+          if (first?.b64_json) {
+            return { ok: true, url: `data:image/png;base64,${first.b64_json}`, provider: 'openai', model };
+          }
+          if (first?.url && isSafeImagePayload(first.url)) {
+            return { ok: true, url: first.url, provider: 'openai', model };
+          }
+          diagnostics.push({ provider: 'openai', model, status: 'empty', detail: 'Empty data array' });
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err);
+          diagnostics.push({ provider: 'openai', model, status: 'exception', detail });
+          logServerIssue('image', `OpenAI ${model} exception`, { detail });
         }
-        const data = (await res.json()) as { data?: Array<{ url?: string; b64_json?: string }> };
-        const first = data.data?.[0];
-        if (first?.url && isSafeImagePayload(first.url)) return { ok: true, url: first.url, provider: 'openai' };
-        if (first?.b64_json) return { ok: true, url: `data:image/png;base64,${first.b64_json}`, provider: 'openai' };
-        lastError = 'Primary image engine returned an empty payload.';
-      } catch {
-        lastError = 'Primary image engine request failed.';
       }
     }
-    if (provider === 'replicate' && replicateKey) {
-      const repUrl = await generateReplicateImage(replicateKey, safePrompt);
-      if (repUrl) return { ok: true, url: repUrl, provider: 'replicate' };
-      lastError = 'Secondary image engine returned no output.';
+
+    if (provider === 'cloudflare-ai' && hasWorkersAi) {
+      const cfImg = await generateCloudflareAiImage(env, safePrompt);
+      if (cfImg.url) {
+        return { ok: true, url: cfImg.url, provider: 'cloudflare-ai', model: cfImg.model };
+      }
+      diagnostics.push({ provider: 'cloudflare-ai', model: cfImg.model, status: cfImg.status, detail: cfImg.detail });
+      logServerIssue('image', `Cloudflare Workers AI ${cfImg.model} failed (${cfImg.status})`, { detail: cfImg.detail });
     }
+
+    if (provider === 'replicate' && replicateKey) {
+      const rep = await generateReplicateImage(replicateKey, safePrompt);
+      if (rep.url) {
+        return { ok: true, url: rep.url, provider: 'replicate', model: 'black-forest-labs/flux-schnell' };
+      }
+      diagnostics.push({
+        provider: 'replicate',
+        model: 'black-forest-labs/flux-schnell',
+        status: rep.status,
+        detail: rep.detail,
+      });
+      logServerIssue('image', `Replicate flux-schnell failed (${rep.status})`, { detail: rep.detail });
+    }
+
     if (provider === 'gemini' && geminiKey) {
+      const baseUrl = envBaseUrl(env, 'GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta');
+      const configuredGeminiModel = getEnv(env, 'GEMINI_IMAGE_MODEL') || 'gemini-2.5-flash-image';
+      const geminiGenModels = Array.from(new Set([configuredGeminiModel, 'gemini-2.0-flash-exp-image-generation']));
+      for (const model of geminiGenModels) {
+        try {
+          const res = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:generateContent`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: safePrompt }] }],
+              generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+            }),
+            signal: AbortSignal.timeout(45_000),
+          });
+          if (!res.ok) {
+            const detail = await readSafeErrorSnippet(res);
+            diagnostics.push({ provider: 'gemini', model, status: res.status, detail });
+            logServerIssue('image', `Gemini ${model} failed (${res.status})`, { detail });
+            continue;
+          }
+          const data = (await res.json()) as {
+            candidates?: Array<{
+              content?: {
+                parts?: Array<{ inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string } }>;
+              };
+            }>;
+          };
+          const parts = data.candidates?.[0]?.content?.parts || [];
+          for (const part of parts) {
+            const inline = part.inlineData || part.inline_data;
+            const b64 = inline?.data;
+            const mime = (inline as { mimeType?: string; mime_type?: string } | undefined)?.mimeType
+              || (inline as { mime_type?: string } | undefined)?.mime_type
+              || 'image/png';
+            if (b64 && /^image\/(png|jpeg|jpg|webp|gif)$/i.test(mime)) {
+              return { ok: true, url: `data:${mime};base64,${b64}`, provider: 'gemini', model };
+            }
+          }
+          diagnostics.push({ provider: 'gemini', model, status: 'empty', detail: 'No inlineData image part returned' });
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err);
+          diagnostics.push({ provider: 'gemini', model, status: 'exception', detail });
+          logServerIssue('image', `Gemini ${model} exception`, { detail });
+        }
+      }
+
+      // Also try Gemini Imagen 3 :predict endpoint
+      const imagenModel = 'imagen-3.0-generate-002';
       try {
-        const model = getEnv(env, 'GEMINI_IMAGE_MODEL') || 'gemini-2.5-flash-image';
-        const baseUrl = envBaseUrl(env, 'GEMINI_API_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta');
-        const res = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:generateContent`, {
+        const res = await fetch(`${baseUrl}/models/${encodeURIComponent(imagenModel)}:predict`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
           body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: safePrompt }] }],
-            generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+            instances: [{ prompt: safePrompt }],
+            parameters: { sampleCount: 1, aspectRatio: '1:1' },
           }),
           signal: AbortSignal.timeout(45_000),
         });
         if (!res.ok) {
-          lastError = `Fallback image engine responded with status ${res.status}.`;
-          continue;
-        }
-        const data = (await res.json()) as {
-          candidates?: Array<{
-            content?: {
-              parts?: Array<{ inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string } }>;
-            };
-          }>;
-        };
-        const parts = data.candidates?.[0]?.content?.parts || [];
-        for (const part of parts) {
-          const inline = part.inlineData || part.inline_data;
-          const b64 = inline?.data;
-          const mime = (inline as { mimeType?: string; mime_type?: string } | undefined)?.mimeType
-            || (inline as { mime_type?: string } | undefined)?.mime_type
-            || 'image/png';
-          if (b64 && /^image\/(png|jpeg|jpg|webp|gif)$/i.test(mime)) {
-            return { ok: true, url: `data:${mime};base64,${b64}`, provider: 'gemini' };
+          const detail = await readSafeErrorSnippet(res);
+          diagnostics.push({ provider: 'gemini', model: imagenModel, status: res.status, detail });
+          logServerIssue('image', `Gemini ${imagenModel} failed (${res.status})`, { detail });
+        } else {
+          const data = (await res.json()) as {
+            predictions?: Array<{ bytesBase64Encoded?: string; mimeType?: string }>;
+          };
+          const first = data.predictions?.[0];
+          if (first?.bytesBase64Encoded) {
+            const mime = first.mimeType && /^image\//i.test(first.mimeType) ? first.mimeType : 'image/png';
+            return { ok: true, url: `data:${mime};base64,${first.bytesBase64Encoded}`, provider: 'gemini', model: imagenModel };
           }
+          diagnostics.push({ provider: 'gemini', model: imagenModel, status: 'empty', detail: 'No bytesBase64Encoded returned' });
         }
-        lastError = 'Fallback image engine returned no image payload.';
-      } catch {
-        lastError = 'Fallback image engine request failed.';
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        diagnostics.push({ provider: 'gemini', model: imagenModel, status: 'exception', detail });
+        logServerIssue('image', `Gemini ${imagenModel} exception`, { detail });
       }
     }
   }
 
-  logServerIssue('image', lastError);
-  return { ok: false, status: 'UNAVAILABLE', error: FRIENDLY_REQUEST_ERROR_MSG };
+  logServerIssue('image', 'All image generation providers failed.', { diagnostics });
+  return { ok: false, status: 'UNAVAILABLE', error: FRIENDLY_REQUEST_ERROR_MSG, diagnostics };
 }
 
 type VideoProvider = 'runway' | 'luma' | 'fal' | 'gemini-veo';
