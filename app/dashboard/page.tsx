@@ -564,7 +564,7 @@ export default function DashboardPage() {
               Pricing
             </Link>
             <Link
-              href="/"
+              href="/mint"
               className="px-3 py-1.5 rounded-lg border border-cyan-400/45 bg-cyan-950/30 text-cyan-200 hover:border-cyan-300 hover:text-white transition-colors"
             >
               Open App
@@ -838,7 +838,7 @@ export default function DashboardPage() {
 
                       <div className="grid grid-cols-1 gap-2 pt-2">
                         <Link
-                          href="/"
+                          href="/mint"
                           className="inline-flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-cyan-400/45 bg-[#03131f] hover:border-cyan-300 text-xs font-bold text-cyan-200 hover:text-white transition-all"
                         >
                           <span>Open Chat App</span>
@@ -846,14 +846,14 @@ export default function DashboardPage() {
                         </Link>
                         <div className="grid grid-cols-2 gap-2">
                           <Link
-                            href="/?panel=tools"
+                            href="/mint?panel=tools"
                             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-400/35 bg-[#03140c] hover:border-emerald-300 text-[11px] font-bold text-emerald-200 transition-all"
                           >
                             <Wrench size={12} />
                             Tools Hub
                           </Link>
                           <Link
-                            href="/?panel=lab"
+                            href="/mint?panel=lab"
                             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-violet-400/35 bg-[#10091c] hover:border-violet-300 text-[11px] font-bold text-violet-200 transition-all"
                           >
                             <FlaskConical size={12} />

@@ -846,8 +846,10 @@ export async function handle2faVerifyLogin(
     const secureFlag = isHttps ? '; Secure' : '';
     const redirectTo =
       typeof parsed.next === 'string' && parsed.next.startsWith('/') && !parsed.next.startsWith('//')
-        ? parsed.next
-        : '/dashboard';
+        ? parsed.next === '/'
+          ? '/mint'
+          : parsed.next
+        : '/mint';
 
     const res = jsonResponse({
       success: true,

@@ -177,7 +177,7 @@ export default function PricingPage() {
             <Link href="/terms" className="hover:text-cyan-300 transition-colors">
               Terms
             </Link>
-            <Link href="/" className="text-cyan-300 hover:text-white font-semibold transition-colors">
+            <Link href="/mint" className="text-cyan-300 hover:text-white font-semibold transition-colors">
               Open App
             </Link>
           </nav>

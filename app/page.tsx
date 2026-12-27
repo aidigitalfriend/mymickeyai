@@ -1,16 +1,7 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import { useEffect, useState } from 'react';
-import UniversalAgentChat from '@/universal-chat/UniversalAgentChat';
-import { DEFAULT_AGENT, getAgentById } from '@/app/agents/agent-registry';
+export const dynamic = 'force-dynamic';
 
-export default function HomePage() {
-  const [agent, setAgent] = useState(DEFAULT_AGENT);
-
-  useEffect(() => {
-    const requestedAgent = new URLSearchParams(window.location.search).get('agentId');
-    if (requestedAgent) setAgent(getAgentById(requestedAgent));
-  }, []);
-
-  return <UniversalAgentChat key={agent.id} agent={agent} />;
+export default function RootRedirectPage() {
+  redirect('/home');
 }

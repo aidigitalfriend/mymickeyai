@@ -48,7 +48,7 @@ export default function PaymentSuccessPage() {
           </Link>
 
           <Link
-            href="/"
+            href="/mint"
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-400/60 bg-gradient-to-r from-[#042334] to-[#062c40] hover:border-cyan-300 text-cyan-100 hover:text-white py-3 px-4 text-xs font-bold uppercase tracking-[0.16em] shadow-[0_0_20px_rgba(0,240,255,0.2)] transition-all"
           >
             <Sparkles size={14} className="text-cyan-300" />

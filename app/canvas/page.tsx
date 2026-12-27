@@ -11,7 +11,7 @@ export default function CanvasStudioPage() {
     if (window.parent !== window) {
       window.parent.postMessage('close-canvas-drawer', window.location.origin);
     } else {
-      router.push('/');
+      router.push('/mint');
     }
   };
 

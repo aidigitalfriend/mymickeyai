@@ -542,7 +542,7 @@ const App: React.FC<AppProps> = ({
       analytics.trackEvent('file_upload', {
         targetId: 'chat_composer',
         elementName: `Uploaded ${files.length} file(s)`,
-        pagePath: '/',
+        pagePath: '/mint',
         metadata: {
           count: files.length,
           types: files.slice(0, 10).map((f) => f.type || f.name.split('.').pop() || 'unknown'),
@@ -919,7 +919,7 @@ const App: React.FC<AppProps> = ({
               analytics.trackEvent('image_generate', {
                 targetId: media.kind || 'image',
                 elementName: media.alt || 'Generated Media',
-                pagePath: '/',
+                pagePath: '/mint',
                 metadata: { kind: media.kind || 'image', mode: activeComposerMode },
               });
               setSessions(prev => prev.map(s =>
@@ -1058,7 +1058,7 @@ const App: React.FC<AppProps> = ({
               analytics.trackEvent('error', {
                 targetId: 'chat_stream',
                 elementName: isMissingEnv ? 'missing_env' : 'stream_error',
-                pagePath: '/',
+                pagePath: '/mint',
                 metadata: { mode: activeComposerMode, message: friendly.slice(0, 180) },
               });
             },

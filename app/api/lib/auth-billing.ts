@@ -866,9 +866,10 @@ export async function enforceSubscriptionGateIfConfigured(
 
 const GOOGLE_OAUTH_COOKIE = 'mymickey_google_oauth';
 
-function sanitizeRelativeRedirect(raw: string | null, fallback = '/dashboard'): string {
+function sanitizeRelativeRedirect(raw: string | null, fallback = '/mint'): string {
   if (!raw) return fallback;
   const trimmed = raw.trim();
+  if (trimmed === '/') return '/mint';
   return trimmed.startsWith('/') && !trimmed.startsWith('//') ? trimmed : fallback;
 }
 
@@ -889,14 +890,14 @@ export function handleGoogleOAuthStart(
   url: URL,
 ): Response {
   const fromPage = url.searchParams.get('from') === 'signup' ? 'signup' : 'login';
-  const nextPath = sanitizeRelativeRedirect(url.searchParams.get('next'), '/dashboard');
+  const nextPath = sanitizeRelativeRedirect(url.searchParams.get('next'), '/mint');
   const clientId = getEnvValue(env, 'GOOGLE_CLIENT_ID');
   const clientSecret = getEnvValue(env, 'GOOGLE_CLIENT_SECRET');
 
   if (!clientId || !clientSecret) {
     const errUrl = new URL(`/${fromPage}`, origin);
     errUrl.searchParams.set('error', 'google_not_configured');
-    if (nextPath !== '/dashboard') errUrl.searchParams.set('next', nextPath);
+    if (nextPath !== '/mint') errUrl.searchParams.set('next', nextPath);
     return buildRedirectWithCookies(errUrl.toString());
   }
 
@@ -968,7 +969,7 @@ export async function handleGoogleOAuthCallback(
   const clearStateCookie = `${GOOGLE_OAUTH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`;
 
   let expectedState = '';
-  let nextPath = '/dashboard';
+  let nextPath = '/mint';
   let fromPage: 'login' | 'signup' = 'login';
 
   const rawCookie = readCookie(request, GOOGLE_OAUTH_COOKIE);
@@ -980,7 +981,7 @@ export async function handleGoogleOAuthCallback(
         from?: string;
       };
       if (typeof parsed.state === 'string') expectedState = parsed.state;
-      nextPath = sanitizeRelativeRedirect(parsed.next ?? null, '/dashboard');
+      nextPath = sanitizeRelativeRedirect(parsed.next ?? null, '/mint');
       if (parsed.from === 'signup') fromPage = 'signup';
     } catch {
       expectedState = '';
@@ -990,7 +991,7 @@ export async function handleGoogleOAuthCallback(
   const redirectError = (code: string): Response => {
     const errUrl = new URL(`/${fromPage}`, origin);
     errUrl.searchParams.set('error', code);
-    if (nextPath !== '/dashboard') errUrl.searchParams.set('next', nextPath);
+    if (nextPath !== '/mint') errUrl.searchParams.set('next', nextPath);
     return buildRedirectWithCookies(errUrl.toString(), [clearStateCookie]);
   };
 

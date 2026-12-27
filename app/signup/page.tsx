@@ -8,9 +8,10 @@ import { clearUserMeCache } from '@/contexts/SubscriptionContext';
 import analytics from '@/lib/analytics';
 
 function getSafeNextPath(): string {
-  if (typeof window === 'undefined') return '/dashboard';
+  if (typeof window === 'undefined') return '/mint';
   const raw = new URLSearchParams(window.location.search).get('next') || '';
-  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/dashboard';
+  if (raw === '/') return '/mint';
+  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/mint';
 }
 
 function mapOAuthError(code: string | null): string {
@@ -36,7 +37,7 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [nextPath, setNextPath] = useState('/dashboard');
+  const [nextPath, setNextPath] = useState('/mint');
 
   useEffect(() => {
     setNextPath(getSafeNextPath());
@@ -93,7 +94,7 @@ export default function SignupPage() {
   };
 
   const googleHref =
-    nextPath !== '/dashboard'
+    nextPath !== '/mint'
       ? `/api/auth/google?from=signup&next=${encodeURIComponent(nextPath)}`
       : '/api/auth/google?from=signup';
 

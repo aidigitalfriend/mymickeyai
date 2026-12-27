@@ -59,9 +59,9 @@ export default function TwoFactorVerifyPage() {
       setSuccess(
         data.usedBackupCode
           ? 'Backup recovery code accepted. Signing you in...'
-          : 'Verification succeeded. Redirecting to your dashboard...',
+          : 'Verification succeeded. Redirecting...',
       );
-      const target = data.redirectTo || '/dashboard';
+      const target = data.redirectTo && data.redirectTo !== '/' ? data.redirectTo : '/mint';
       window.setTimeout(() => {
         window.location.href = target;
       }, 650);

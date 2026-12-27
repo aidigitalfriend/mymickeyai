@@ -36,7 +36,8 @@ export default function HomeNavActions() {
       )}
 
       <Link
-        href="/"
+        href="/mint"
+        data-track="nav_open_app"
         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-cyan-400/50 bg-cyan-950/35 text-[10.5px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-200 hover:border-cyan-300 hover:bg-cyan-500/20 hover:text-white shadow-[0_0_18px_rgba(0,240,255,0.16)] transition-all"
       >
         <span>Open App</span>

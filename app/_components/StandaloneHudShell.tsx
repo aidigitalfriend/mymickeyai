@@ -75,7 +75,7 @@ export default function StandaloneHudShell({
               Terms
             </Link>
             <Link
-              href="/"
+              href="/mint"
               className="px-2.5 py-1 rounded-md border border-cyan-400/35 bg-cyan-950/30 text-cyan-300 hover:border-cyan-300 hover:text-white transition-colors"
             >
               Open App

@@ -319,7 +319,8 @@ export default function HomePage() {
 
                 <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3.5">
                   <Link
-                    href="/"
+                    href="/mint"
+                    data-track="hero_launch_app"
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-cyan-400/60 bg-gradient-to-r from-[#042334] via-[#06293d] to-[#042334] text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-cyan-100 hover:border-cyan-300 hover:text-white shadow-[0_0_24px_rgba(0,240,255,0.22)] transition-all"
                   >
                     <Sparkles className="h-4 w-4 text-cyan-300" aria-hidden="true" />
@@ -459,7 +460,8 @@ export default function HomePage() {
               </div>
 
               <Link
-                href="/"
+                href="/mint?panel=tools"
+                data-track="home_open_tools"
                 className="inline-flex items-center gap-2 self-start md:self-auto px-4 py-2.5 rounded-xl border border-emerald-400/45 bg-emerald-950/25 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200 hover:border-emerald-300 hover:text-white transition-all shrink-0"
               >
                 <span>Open Tools in App</span>
@@ -548,7 +550,8 @@ export default function HomePage() {
               </div>
 
               <Link
-                href="/"
+                href="/mint?panel=lab"
+                data-track="home_open_lab"
                 className="inline-flex items-center gap-2 self-start md:self-auto px-4 py-2.5 rounded-xl border border-violet-400/45 bg-violet-950/25 text-[11px] font-bold uppercase tracking-[0.16em] text-violet-200 hover:border-violet-300 hover:text-white transition-all shrink-0"
               >
                 <span>Enter AI Lab</span>
@@ -625,7 +628,8 @@ export default function HomePage() {
                 </p>
               </div>
               <Link
-                href="/"
+                href="/mint"
+                data-track="home_footer_launch_app"
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-cyan-400/60 bg-[#042334] text-xs font-bold uppercase tracking-[0.16em] text-cyan-100 hover:border-cyan-300 hover:text-white shadow-[0_0_20px_rgba(0,240,255,0.2)] transition-all shrink-0"
               >
                 <span>Launch My Mickey AI</span>
@@ -660,7 +664,7 @@ export default function HomePage() {
               aria-label="Footer Navigation"
               className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.15em] text-slate-400"
             >
-              <Link href="/" className="text-cyan-300 hover:text-white transition-colors font-semibold">
+              <Link href="/mint" className="text-cyan-300 hover:text-white transition-colors font-semibold">
                 Open App
               </Link>
               <Link href="/pricing" className="hover:text-cyan-300 transition-colors">

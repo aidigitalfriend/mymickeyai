@@ -304,7 +304,7 @@ export async function sendWelcomeEmail(
     intro: `Hi ${safeName}, your My Mickey AI account is active and ready. Step into your dashboard to manage preferences or launch straight into the live obsidian workspace.`,
     bodyHtml,
     primaryCta: { label: 'Open Dashboard', href: `${base}/dashboard` },
-    secondaryCta: { label: 'Launch My Mickey AI', href: `${base}/` },
+    secondaryCta: { label: 'Launch My Mickey AI', href: `${base}/mint` },
   });
 
   const text = [
@@ -317,7 +317,7 @@ export async function sendWelcomeEmail(
     '- Full-Duplex Live Voice Chat',
     '',
     `Open Dashboard: ${base}/dashboard`,
-    `Launch My Mickey AI: ${base}/`,
+    `Launch My Mickey AI: ${base}/mint`,
   ].join('\n');
 
   return sendResendEmail(env, {
