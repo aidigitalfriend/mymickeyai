@@ -286,13 +286,22 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
         }
       `}</style>
 
-      {/* Background Deep Grid & Scanline Overlay */}
+      {/* Background Artwork + Clear Scrim + Deep Grid & Scanline Overlay */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-20"
+        className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
+        aria-hidden="true"
+      />
+      <div
+        className="absolute inset-0 pointer-events-none opacity-25"
         style={{
           backgroundImage:
             'linear-gradient(rgba(0,240,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.035) 1px, transparent 1px)',
-          backgroundSize: '36px 36px',
+          backgroundSize: '44px 44px',
         }}
       />
       <div
@@ -307,7 +316,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
       />
 
       {/* TOP HEADER BAR */}
-      <div className="relative z-10 flex items-center justify-between px-5 py-3 border-b border-slate-800/85 bg-[#03060b] overflow-hidden">
+      <div className="relative z-10 flex items-center justify-between px-5 py-3 border-b border-white/10 bg-black/40 backdrop-blur-md overflow-hidden">
         {/* Bottom electric light-sweep */}
         <div
           className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] overflow-hidden"
@@ -326,7 +335,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
             <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 border-b border-r border-[#00f0ff]/80" />
           </div>
           <div>
-            <h3 className="text-[#e2e8f0] font-bold text-lg tracking-[0.22em] leading-none">
+            <h3 className="bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent font-bold text-lg tracking-[0.22em] leading-none">
               MY_MICKEY_AI
             </h3>
             <p className="text-[9px] text-[#64748b] uppercase tracking-[0.22em] mt-1.5 flex flex-wrap items-center gap-x-1.5">
@@ -342,7 +351,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
         </div>
 
         {/* Center: Live EKG Waveform + Micro Telemetry */}
-        <div className="hidden lg:flex items-center gap-4 px-4 py-1.5 rounded-lg bg-[#020408] border border-slate-800/90">
+        <div className="hidden lg:flex items-center gap-4 px-4 py-1.5 rounded-lg bg-black/25 backdrop-blur-[2px] border border-white/10">
           <svg width="110" height="28" viewBox="0 0 110 28" className="overflow-visible">
             {/* Faint oscilloscope persistence trail */}
             <polyline
@@ -390,7 +399,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
           <button
             onClick={onClose}
             aria-label="Close panel"
-            className="text-[#64748b] hover:text-red-400 p-2 rounded-full bg-[#04080f] border border-slate-800/90 hover:border-red-500/50 transition-all"
+            className="text-zinc-300 hover:text-red-400 p-2 rounded-full bg-white/[0.04] border border-white/15 hover:border-red-500/50 transition-all"
           >
             <X size={18} />
           </button>
@@ -399,7 +408,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
 
       {/* HERO BANNER — MICKEY NEURAL LINK STRIP */}
       <div className="relative z-10 px-5 pt-4 pb-2">
-        <div className="relative rounded-xl border border-slate-800/90 bg-[#04080f] overflow-hidden">
+        <div className="relative rounded-xl border border-white/10 bg-black/15 backdrop-blur-[2px] overflow-hidden">
           {/* Animated border shimmer sweep */}
           <div
             className="nd-motion pointer-events-none absolute top-0 inset-x-0 h-[1px] overflow-hidden"
@@ -410,7 +419,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               style={{ animation: 'cyberBorderSweep 4.8s ease-in-out infinite' }}
             />
           </div>
-          <div className="relative px-5 py-3.5 bg-[#03060b] flex items-center justify-between overflow-hidden">
+          <div className="relative px-5 py-3.5 bg-transparent flex items-center justify-between overflow-hidden">
             {/* Horizontal circuit trace with live traveling data packets */}
             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1px] bg-gradient-to-r from-transparent via-slate-800 to-transparent pointer-events-none" aria-hidden="true">
               <span
@@ -436,7 +445,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                 />
               </div>
               <div>
-                <div className="text-xl font-bold text-[#e2e8f0] tracking-wide">
+                <div className="text-xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.24)] tracking-wide">
                   {agentName}
                 </div>
                 {agentSpecialty ? (
@@ -466,7 +475,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                   />
                 ))}
               </div>
-              <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-[#020408] border border-slate-800/90">
+              <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-black/25 border border-white/10">
                 <span className={`nd-motion w-2 h-2 rounded-full ${isLive ? 'bg-[#00ff88] shadow-[0_0_6px_#00ff88]' : 'bg-[#ffaa00] shadow-[0_0_6px_#ffaa00]'} animate-pulse`} />
                 <span className={`nd-motion text-[10px] font-bold tracking-widest ${isLive ? 'text-[#00ff88]' : 'text-[#ffaa00]'}`}>
                   {isLive ? 'LIVE // NEURAL LINK ESTABLISHED' : 'SIM // STANDBY LINK'}
@@ -493,7 +502,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
         {/* 4 PRIMARY REAL-TIME METRIC CARDS */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* 1. MESSAGES SENT */}
-          <div className="relative bg-[#04080f] border border-slate-800/90 rounded-xl p-4 hover:border-[#00f0ff]/45 transition-all overflow-hidden">
+          <div className="relative bg-black/15 backdrop-blur-[2px] border border-white/10 rounded-xl p-4 hover:border-cyan-400/45 transition-all overflow-hidden">
             <div className="pointer-events-none absolute top-0 inset-x-0 h-[1px] overflow-hidden" aria-hidden="true">
               <span
                 className="nd-motion block h-full w-1/3 bg-gradient-to-r from-transparent via-[#00f0ff]/75 to-transparent"
@@ -506,8 +515,8 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
             <span className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#00f0ff]/65" />
 
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] text-[#e2e8f0]/80 uppercase tracking-[0.2em]">Messages Sent</span>
-              <div className="p-1.5 rounded bg-[#031018] border border-[#00f0ff]/30">
+              <span className="text-[10px] font-bold text-cyan-300 uppercase tracking-[0.2em]">Messages Sent</span>
+              <div className="p-1.5 rounded bg-cyan-950/35 border border-cyan-400/30">
                 <MessageSquare size={13} className="text-[#00f0ff]" />
               </div>
             </div>
@@ -546,7 +555,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
           </div>
 
           {/* 2. WORDS GENERATED */}
-          <div className="relative bg-[#04080f] border border-slate-800/90 rounded-xl p-4 hover:border-[#00ff88]/45 transition-all overflow-hidden">
+          <div className="relative bg-black/15 backdrop-blur-[2px] border border-white/10 rounded-xl p-4 hover:border-emerald-400/45 transition-all overflow-hidden">
             <div className="pointer-events-none absolute top-0 inset-x-0 h-[1px] overflow-hidden" aria-hidden="true">
               <span
                 className="nd-motion block h-full w-1/3 bg-gradient-to-r from-transparent via-[#00ff88]/75 to-transparent"
@@ -559,8 +568,8 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
             <span className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#00ff88]/65" />
 
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] text-[#e2e8f0]/80 uppercase tracking-[0.2em]">Words Generated</span>
-              <div className="p-1.5 rounded bg-[#03120c] border border-[#00ff88]/30">
+              <span className="text-[10px] font-bold text-emerald-300 uppercase tracking-[0.2em]">Words Generated</span>
+              <div className="p-1.5 rounded bg-emerald-950/35 border border-emerald-400/30">
                 <FileText size={13} className="text-[#00ff88]" />
               </div>
             </div>
@@ -599,7 +608,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
           </div>
 
           {/* 3. AVG LATENCY */}
-          <div className="relative bg-[#04080f] border border-slate-800/90 rounded-xl p-4 hover:border-[#ffaa00]/45 transition-all overflow-hidden">
+          <div className="relative bg-black/15 backdrop-blur-[2px] border border-white/10 rounded-xl p-4 hover:border-amber-400/45 transition-all overflow-hidden">
             <div className="pointer-events-none absolute top-0 inset-x-0 h-[1px] overflow-hidden" aria-hidden="true">
               <span
                 className="nd-motion block h-full w-1/3 bg-gradient-to-r from-transparent via-[#ffaa00]/75 to-transparent"
@@ -612,8 +621,8 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
             <span className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#ffaa00]/65" />
 
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] text-[#e2e8f0]/80 uppercase tracking-[0.2em]">Avg Latency</span>
-              <div className="p-1.5 rounded bg-[#120c02] border border-[#ffaa00]/30">
+              <span className="text-[10px] font-bold text-amber-300 uppercase tracking-[0.2em]">Avg Latency</span>
+              <div className="p-1.5 rounded bg-amber-950/35 border border-amber-400/30">
                 <Clock size={13} className="text-[#ffaa00]" />
               </div>
             </div>
@@ -652,7 +661,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
           </div>
 
           {/* 4. SESSION TIME */}
-          <div className="relative bg-[#04080f] border border-slate-800/90 rounded-xl p-4 hover:border-violet-400/45 transition-all overflow-hidden">
+          <div className="relative bg-black/15 backdrop-blur-[2px] border border-white/10 rounded-xl p-4 hover:border-violet-400/45 transition-all overflow-hidden">
             <div className="pointer-events-none absolute top-0 inset-x-0 h-[1px] overflow-hidden" aria-hidden="true">
               <span
                 className="nd-motion block h-full w-1/3 bg-gradient-to-r from-transparent via-violet-400/75 to-transparent"
@@ -665,8 +674,8 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
             <span className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#00f0ff]/65" />
 
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] text-[#e2e8f0]/80 uppercase tracking-[0.2em]">Session Time</span>
-              <div className="p-1.5 rounded bg-[#0c0614] border border-violet-400/30">
+              <span className="text-[10px] font-bold text-purple-300 uppercase tracking-[0.2em]">Session Time</span>
+              <div className="p-1.5 rounded bg-violet-950/35 border border-violet-400/30">
                 <Timer size={13} className="text-violet-300" />
               </div>
             </div>
@@ -712,7 +721,7 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
         </div>
 
         {/* 24H MESSAGE ACTIVITY CHART */}
-        <div className="relative bg-[#04080f] border border-slate-800/90 rounded-xl p-4 overflow-hidden">
+        <div className="relative bg-black/15 backdrop-blur-[2px] border border-white/10 rounded-xl p-4 overflow-hidden">
           <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]/65" />
           <span className="absolute top-0 right-0 w-2 h-2 border-t border-r border-[#00ff88]/65" />
           <span className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-[#00f0ff]/65" />
@@ -720,8 +729,8 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
-              <TrendingUp size={14} className="text-[#00f0ff]" />
-              <span className="text-xs text-[#e2e8f0] uppercase tracking-[0.22em]">Message Activity (24H)</span>
+              <TrendingUp size={14} className="text-cyan-300" />
+              <span className="text-xs font-bold text-cyan-300 uppercase tracking-[0.22em]">Message Activity (24H)</span>
             </div>
             <div className="flex items-center gap-3 text-[10px]">
               <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#03120c] border border-[#00ff88]/30">
@@ -839,32 +848,32 @@ const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
 
         {/* BOTTOM 3 SUMMARY TELEMETRY CARDS */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pb-1">
-          <div className="relative bg-[#04080f] border border-slate-800/90 rounded-xl p-4 text-center hover:border-[#00f0ff]/45 transition-all">
-            <Hash size={13} className="absolute top-3 right-3 text-slate-700" />
-            <div className="text-2xl font-bold text-[#00f0ff]">
+          <div className="relative bg-black/15 backdrop-blur-[2px] border border-white/10 rounded-xl p-4 text-center hover:border-cyan-400/45 transition-all">
+            <Hash size={13} className="absolute top-3 right-3 text-cyan-400/50" />
+            <div className="text-2xl font-bold text-cyan-300">
               ~{userStats.estimatedTokens > 999 ? `${(userStats.estimatedTokens / 1000).toFixed(1)}K` : userStats.estimatedTokens}
             </div>
-            <div className="text-[9px] text-[#64748b] uppercase tracking-[0.2em] mt-1">Est. Tokens Used</div>
+            <div className="text-[9px] text-cyan-300/80 uppercase tracking-[0.2em] mt-1 font-semibold">Est. Tokens Used</div>
           </div>
-          <div className="relative bg-[#04080f] border border-slate-800/90 rounded-xl p-4 text-center hover:border-[#00ff88]/45 transition-all">
-            <Gauge size={13} className="absolute top-3 right-3 text-slate-700" />
-            <div className="text-2xl font-bold text-[#00ff88]">
+          <div className="relative bg-black/15 backdrop-blur-[2px] border border-white/10 rounded-xl p-4 text-center hover:border-emerald-400/45 transition-all">
+            <Gauge size={13} className="absolute top-3 right-3 text-emerald-400/50" />
+            <div className="text-2xl font-bold text-emerald-300">
               {userStats.totalMessages}
             </div>
-            <div className="text-[9px] text-[#64748b] uppercase tracking-[0.2em] mt-1">Total Exchanges</div>
+            <div className="text-[9px] text-emerald-300/80 uppercase tracking-[0.2em] mt-1 font-semibold">Total Exchanges</div>
           </div>
-          <div className="relative bg-[#04080f] border border-slate-800/90 rounded-xl p-4 text-center hover:border-[#ffaa00]/45 transition-all">
-            <Server size={13} className="absolute top-3 right-3 text-slate-700" />
-            <div className="text-2xl font-bold text-[#ffaa00]">
+          <div className="relative bg-black/15 backdrop-blur-[2px] border border-white/10 rounded-xl p-4 text-center hover:border-amber-400/45 transition-all">
+            <Server size={13} className="absolute top-3 right-3 text-amber-400/50" />
+            <div className="text-2xl font-bold text-amber-300">
               {stats.uptime}%
             </div>
-            <div className="text-[9px] text-[#64748b] uppercase tracking-[0.2em] mt-1">Platform Uptime</div>
+            <div className="text-[9px] text-amber-300/80 uppercase tracking-[0.2em] mt-1 font-semibold">Platform Uptime</div>
           </div>
         </div>
       </div>
 
       {/* BOTTOM STATUS FOOTER BAR */}
-      <div className="relative z-10 px-5 py-3 bg-[#020408] flex flex-wrap gap-2 justify-between items-center border-t border-slate-800/85 overflow-hidden">
+      <div className="relative z-10 px-5 py-3 bg-black/35 backdrop-blur-sm flex flex-wrap gap-2 justify-between items-center border-t border-white/10 overflow-hidden">
         {/* Moving electric pulse along top hairline */}
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-[1px] overflow-hidden"

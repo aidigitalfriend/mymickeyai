@@ -651,30 +651,30 @@ interface PanelTheme {
 
 const PANEL_THEMES: Record<'cyan' | 'green' | 'purple', PanelTheme> = {
   cyan: {
-    headerText: 'text-[#00f0ff]',
-    headerBg: 'from-cyan-500/[0.07] via-cyan-950/[0.04] to-transparent',
-    accentLine: 'from-[#00f0ff]/65 via-cyan-700/25 to-transparent',
-    borderOuter: 'linear-gradient(145deg, rgba(0,240,255,0.34) 0%, rgba(30,41,59,0.75) 48%, rgba(168,85,247,0.22) 100%)',
-    glowShadow: '0 20px 48px rgba(0,0,0,0.88), 0 0 18px rgba(0,240,255,0.06)',
-    rowIconText: 'text-cyan-400',
+    headerText: 'text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.26)]',
+    headerBg: 'from-cyan-500/[0.06] via-cyan-950/[0.02] to-transparent',
+    accentLine: 'from-[#00f0ff]/75 via-cyan-400/30 to-transparent',
+    borderOuter: 'linear-gradient(145deg, rgba(0,240,255,0.34) 0%, rgba(255,255,255,0.10) 48%, rgba(168,85,247,0.22) 100%)',
+    glowShadow: '0 14px 42px rgba(0,0,0,0.45), 0 0 18px rgba(0,240,255,0.06)',
+    rowIconText: 'text-cyan-300',
     beamGradient: 'linear-gradient(90deg, transparent 0%, rgba(0,240,255,0.75) 50%, transparent 100%)',
   },
   green: {
-    headerText: 'text-[#00ff88]',
-    headerBg: 'from-emerald-500/[0.06] via-cyan-950/[0.03] to-transparent',
-    accentLine: 'from-[#00ff88]/60 via-emerald-700/25 to-transparent',
-    borderOuter: 'linear-gradient(145deg, rgba(0,255,136,0.30) 0%, rgba(30,41,59,0.75) 48%, rgba(0,240,255,0.24) 100%)',
-    glowShadow: '0 20px 48px rgba(0,0,0,0.88), 0 0 18px rgba(0,255,136,0.05)',
-    rowIconText: 'text-emerald-400',
+    headerText: 'text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.26)]',
+    headerBg: 'from-emerald-500/[0.06] via-cyan-950/[0.02] to-transparent',
+    accentLine: 'from-[#00ff88]/70 via-emerald-400/30 to-transparent',
+    borderOuter: 'linear-gradient(145deg, rgba(0,255,136,0.30) 0%, rgba(255,255,255,0.10) 48%, rgba(0,240,255,0.24) 100%)',
+    glowShadow: '0 14px 42px rgba(0,0,0,0.45), 0 0 18px rgba(0,255,136,0.05)',
+    rowIconText: 'text-emerald-300',
     beamGradient: 'linear-gradient(90deg, transparent 0%, rgba(0,255,136,0.7) 50%, transparent 100%)',
   },
   purple: {
-    headerText: 'text-violet-300',
-    headerBg: 'from-violet-500/[0.07] via-fuchsia-950/[0.03] to-transparent',
-    accentLine: 'from-violet-400/60 via-violet-800/25 to-transparent',
-    borderOuter: 'linear-gradient(145deg, rgba(168,85,247,0.34) 0%, rgba(30,41,59,0.75) 48%, rgba(255,170,0,0.18) 100%)',
-    glowShadow: '0 20px 48px rgba(0,0,0,0.88), 0 0 18px rgba(168,85,247,0.06)',
-    rowIconText: 'text-violet-400',
+    headerText: 'text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.26)]',
+    headerBg: 'from-violet-500/[0.06] via-fuchsia-950/[0.02] to-transparent',
+    accentLine: 'from-violet-400/70 via-purple-400/30 to-transparent',
+    borderOuter: 'linear-gradient(145deg, rgba(168,85,247,0.34) 0%, rgba(255,255,255,0.10) 48%, rgba(255,170,0,0.18) 100%)',
+    glowShadow: '0 14px 42px rgba(0,0,0,0.45), 0 0 18px rgba(168,85,247,0.06)',
+    rowIconText: 'text-purple-300',
     beamGradient: 'linear-gradient(90deg, transparent 0%, rgba(196,181,253,0.75) 50%, transparent 100%)',
   },
 };
@@ -1100,7 +1100,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020408]/78 via-[#040812]/76 to-[#020408]/84 backdrop-blur-[2px]"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
         aria-hidden="true"
       />
 
@@ -1169,7 +1169,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           {/* Flanking Smoked Glass Capsules + Centerpiece Mickey Circuit Emblem */}
           <div className="mt-2 sm:mt-1 flex w-full flex-col lg:flex-row items-center justify-between gap-2.5 lg:gap-4 px-1">
             {/* Left Smoked Glass Capsule */}
-            <div className="inline-flex items-center gap-2.5 rounded-xl bg-[#04080f]/88 backdrop-blur-md border border-slate-700/70 px-4 py-1.5 shadow-[inset_0_1px_0_rgba(148,163,184,0.1),0_10px_24px_rgba(0,0,0,0.75)] lg:min-w-[270px] justify-center">
+            <div className="inline-flex items-center gap-2.5 rounded-xl bg-black/20 backdrop-blur-[2px] border border-white/15 px-4 py-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.45)] lg:min-w-[270px] justify-center">
               <span className="relative flex h-2 w-2 items-center justify-center shrink-0">
                 <span className="absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-65 animate-ping" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-violet-400 shadow-[0_0_6px_#a855f7]" />
@@ -1190,12 +1190,12 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
 
             {/* Right Status Smoked Glass Capsule */}
             <div
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-1.5 backdrop-blur-md border lg:min-w-[140px] justify-center transition-colors shadow-[inset_0_1px_0_rgba(148,163,184,0.08),0_10px_24px_rgba(0,0,0,0.75)] ${
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-1.5 backdrop-blur-[2px] border lg:min-w-[140px] justify-center transition-colors shadow-[0_10px_24px_rgba(0,0,0,0.45)] ${
                 isLiveBadge
-                  ? 'hud-status-pulse border-[#00ff88]/40 bg-[#030f0a]/90 text-[#00ff88]'
+                  ? 'hud-status-pulse border-emerald-400/40 bg-emerald-950/25 text-emerald-300'
                   : isLimitedBadge
-                  ? 'border-[#ffaa00]/40 bg-[#100b02]/90 text-[#ffaa00]'
-                  : 'border-[#00f0ff]/40 bg-[#030d14]/90 text-[#00f0ff]'
+                  ? 'border-amber-400/40 bg-amber-950/25 text-amber-300'
+                  : 'border-cyan-400/40 bg-cyan-950/25 text-cyan-300'
               }`}
             >
               <span className="relative flex h-2 w-2 items-center justify-center shrink-0">
@@ -1239,7 +1239,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
             return (
               <div
                 key={group.title}
-                className="relative rounded-2xl flex flex-col overflow-hidden border border-white/[0.35] bg-[linear-gradient(135deg,rgba(255,255,255,0.12)_0%,rgba(255,255,255,0.03)_50%,rgba(255,255,255,0.06)_100%)] backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_8px_32px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.45),inset_0_-1px_1px_rgba(255,255,255,0.12)]"
+                className="relative rounded-2xl flex flex-col overflow-hidden border border-white/10 bg-black/15 backdrop-blur-[2px] shadow-[0_14px_42px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]"
               >
                 {/* Subtle animated top-border light sweep */}
                 <span
@@ -1260,7 +1260,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                   />
 
                   {/* Panel Header */}
-                  <div className="relative mb-3 pb-2 border-b border-white/[0.18]">
+                  <div className="relative mb-3 pb-2 border-b border-white/10">
                     <h2 className={`text-[10.5px] sm:text-[11px] font-semibold tracking-[0.16em] uppercase font-mono ${theme.headerText}`}>
                       {group.title}
                     </h2>
@@ -1280,12 +1280,12 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                       return (
                         <div
                           key={section.id}
-                          className={`rounded-xl border border-white/[0.16] bg-white/[0.025] px-3.5 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(255,255,255,0.06),0_6px_18px_rgba(0,0,0,0.2)] transition-all duration-300 ${
+                          className={`rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 shadow-[0_6px_18px_rgba(0,0,0,0.22)] transition-all duration-300 ${
                             isVisible ? 'opacity-100 translate-y-0' : 'opacity-20 translate-y-1'
                           }`}
                         >
                           {/* Row Label */}
-                          <div className="flex items-center gap-2 text-[9.5px] uppercase tracking-[0.14em] text-[#64748b] mb-1.5 font-mono">
+                          <div className={`flex items-center gap-2 text-[9.5px] uppercase tracking-[0.14em] ${theme.rowIconText} mb-1.5 font-mono font-semibold`}>
                             <section.Icon size={13} className={`${theme.rowIconText} shrink-0`} strokeWidth={1.75} aria-hidden="true" />
                             <span>{section.label}</span>
                           </div>
@@ -1463,7 +1463,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         {/* ─── BOTTOM GLASS STATUS BAR & LAUNCH BUTTON ─── */}
         <footer className="shrink-0 pt-1">
           {/* Sleek Smoked Obsidian Status Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-[#03060b]/92 backdrop-blur-md border border-slate-800/85 px-4 py-2 shadow-[inset_0_1px_0_rgba(148,163,184,0.06),0_10px_24px_rgba(0,0,0,0.7)] text-[10px] tracking-[0.12em] font-mono">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-black/25 backdrop-blur-[2px] border border-white/10 px-4 py-2 shadow-[0_10px_24px_rgba(0,0,0,0.45)] text-[10px] tracking-[0.12em] font-mono">
             <div className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-2 text-[#e2e8f0] font-semibold">
                 <span
@@ -1531,7 +1531,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
             <button
               type="button"
               onClick={onActivate}
-              className={`group relative overflow-hidden rounded-xl bg-[#040a12]/92 hover:bg-[#071522] backdrop-blur-md border border-[#00f0ff]/55 hover:border-[#00f0ff] px-8 sm:px-10 py-2.5 transition-all duration-300 ${
+              className={`group relative overflow-hidden rounded-xl bg-black/30 hover:bg-cyan-950/40 backdrop-blur-sm border border-[#00f0ff]/55 hover:border-[#00f0ff] px-8 sm:px-10 py-2.5 transition-all duration-300 ${
                 active && sequenceComplete
                   ? 'hud-launch-aura opacity-100 translate-y-0 scale-100'
                   : 'opacity-0 translate-y-2 scale-95 pointer-events-none'

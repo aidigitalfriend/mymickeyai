@@ -217,22 +217,22 @@ const PrivacyContent: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="relative rounded-xl bg-[#04080f]/95 border border-[#00f0ff]/35 p-5 sm:p-6 shadow-[0_18px_46px_rgba(0,0,0,0.7)]">
+      <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/35 p-5 sm:p-6 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
         <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-[#00f0ff]/85" />
         <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-[#00f0ff]/65" />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
-            <span className="text-[9px] text-[#00f0ff] font-bold uppercase tracking-[0.22em]">
+            <span className="text-[9px] text-cyan-400/85 font-bold uppercase tracking-[0.22em]">
               PRIVACY_FIRST // FREE PREVIEW
             </span>
-            <h2 className="text-sm sm:text-base font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
+            <h2 className="text-sm sm:text-base font-bold uppercase tracking-[0.18em] text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.24)]">
               Your Workspace Privacy Commitment
             </h2>
-            <p className="text-xs text-[#94a3b8] leading-relaxed max-w-2xl">
+            <p className="text-xs text-zinc-300 leading-relaxed max-w-2xl">
               My Mickey AI is designed as a private, low-friction workspace. No mandatory sign-in, no third-party ad networks, and transparent session handling.
             </p>
           </div>
-          <span className="text-[9px] px-2.5 py-1 rounded-full bg-[#031018] border border-[#00f0ff]/45 text-[#00f0ff] font-bold tracking-[0.18em] uppercase">
+          <span className="text-[9px] px-2.5 py-1 rounded-full bg-cyan-950/35 border border-cyan-400/45 text-cyan-300 font-bold tracking-[0.18em] uppercase">
             Updated 2026
           </span>
         </div>
@@ -244,21 +244,21 @@ const PrivacyContent: React.FC = () => {
           return (
             <div
               key={card.title}
-              className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 space-y-2.5 hover:border-[#00f0ff]/40 transition-colors"
+              className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 space-y-2.5 hover:border-cyan-400/40 transition-colors"
             >
               <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]/65" />
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-[#031018] border border-[#00f0ff]/35 text-[#00f0ff]">
+                <div className="p-2 rounded-lg bg-cyan-950/35 border border-cyan-400/35 text-cyan-300">
                   <Icon size={15} />
                 </div>
-                <h3 className="text-xs font-bold uppercase tracking-[0.15em] text-[#e2e8f0]">
+                <h3 className="text-xs font-bold uppercase tracking-[0.15em] text-cyan-300">
                   {card.title}
                 </h3>
               </div>
-              <p className="text-[11px] text-[#94a3b8] leading-relaxed">{card.body}</p>
+              <p className="text-[11px] text-zinc-300 leading-relaxed">{card.body}</p>
               {card.showEmail && (
                 <div className="pt-1">
-                  <CopyEmailButton accentText="text-[#00f0ff]" />
+                  <CopyEmailButton accentText="text-cyan-300" />
                 </div>
               )}
             </div>
@@ -302,22 +302,22 @@ const TermsContent: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="relative rounded-xl bg-[#04080f]/95 border border-violet-400/35 p-5 sm:p-6 shadow-[0_18px_46px_rgba(0,0,0,0.7)]">
+      <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-violet-400/35 p-5 sm:p-6 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
         <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-violet-400/85" />
         <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-violet-400/65" />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
-            <span className="text-[9px] text-violet-300 font-bold uppercase tracking-[0.22em]">
+            <span className="text-[9px] text-purple-300 font-bold uppercase tracking-[0.22em]">
               USAGE_AGREEMENT // PREVIEW
             </span>
-            <h2 className="text-sm sm:text-base font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
+            <h2 className="text-sm sm:text-base font-bold uppercase tracking-[0.18em] text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.24)]">
               Terms of Service Summary
             </h2>
-            <p className="text-xs text-[#94a3b8] leading-relaxed max-w-2xl">
+            <p className="text-xs text-zinc-300 leading-relaxed max-w-2xl">
               Clear, plain-language guidelines governing your use of the My Mickey AI workspace while in open preview.
             </p>
           </div>
-          <span className="text-[9px] px-2.5 py-1 rounded-full bg-[#0c0614] border border-violet-400/45 text-violet-300 font-bold tracking-[0.18em] uppercase">
+          <span className="text-[9px] px-2.5 py-1 rounded-full bg-violet-950/35 border border-violet-400/45 text-purple-300 font-bold tracking-[0.18em] uppercase">
             Rev 2.4
           </span>
         </div>
@@ -329,33 +329,33 @@ const TermsContent: React.FC = () => {
           return (
             <div
               key={section.num}
-              className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 space-y-3 hover:border-violet-400/40 transition-colors"
+              className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 space-y-3 hover:border-violet-400/40 transition-colors"
             >
               <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-violet-400/70" />
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-lg bg-[#0c0614] border border-violet-400/35 text-violet-300">
+                  <div className="p-2 rounded-lg bg-violet-950/35 border border-violet-400/35 text-purple-300">
                     <Icon size={15} />
                   </div>
-                  <h3 className="text-xs font-bold uppercase tracking-[0.15em] text-[#e2e8f0]">
+                  <h3 className="text-xs font-bold uppercase tracking-[0.15em] text-purple-300">
                     {section.title}
                   </h3>
                 </div>
-                <span className="text-[10px] font-bold text-violet-300/70 tabular-nums">
+                <span className="text-[10px] font-bold text-purple-300/75 tabular-nums">
                   {section.num}
                 </span>
               </div>
-              <p className="text-[11px] text-[#94a3b8] leading-relaxed">{section.body}</p>
+              <p className="text-[11px] text-zinc-300 leading-relaxed">{section.body}</p>
             </div>
           );
         })}
       </div>
 
-      <div className="rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[10.5px] text-[#94a3b8]">
+      <div className="rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[10.5px] text-zinc-300">
           By continuing to use this workspace, you acknowledge these preview terms. Legal inquiries:
         </p>
-        <CopyEmailButton accentText="text-violet-300" />
+        <CopyEmailButton accentText="text-purple-300" />
       </div>
     </div>
   );
@@ -390,58 +390,58 @@ const AboutContent: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="relative rounded-xl bg-[#04080f]/95 border border-[#00ff88]/35 p-5 sm:p-6 shadow-[0_18px_46px_rgba(0,0,0,0.7)] space-y-3">
+      <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-emerald-400/35 p-5 sm:p-6 shadow-[0_14px_42px_rgba(0,0,0,0.45)] space-y-3">
         <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-[#00ff88]/85" />
         <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-[#00f0ff]/65" />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
-            <span className="text-[9px] text-[#00ff88] font-bold uppercase tracking-[0.22em]">
+            <span className="text-[9px] text-emerald-400/85 font-bold uppercase tracking-[0.22em]">
               PLATFORM_OVERVIEW // MY_MICKEY_AI
             </span>
-            <h2 className="text-base sm:text-lg font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
+            <h2 className="text-base sm:text-lg font-bold uppercase tracking-[0.18em] text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.24)]">
               Fast, Focused AI Command Workspace
             </h2>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-[9px] px-2.5 py-1 rounded-full bg-[#03120c] border border-[#00ff88]/45 text-[#00ff88] font-bold tracking-[0.18em] uppercase">
+          <span className="inline-flex items-center gap-1.5 text-[9px] px-2.5 py-1 rounded-full bg-emerald-950/35 border border-emerald-400/45 text-emerald-300 font-bold tracking-[0.18em] uppercase">
             <span className="w-1.5 h-1.5 rounded-full bg-[#00ff88] li-motion animate-pulse" />
             v2.4.9
           </span>
         </div>
-        <p className="text-xs text-[#94a3b8] leading-relaxed max-w-3xl">
+        <p className="text-xs text-zinc-300 leading-relaxed max-w-3xl">
           My Mickey AI combines a clean high-contrast hacker terminal aesthetic with everyday productivity tools—chat, code, research, files, maps, and voice—inside one fast, zero-clutter web interface.
         </p>
       </div>
 
       {/* Mickey AI Engine Tiers */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 space-y-2.5">
+        <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 space-y-2.5">
           <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00ff88]/75" />
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#00ff88]">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-emerald-300">
               <Cpu size={15} />
               Mickey Standard
             </div>
-            <span className="text-[8.5px] px-2 py-0.5 rounded-full bg-[#03120c] border border-[#00ff88]/40 text-[#00ff88] font-bold tracking-widest">
+            <span className="text-[8.5px] px-2 py-0.5 rounded-full bg-emerald-950/35 border border-emerald-400/40 text-emerald-300 font-bold tracking-widest">
               ACTIVE
             </span>
           </div>
-          <p className="text-[11px] text-[#94a3b8] leading-relaxed">
+          <p className="text-[11px] text-zinc-300 leading-relaxed">
             Balanced conversational intelligence designed for fast everyday chat, writing, code workflows, and live voice sessions.
           </p>
         </div>
 
-        <div className="relative rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-5 space-y-2.5">
+        <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 space-y-2.5">
           <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#00f0ff]/75" />
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#00f0ff]">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-cyan-300">
               <Sparkles size={15} />
               Mickey Pro
             </div>
-            <span className="text-[8.5px] px-2 py-0.5 rounded-full bg-[#031018] border border-[#00f0ff]/40 text-[#00f0ff] font-bold tracking-widest">
+            <span className="text-[8.5px] px-2 py-0.5 rounded-full bg-cyan-950/35 border border-cyan-400/40 text-cyan-300 font-bold tracking-widest">
               ACTIVE
             </span>
           </div>
-          <p className="text-[11px] text-[#94a3b8] leading-relaxed">
+          <p className="text-[11px] text-zinc-300 leading-relaxed">
             High-speed deep reasoning and multimodal analysis engineered for complex research, planning, and creative work.
           </p>
         </div>
@@ -454,13 +454,13 @@ const AboutContent: React.FC = () => {
           return (
             <div
               key={item.title}
-              className="rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-4 space-y-2 hover:border-[#00ff88]/35 transition-colors"
+              className="rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-4 space-y-2 hover:border-emerald-400/35 transition-colors"
             >
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#e2e8f0]">
-                <Icon size={14} className="text-[#00ff88]" />
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-emerald-300">
+                <Icon size={14} className="text-emerald-300" />
                 {item.title}
               </div>
-              <p className="text-[10.5px] text-[#94a3b8] leading-relaxed">{item.desc}</p>
+              <p className="text-[10.5px] text-zinc-300 leading-relaxed">{item.desc}</p>
             </div>
           );
         })}
@@ -476,9 +476,9 @@ const AboutContent: React.FC = () => {
         ].map((stat) => (
           <div
             key={stat.label}
-            className="rounded-lg bg-[#020408] border border-slate-800/85 px-3.5 py-2.5"
+            className="rounded-lg bg-white/[0.03] border border-white/10 px-3.5 py-2.5"
           >
-            <div className="text-[8.5px] text-[#475569] uppercase tracking-[0.18em]">{stat.label}</div>
+            <div className="text-[8.5px] text-emerald-400/80 uppercase tracking-[0.18em]">{stat.label}</div>
             <div className="text-[#e2e8f0] font-bold mt-1 truncate">{stat.value}</div>
           </div>
         ))}
@@ -535,18 +535,18 @@ const PaymentsContent: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="relative rounded-xl bg-[#04080f]/95 border border-[#ffaa00]/40 p-5 sm:p-6 shadow-[0_18px_46px_rgba(0,0,0,0.7)]">
+      <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-amber-400/35 p-5 sm:p-6 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
         <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-[#ffaa00]/85" />
         <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-[#ffaa00]/65" />
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <span className="text-[9px] text-[#ffaa00] font-bold uppercase tracking-[0.22em]">
+            <span className="text-[9px] text-amber-400/85 font-bold uppercase tracking-[0.22em]">
               BILLING_STATUS // NO CHARGE
             </span>
-            <h2 className="text-sm sm:text-base font-bold uppercase tracking-[0.18em] text-[#e2e8f0]">
+            <h2 className="text-sm sm:text-base font-bold uppercase tracking-[0.18em] text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.24)]">
               Currently Free in Preview / Beta
             </h2>
-            <p className="text-xs text-[#94a3b8] leading-relaxed max-w-2xl">
+            <p className="text-xs text-zinc-300 leading-relaxed max-w-2xl">
               My Mickey AI requires zero payment information right now. No subscriptions are active and no cards are collected. Optional plans below are placeholders for future releases.
             </p>
           </div>
@@ -554,7 +554,7 @@ const PaymentsContent: React.FC = () => {
             <div className="text-2xl font-bold text-[#00ff88] tabular-nums drop-shadow-[0_0_10px_rgba(0,255,136,0.35)]">
               $0.00
             </div>
-            <div className="text-[9px] text-[#64748b] uppercase tracking-widest">Active Balance</div>
+            <div className="text-[9px] text-zinc-400 uppercase tracking-widest">Active Balance</div>
           </div>
         </div>
       </div>
@@ -563,10 +563,10 @@ const PaymentsContent: React.FC = () => {
         {tiers.map((tier) => (
           <div
             key={tier.name}
-            className={`relative rounded-xl bg-[#04080f]/95 border p-5 flex flex-col justify-between gap-4 ${
+            className={`relative rounded-xl bg-black/15 backdrop-blur-[2px] border p-5 flex flex-col justify-between gap-4 ${
               tier.active
-                ? 'border-[#00ff88]/50 shadow-[0_0_24px_rgba(0,255,136,0.1)]'
-                : 'border-slate-800/90 opacity-85'
+                ? 'border-emerald-400/45 shadow-[0_0_24px_rgba(0,255,136,0.08)]'
+                : 'border-white/10 opacity-90'
             }`}
           >
             <span
@@ -576,33 +576,33 @@ const PaymentsContent: React.FC = () => {
             />
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-[#e2e8f0]">
+                <h3 className={`text-xs font-bold uppercase tracking-[0.16em] ${tier.active ? 'text-emerald-300' : 'text-amber-300'}`}>
                   {tier.name}
                 </h3>
                 <span
                   className={`text-[8px] px-2 py-0.5 rounded-full border font-bold tracking-[0.14em] uppercase ${
                     tier.active
-                      ? 'bg-[#03120c] border-[#00ff88]/45 text-[#00ff88]'
-                      : 'bg-[#120c02] border-[#ffaa00]/40 text-[#ffaa00]'
+                      ? 'bg-emerald-950/35 border-emerald-400/45 text-emerald-300'
+                      : 'bg-amber-950/30 border-amber-400/40 text-amber-300'
                   }`}
                 >
                   {tier.badge}
                 </span>
               </div>
 
-              <div className="flex items-baseline gap-1.5 pb-2 border-b border-slate-800/80">
-                <span className={`text-2xl font-bold tabular-nums ${tier.active ? 'text-[#00ff88]' : 'text-[#94a3b8]'}`}>
+              <div className="flex items-baseline gap-1.5 pb-2 border-b border-white/10">
+                <span className={`text-2xl font-bold tabular-nums ${tier.active ? 'text-emerald-300' : 'text-amber-200'}`}>
                   {tier.price}
                 </span>
-                <span className="text-[10px] text-[#64748b] uppercase tracking-wider">{tier.period}</span>
+                <span className="text-[10px] text-zinc-400 uppercase tracking-wider">{tier.period}</span>
               </div>
 
-              <ul className="space-y-2 text-[10.5px] text-[#94a3b8]">
+              <ul className="space-y-2 text-[10.5px] text-zinc-300">
                 {tier.features.map((feat) => (
                   <li key={feat} className="flex items-start gap-2">
                     <Check
                       size={12}
-                      className={`shrink-0 mt-0.5 ${tier.active ? 'text-[#00ff88]' : 'text-[#475569]'}`}
+                      className={`shrink-0 mt-0.5 ${tier.active ? 'text-emerald-300' : 'text-amber-300/70'}`}
                     />
                     <span>{feat}</span>
                   </li>
@@ -614,8 +614,8 @@ const PaymentsContent: React.FC = () => {
               <div
                 className={`w-full text-center py-2 rounded-lg border text-[10px] font-bold uppercase tracking-[0.18em] ${
                   tier.active
-                    ? 'bg-[#03120c] border-[#00ff88]/45 text-[#00ff88]'
-                    : 'bg-[#020408] border-slate-800/90 text-[#475569]'
+                    ? 'bg-emerald-950/30 border-emerald-400/45 text-emerald-300'
+                    : 'bg-white/[0.03] border-white/10 text-zinc-400'
                 }`}
               >
                 {tier.active ? 'Active Access' : 'Placeholder Only'}
@@ -625,12 +625,12 @@ const PaymentsContent: React.FC = () => {
         ))}
       </div>
 
-      <div className="rounded-xl bg-[#04080f]/95 border border-slate-800/90 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-[10.5px] text-[#94a3b8]">
-          <Clock size={13} className="text-[#ffaa00]" />
+      <div className="rounded-xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-[10.5px] text-zinc-300">
+          <Clock size={13} className="text-amber-300" />
           Billing questions or enterprise inquiries?
         </div>
-        <CopyEmailButton accentText="text-[#ffaa00]" />
+        <CopyEmailButton accentText="text-amber-300" />
       </div>
     </div>
   );
@@ -733,10 +733,10 @@ const GaugeActionButton: React.FC<{
 
         {/* Smoked-glass circular core */}
         <div
-          className={`relative z-10 w-16 h-16 sm:w-[72px] sm:h-[72px] md:w-20 md:h-20 rounded-full bg-[#03060a]/95 border ${style.border} ${style.coreHoverBg} flex flex-col items-center justify-center gap-1 shadow-[inset_0_0_20px_rgba(0,0,0,0.85)] transition-all duration-300`}
+          className={`relative z-10 w-16 h-16 sm:w-[72px] sm:h-[72px] md:w-20 md:h-20 rounded-full bg-black/25 backdrop-blur-[2px] border ${style.border} ${style.coreHoverBg} flex flex-col items-center justify-center gap-1 shadow-[inset_0_0_20px_rgba(0,0,0,0.65)] transition-all duration-300`}
         >
           <Icon size={22} className={`${style.text} transition-transform duration-300 group-hover:scale-110`} />
-          <span className={`text-[7.5px] font-bold tracking-[0.2em] uppercase opacity-75 ${style.text}`}>
+          <span className={`text-[7.5px] font-bold tracking-[0.2em] uppercase opacity-80 ${style.text}`}>
             {item.shortLabel}
           </span>
         </div>
@@ -749,7 +749,7 @@ const GaugeActionButton: React.FC<{
 
       {/* Label + route badge */}
       <div className="text-center space-y-1">
-        <div className="text-xs font-bold uppercase tracking-[0.16em] text-[#e2e8f0] group-hover:text-white transition-colors">
+        <div className={`text-xs font-bold uppercase tracking-[0.16em] ${style.text} group-hover:text-white transition-colors`}>
           {item.label}
         </div>
         <span
@@ -922,17 +922,26 @@ const LegalInfoHub: React.FC<LegalInfoHubProps> = ({ isOpen, onClose }) => {
         aria-modal="true"
         aria-label="System Info and Legal Hub"
         aria-hidden={!isOpen}
-        className={`fixed inset-x-0 top-0 z-[110] font-mono text-[#e2e8f0] bg-[#03060a]/96 backdrop-blur-xl border-b border-[#00f0ff]/30 shadow-[0_24px_80px_rgba(0,0,0,0.92)] transition-transform duration-500 ease-out will-change-transform overflow-hidden ${
+        className={`fixed inset-x-0 top-0 z-[110] font-mono text-[#e2e8f0] bg-[#020408] border-b border-white/15 shadow-[0_24px_80px_rgba(0,0,0,0.85)] transition-transform duration-500 ease-out will-change-transform overflow-hidden ${
           isOpen ? 'translate-y-0 pointer-events-auto' : '-translate-y-full pointer-events-none'
         }`}
       >
-        {/* Grid & Scanlines */}
+        {/* Background Artwork + Clear Scrim + Grid */}
+        <div
+          className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020408]/60 via-[#040812]/56 to-[#020408]/72"
+          aria-hidden="true"
+        />
         <div
           className="absolute inset-0 pointer-events-none opacity-25"
           style={{
             backgroundImage:
               'linear-gradient(rgba(0,240,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.04) 1px, transparent 1px)',
-            backgroundSize: '36px 36px',
+            backgroundSize: '44px 44px',
           }}
           aria-hidden="true"
         />
@@ -960,15 +969,15 @@ const LegalInfoHub: React.FC<LegalInfoHubProps> = ({ isOpen, onClose }) => {
         <span className="pointer-events-none absolute bottom-2 right-2 w-3 h-3 border-b border-r border-[#ffaa00]/70" />
 
         {/* Hub Header Bar */}
-        <div className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-800/85 bg-[#020408]/85">
+        <div className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-black/40 backdrop-blur-md">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="relative p-2 rounded-lg bg-[#031018] border border-[#00f0ff]/45 text-[#00f0ff] shrink-0">
+            <div className="relative p-2 rounded-lg bg-cyan-950/35 border border-cyan-400/45 text-cyan-300 shrink-0">
               <Cpu size={16} className="li-motion animate-pulse" />
               <span className="absolute -top-0.5 -left-0.5 w-1.5 h-1.5 border-t border-l border-[#00f0ff]" />
               <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 border-b border-r border-[#00ff88]" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-xs sm:text-sm font-bold uppercase tracking-[0.22em] text-[#e2e8f0] truncate">
+              <h2 className="text-xs sm:text-sm font-bold uppercase tracking-[0.22em] bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent truncate">
                 SYSTEM_INFO // LEGAL_HUB
               </h2>
               <div className="flex items-center gap-2 text-[8.5px] text-[#64748b] uppercase tracking-[0.2em] mt-0.5">
@@ -1018,20 +1027,26 @@ const LegalInfoHub: React.FC<LegalInfoHubProps> = ({ isOpen, onClose }) => {
           aria-modal="true"
           aria-label={activeMeta.label}
           aria-hidden={!detailVisible}
-          className={`fixed inset-0 z-[130] flex flex-col font-mono text-[#e2e8f0] bg-[#020408]/98 backdrop-blur-xl transition-transform duration-500 ease-out will-change-transform overflow-hidden ${
+          className={`fixed inset-0 z-[130] flex flex-col font-mono text-[#e2e8f0] bg-[#020408] transition-transform duration-500 ease-out will-change-transform overflow-hidden ${
             detailVisible ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'
           }`}
-          style={{
-            backgroundImage: 'linear-gradient(180deg, #020408 0%, #04070d 55%, #020409 100%)',
-          }}
         >
-          {/* Ambient grid + scanlines */}
+          {/* Background Artwork + Clear Scrim + Coordinate Grid */}
+          <div
+            className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+            style={{ backgroundImage: "url('/839288080575578381.jpg')" }}
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020408]/58 via-[#040812]/54 to-[#020408]/68"
+            aria-hidden="true"
+          />
           <div
             className="absolute inset-0 pointer-events-none opacity-25"
             style={{
               backgroundImage:
                 'linear-gradient(rgba(0,240,255,0.032) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.032) 1px, transparent 1px)',
-              backgroundSize: '40px 40px',
+              backgroundSize: '44px 44px',
             }}
             aria-hidden="true"
           />
@@ -1050,7 +1065,7 @@ const LegalInfoHub: React.FC<LegalInfoHubProps> = ({ isOpen, onClose }) => {
           />
 
           {/* Detail Header — ONE clear Back Arrow (←) returning strictly to the 4-button top hub */}
-          <header className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-800/85 bg-[#03060b]/95 backdrop-blur-md shrink-0 overflow-hidden">
+          <header className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-black/40 backdrop-blur-md shrink-0 overflow-hidden">
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] overflow-hidden" aria-hidden="true">
               <span
                 className={`li-motion block h-full w-1/3 bg-gradient-to-r from-transparent ${activeStyle.beam} to-transparent`}
@@ -1077,7 +1092,7 @@ const LegalInfoHub: React.FC<LegalInfoHubProps> = ({ isOpen, onClose }) => {
               </div>
 
               <div className="min-w-0">
-                <h1 className="text-[#e2e8f0] font-bold uppercase tracking-[0.2em] text-xs sm:text-sm truncate">
+                <h1 className={`${activeStyle.text} font-bold uppercase tracking-[0.2em] text-xs sm:text-sm truncate`}>
                   {activeMeta.title}
                 </h1>
                 <p className="text-[9px] text-[#64748b] uppercase tracking-[0.2em] mt-0.5 truncate">
@@ -1103,7 +1118,7 @@ const LegalInfoHub: React.FC<LegalInfoHubProps> = ({ isOpen, onClose }) => {
           </main>
 
           {/* Footer Status Bar */}
-          <footer className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-2.5 border-t border-slate-800/85 bg-[#020408] shrink-0">
+          <footer className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-2.5 border-t border-white/10 bg-black/35 backdrop-blur-sm shrink-0">
             <div className="flex items-center gap-2 text-[9px] text-[#64748b] uppercase tracking-[0.2em]">
               <Activity size={11} className="li-motion text-[#00ff88] animate-pulse" />
               <span>LEGAL_HUB // {activeMeta.routePath.toUpperCase()}</span>
