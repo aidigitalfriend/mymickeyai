@@ -2,11 +2,37 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, LayoutDashboard } from 'lucide-react';
+import { ArrowRight, LayoutDashboard, LogIn } from 'lucide-react';
 import { useSubscriptions } from '@/contexts/SubscriptionContext';
 
-export default function HomeNavActions() {
+export default function HomeNavActions({ minimal = false }: { minimal?: boolean }) {
   const { authenticated, loading } = useSubscriptions();
+
+  if (minimal) {
+    return (
+      <div className="flex items-center shrink-0">
+        {!loading && authenticated ? (
+          <Link
+            href="/dashboard"
+            data-track="nav_dashboard"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-400/65 bg-emerald-500/15 text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em] text-emerald-100 hover:border-emerald-300 hover:bg-emerald-400/25 hover:text-white shadow-[0_0_20px_rgba(16,185,129,0.24)] transition-all"
+          >
+            <LayoutDashboard className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+            <span>Dashboard</span>
+          </Link>
+        ) : (
+          <Link
+            href="/login"
+            data-track="nav_login"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-cyan-400/65 bg-cyan-500/15 text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em] text-cyan-100 hover:border-cyan-300 hover:bg-cyan-400/25 hover:text-white shadow-[0_0_20px_rgba(34,211,238,0.24)] transition-all"
+          >
+            <LogIn className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+            <span>Login</span>
+          </Link>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">

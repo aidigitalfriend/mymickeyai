@@ -392,19 +392,25 @@ function MarqueeRow({
   direction: 'left' | 'right';
 }) {
   const animClass = direction === 'left' ? 'home-marquee-left' : 'home-marquee-right';
+  const duration = direction === 'left' ? '72s' : '80s';
+  // Double each half so the seamless 50% loop covers even 3440px+ ultrawide screens edge-to-edge with zero gaps
+  const halfItems = [...items, ...items];
 
   return (
-    <div className="home-marquee-mask overflow-hidden py-1">
-      <div className={`home-marquee-track flex w-max gap-3 ${animClass}`}>
+    <div className="w-full overflow-hidden py-1">
+      <div
+        className={`home-marquee-track flex w-max gap-3 ${animClass}`}
+        style={{ animationDuration: duration }}
+      >
         {[0, 1].map((dupIdx) => (
           <div
             key={dupIdx}
             aria-hidden={dupIdx === 1}
             className="flex items-center gap-3 shrink-0"
           >
-            {items.map((item) => (
+            {halfItems.map((item, itemIdx) => (
               <div
-                key={`${dupIdx}-${item.name}`}
+                key={`${dupIdx}-${itemIdx}-${item.name}`}
                 className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-white/10 bg-black/25 backdrop-blur-[2px] shadow-[0_6px_20px_rgba(0,0,0,0.35)] transition-all duration-200 select-none ${item.accentClass}`}
               >
                 {item.icon}
@@ -424,10 +430,10 @@ export default function HomeTechMarquee() {
   return (
     <section
       aria-label="Powered by and built with modern stack"
-      className="py-6 sm:py-8 px-4 sm:px-6"
+      className="w-full py-6 sm:py-8 overflow-x-clip"
     >
-      <div className="mx-auto max-w-6xl space-y-3.5">
-        <div className="flex items-center justify-center gap-3">
+      <div className="w-full space-y-3.5">
+        <div className="px-4 flex items-center justify-center gap-3">
           <span
             className="h-[1px] w-10 sm:w-16 bg-gradient-to-r from-transparent to-cyan-400/50"
             aria-hidden="true"
@@ -441,13 +447,17 @@ export default function HomeTechMarquee() {
           />
         </div>
 
-        <div className="relative rounded-2xl border border-white/10 bg-black/15 backdrop-blur-[2px] py-4 px-2 sm:px-3 space-y-3 shadow-[0_14px_38px_rgba(0,0,0,0.4)] overflow-hidden">
+        <div className="relative w-full border-y border-white/10 bg-black/20 backdrop-blur-[2px] py-4 space-y-3 shadow-[0_14px_38px_rgba(0,0,0,0.35)] overflow-hidden">
           <div
             className="pointer-events-none absolute top-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/65 via-violet-400/45 to-[#00ff88]/65"
             aria-hidden="true"
           />
           <MarqueeRow items={ROW_1_STACK} direction="left" />
           <MarqueeRow items={ROW_2_STACK} direction="right" />
+          <div
+            className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00ff88]/50 via-cyan-400/35 to-violet-400/50"
+            aria-hidden="true"
+          />
         </div>
       </div>
     </section>

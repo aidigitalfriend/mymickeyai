@@ -204,86 +204,31 @@ export default function HomePage() {
         aria-hidden="true"
       />
 
-      {/* Sticky Glass Navbar */}
-      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/40 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
+      {/* Minimal Sticky Glass Header — single clean row: clickable logo (/home) + smart Login/Dashboard button */}
+      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/45 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
         <div
-          className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/45 to-[#00ff88]/70"
+          className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/50 to-[#00ff88]/75"
           aria-hidden="true"
         />
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-          <a href="#home" className="flex items-center gap-2.5 group shrink-0">
+          <Link href="/home" className="flex items-center gap-2.5 group shrink-0">
             <img
               src="/mickey-icon.png"
               alt="My Mickey AI"
-              className="h-8 w-8 rounded-full border border-cyan-400/45 shadow-[0_0_14px_rgba(34,211,238,0.25)]"
+              className="h-8 w-8 rounded-full border border-cyan-400/55 shadow-[0_0_16px_rgba(34,211,238,0.3)] group-hover:border-cyan-300 transition-colors"
             />
             <div className="leading-tight">
-              <div className="text-xs sm:text-sm font-bold tracking-[0.2em] uppercase text-[#67e8f9] group-hover:text-white transition-colors">
+              <div className="text-xs sm:text-sm font-bold tracking-[0.2em] uppercase text-cyan-200 group-hover:text-white transition-colors drop-shadow-[0_0_10px_rgba(34,211,238,0.28)]">
                 My Mickey AI
               </div>
-              <div className="text-[9px] tracking-[0.22em] uppercase text-slate-400">
+              <div className="text-[9px] tracking-[0.22em] uppercase text-emerald-300/80 group-hover:text-emerald-200 transition-colors">
                 MYMICKEY.AI
               </div>
             </div>
-          </a>
+          </Link>
 
-          <nav
-            aria-label="Primary Navigation"
-            className="hidden md:flex items-center gap-5 text-[11px] uppercase tracking-[0.16em] text-slate-300"
-          >
-            <a href="#home" className="hover:text-cyan-300 transition-colors">
-              Home
-            </a>
-            <a href="#tools" className="hover:text-cyan-300 transition-colors">
-              Tools
-            </a>
-            <a href="#lab" className="hover:text-cyan-300 transition-colors">
-              AI Lab
-            </a>
-            <Link href="/pricing" className="hover:text-cyan-300 transition-colors">
-              Pricing
-            </Link>
-            <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
-              Privacy
-            </Link>
-            <Link href="/terms" className="hover:text-cyan-300 transition-colors">
-              Terms
-            </Link>
-          </nav>
-
-          <HomeNavActions />
+          <HomeNavActions minimal />
         </div>
-
-        {/* Mobile compact nav strip */}
-        <nav
-          aria-label="Mobile Navigation"
-          className="md:hidden border-t border-white/10 bg-black/35 px-4 py-2 flex items-center justify-between gap-3 overflow-x-auto text-[10px] uppercase tracking-[0.15em] text-slate-300"
-        >
-          <a href="#home" className="hover:text-cyan-300 transition-colors shrink-0">
-            Home
-          </a>
-          <a href="#tools" className="hover:text-cyan-300 transition-colors shrink-0">
-            Tools
-          </a>
-          <a href="#lab" className="hover:text-cyan-300 transition-colors shrink-0">
-            AI Lab
-          </a>
-          <Link href="/pricing" className="hover:text-cyan-300 transition-colors shrink-0">
-            Pricing
-          </Link>
-          <Link href="/dashboard" className="hover:text-emerald-300 transition-colors shrink-0">
-            Dashboard
-          </Link>
-          <Link href="/login" className="hover:text-cyan-300 transition-colors shrink-0">
-            Login
-          </Link>
-          <Link href="/privacy" className="hover:text-cyan-300 transition-colors shrink-0">
-            Privacy
-          </Link>
-          <Link href="/terms" className="hover:text-cyan-300 transition-colors shrink-0">
-            Terms
-          </Link>
-        </nav>
       </header>
 
       <main className="relative z-10 flex-1">
@@ -937,62 +882,193 @@ export default function HomePage() {
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="relative z-20 border-t border-white/10 bg-black/35 backdrop-blur-sm">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 flex flex-col gap-6">
+      {/* Professional, Mobile-Ready Grouped Footer */}
+      <footer className="relative z-20 border-t border-white/10 bg-black/45 backdrop-blur-md">
+        <div
+          className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/65 via-violet-400/45 to-[#00ff88]/65"
+          aria-hidden="true"
+        />
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 flex flex-col gap-8">
+          {/* Slim Newsletter Subscription Bar */}
           <HomeNewsletterBar />
 
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
-            <div className="flex items-center gap-3">
-              <img
-                src="/mickey-icon.png"
-                alt="My Mickey AI"
-                className="h-8 w-8 rounded-full border border-cyan-400/40"
-              />
-              <div>
-                <div className="text-xs font-bold uppercase tracking-[0.2em] text-[#67e8f9]">
-                  My Mickey AI
+          {/* Structured Multi-Column Footer Grid (Desktop: 12-col split; Mobile: clean stacked brand + 2-col groups) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 pt-2">
+            {/* Brand & Mission Column */}
+            <div className="lg:col-span-5 space-y-4">
+              <Link href="/home" className="inline-flex items-center gap-3 group">
+                <img
+                  src="/mickey-icon.png"
+                  alt="My Mickey AI"
+                  className="h-9 w-9 rounded-full border border-cyan-400/50 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
+                />
+                <div className="leading-tight">
+                  <div className="text-sm font-bold uppercase tracking-[0.2em] text-cyan-200 group-hover:text-white transition-colors">
+                    My Mickey AI
+                  </div>
+                  <div className="text-[10px] uppercase tracking-[0.18em] text-emerald-300/80">
+                    Private AI Workspace · Edge Tools · AI Lab
+                  </div>
                 </div>
-                <div className="text-[10px] uppercase tracking-[0.16em] text-slate-500">
-                  Private AI Workspace · Edge Tools · AI Lab
-                </div>
+              </Link>
+
+              <p className="max-w-sm text-xs text-slate-300/90 leading-relaxed">
+                Built by Digital Friend Zone for fast, private AI chat, full-duplex voice, 64+
+                real-time edge diagnostics, and experimental AI Lab workflows.
+              </p>
+
+              <div className="pt-1">
+                <Link
+                  href="/mint"
+                  data-track="footer_open_app_cta"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-cyan-400/60 bg-cyan-500/15 text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-100 hover:border-cyan-300 hover:bg-cyan-400/25 hover:text-white shadow-[0_0_18px_rgba(34,211,238,0.2)] transition-all"
+                >
+                  <span>Open App</span>
+                  <ArrowRight className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+                </Link>
               </div>
             </div>
 
+            {/* Grouped Navigation Columns */}
             <nav
               aria-label="Footer Navigation"
-              className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.15em] text-slate-400"
+              className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-8"
             >
-              <Link href="/mint" className="text-cyan-300 hover:text-white transition-colors font-semibold">
-                Open App
-              </Link>
-              <Link href="/pricing" className="hover:text-cyan-300 transition-colors">
-                Pricing
-              </Link>
-              <Link href="/dashboard" className="hover:text-emerald-300 transition-colors">
-                Dashboard
-              </Link>
-              <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
-                Privacy Policy
-              </Link>
-              <Link href="/terms" className="hover:text-cyan-300 transition-colors">
-                Terms of Service
-              </Link>
-              <Link href="/delete-account" className="hover:text-rose-300 transition-colors">
-                Delete Account
-              </Link>
-              <Link href="/login" className="hover:text-cyan-300 transition-colors">
-                Login
-              </Link>
-              <Link href="/signup" className="hover:text-cyan-300 transition-colors">
-                Sign Up
-              </Link>
+              {/* Product Column */}
+              <div className="space-y-3">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                  Product
+                </h3>
+                <ul className="space-y-2 text-xs">
+                  <li>
+                    <Link
+                      href="/home"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
+                    >
+                      Home
+                    </Link>
+                  </li>
+                  <li>
+                    <a
+                      href="#tools"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
+                    >
+                      Tools
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="#lab"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
+                    >
+                      AI Lab
+                    </a>
+                  </li>
+                  <li>
+                    <Link
+                      href="/pricing"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
+                    >
+                      Pricing
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/mint"
+                      className="inline-flex items-center gap-1 py-0.5 font-semibold text-cyan-300 hover:text-white transition-colors"
+                    >
+                      <span>Open App</span>
+                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Company & Account Column */}
+              <div className="space-y-3">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+                  Company
+                </h3>
+                <ul className="space-y-2 text-xs">
+                  <li>
+                    <a
+                      href="#about-preview"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
+                    >
+                      About
+                    </a>
+                  </li>
+                  <li>
+                    <Link
+                      href="/dashboard"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
+                    >
+                      Dashboard
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/login"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
+                    >
+                      Login
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/signup"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
+                    >
+                      Sign Up
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Legal & Data Control Column */}
+              <div className="col-span-2 sm:col-span-1 space-y-3">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-purple-300">
+                  Legal &amp; Data
+                </h3>
+                <ul className="space-y-2 text-xs">
+                  <li>
+                    <Link
+                      href="/privacy"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
+                    >
+                      Privacy Policy
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/terms"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
+                    >
+                      Terms of Service
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/delete-account"
+                      className="inline-flex items-center py-0.5 text-amber-200/95 hover:text-amber-100 transition-colors"
+                    >
+                      Delete Account / Data Control
+                    </Link>
+                  </li>
+                </ul>
+              </div>
             </nav>
           </div>
 
-          <div className="border-t border-white/10 pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[10px] uppercase tracking-[0.16em] text-slate-400">
+          {/* Bottom Bar */}
+          <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-[11px] tracking-[0.12em] text-slate-300/90 text-center sm:text-left">
             <span>&copy; 2026 My Mickey AI — mymickey.ai</span>
-            <span>support@mymickey.ai</span>
+            <a
+              href="mailto:support@mymickey.ai"
+              className="text-cyan-300/95 hover:text-cyan-200 transition-colors"
+            >
+              support@mymickey.ai
+            </a>
           </div>
         </div>
       </footer>

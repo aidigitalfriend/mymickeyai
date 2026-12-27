@@ -91,8 +91,8 @@ export default function HomeNewsletterBar() {
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
-          <form onSubmit={handleSubmit} noValidate className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto shrink-0">
+          <form onSubmit={handleSubmit} noValidate className="flex items-center gap-2 w-full sm:w-auto">
             <label htmlFor="home-footer-newsletter-email" className="sr-only">
               Email address
             </label>
@@ -110,7 +110,7 @@ export default function HomeNewsletterBar() {
               placeholder="you@domain.com"
               autoComplete="email"
               disabled={loading}
-              className="w-full sm:w-56 md:w-64 rounded-lg border border-white/15 bg-black/45 px-3 py-1.5 text-xs text-[#e2f1ff] placeholder:text-slate-500 focus:border-cyan-400/65 focus:outline-none transition-colors disabled:opacity-60"
+              className="flex-1 min-w-0 sm:flex-none sm:w-56 md:w-64 rounded-lg border border-white/15 bg-black/45 px-3 py-1.5 text-xs text-[#e2f1ff] placeholder:text-slate-500 focus:border-cyan-400/65 focus:outline-none transition-colors disabled:opacity-60"
             />
             <button
               type="submit"
