@@ -986,12 +986,12 @@ export default function HomePage() {
                 </h3>
                 <ul className="space-y-2 text-xs">
                   <li>
-                    <a
-                      href="#about-preview"
+                    <Link
+                      href="/about"
                       className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
                     >
                       About
-                    </a>
+                    </Link>
                   </li>
                   <li>
                     <Link

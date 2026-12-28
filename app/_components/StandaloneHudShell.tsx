@@ -6,6 +6,7 @@ interface StandaloneHudShellProps {
   title: string;
   subtitle?: string;
   maxWidthClass?: string;
+  centerHeader?: boolean;
   children: React.ReactNode;
 }
 
@@ -14,6 +15,7 @@ export default function StandaloneHudShell({
   title,
   subtitle,
   maxWidthClass = 'max-w-md',
+  centerHeader = false,
   children,
 }: StandaloneHudShellProps) {
   const isCompact = maxWidthClass === 'max-w-md' || maxWidthClass === 'max-w-lg';
@@ -100,7 +102,7 @@ export default function StandaloneHudShell({
           />
 
           <div className={`w-full ${innerWidthClass} mx-auto px-6 md:px-12 py-10 sm:py-14 space-y-6`}>
-            <div className={`space-y-2 ${isCompact ? 'text-center flex flex-col items-center' : ''}`}>
+            <div className={`space-y-2 ${isCompact || centerHeader ? 'text-center flex flex-col items-center' : ''}`}>
               <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88]" aria-hidden="true" />
                 <span>{badge}</span>
@@ -124,6 +126,10 @@ export default function StandaloneHudShell({
       <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm py-4 px-4 text-center text-[10px] text-slate-400 tracking-[0.14em] uppercase">
         <div className="mx-auto max-w-5xl flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5">
           <span>&copy; 2026 My Mickey AI</span>
+          <span>·</span>
+          <Link href="/about" className="text-slate-300 hover:text-emerald-300 transition-colors">
+            About
+          </Link>
           <span>·</span>
           <Link href="/terms" className="text-slate-300 hover:text-cyan-300 transition-colors">
             Terms
