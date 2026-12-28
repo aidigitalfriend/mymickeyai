@@ -409,9 +409,9 @@ const AnalogClock: React.FC<{ date: Date | null }> = ({ date }) => {
 };
 
 const CyberMickeyEmblem: React.FC = () => (
-  <div className="flex items-center justify-center gap-0 w-full max-w-[340px] sm:max-w-[420px]">
+  <div className="flex items-center justify-center gap-0 w-full max-w-[116px] sm:max-w-[260px] md:max-w-[340px] lg:max-w-[420px]">
     {/* Left circuit traces */}
-    <svg viewBox="0 0 140 60" className="h-11 sm:h-12 flex-1 overflow-visible opacity-95" aria-hidden="true">
+    <svg viewBox="0 0 140 60" className="h-7 sm:h-11 lg:h-12 flex-1 min-w-[20px] overflow-visible opacity-95" aria-hidden="true">
       <defs>
         <filter id="circuitPacketGlowL" x="-100%" y="-100%" width="300%" height="300%">
           <feGaussianBlur stdDeviation="1.6" result="blur" />
@@ -467,12 +467,12 @@ const CyberMickeyEmblem: React.FC = () => (
     </svg>
 
     {/* Centerpiece glowing circular Mickey AI mascot coin */}
-    <div className="hud-emblem-breathe relative flex h-14 w-14 sm:h-[68px] sm:w-[68px] shrink-0 items-center justify-center mx-2">
+    <div className="hud-emblem-breathe relative flex h-11 w-11 sm:h-14 sm:w-14 lg:h-[68px] lg:w-[68px] shrink-0 items-center justify-center mx-1 sm:mx-2">
       <MickeyCoinIcon size="2xl" showOuterRing={true} spinMode="coin" alt="My Mickey AI" />
     </div>
 
     {/* Right circuit traces */}
-    <svg viewBox="0 0 140 60" className="h-11 sm:h-12 flex-1 overflow-visible opacity-95" aria-hidden="true">
+    <svg viewBox="0 0 140 60" className="h-7 sm:h-11 lg:h-12 flex-1 min-w-[20px] overflow-visible opacity-95" aria-hidden="true">
       <defs>
         <filter id="circuitPacketGlowR" x="-100%" y="-100%" width="300%" height="300%">
           <feGaussianBlur stdDeviation="1.6" result="blur" />
@@ -977,7 +977,8 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
 
   return (
     <div
-      className={`cyber-welcome cyber-welcome--intel fixed inset-0 z-[150] flex flex-col overflow-hidden bg-[#020408] font-sans text-[#e2e8f0] transition-all duration-700 will-change-transform ${
+      data-overlay-root="true"
+      className={`cyber-welcome cyber-welcome--intel fixed inset-0 w-screen h-[100dvh] rounded-none z-[150] flex flex-col overflow-hidden bg-[#020408] font-sans text-[#e2e8f0] transition-all duration-700 will-change-transform ${
         active ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0 pointer-events-none'
       }`}
       aria-hidden={!active}
@@ -1080,7 +1081,30 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           0%, 49% { opacity: 1; }
           50%, 100% { opacity: 0.15; }
         }
+        @keyframes hudPerimeterLeft {
+          0% { transform: translate3d(0, 100vh, 0); opacity: 0; }
+          4% { opacity: 0.95; }
+          27% { opacity: 0.95; }
+          32% { transform: translate3d(0, -34vh, 0); opacity: 0; }
+          100% { transform: translate3d(0, -34vh, 0); opacity: 0; }
+        }
+        @keyframes hudPerimeterTop {
+          0%, 25% { transform: translate3d(-36vw, 0, 0); opacity: 0; }
+          30% { opacity: 1; }
+          70% { opacity: 1; }
+          75% { transform: translate3d(100vw, 0, 0); opacity: 0; }
+          100% { transform: translate3d(100vw, 0, 0); opacity: 0; }
+        }
+        @keyframes hudPerimeterRight {
+          0%, 68% { transform: translate3d(0, -34vh, 0); opacity: 0; }
+          73% { opacity: 0.95; }
+          96% { opacity: 0.95; }
+          100% { transform: translate3d(0, 100vh, 0); opacity: 0; }
+        }
         .hud-type-cursor { animation: hudTypeCursor 0.85s steps(1, end) infinite; }
+        .hud-perimeter-left { animation: hudPerimeterLeft 6s linear infinite; will-change: transform, opacity; }
+        .hud-perimeter-top { animation: hudPerimeterTop 6s linear infinite; will-change: transform, opacity; }
+        .hud-perimeter-right { animation: hudPerimeterRight 6s linear infinite; will-change: transform, opacity; }
 
         .hud-orb-float { animation: hudOrbFloat 11s ease-in-out infinite; }
         .hud-signal-bar { animation: hudSignalBar 2.4s ease-in-out infinite; }
@@ -1125,8 +1149,12 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           .hud-panel-beam,
           .hud-bar-shimmer,
           .hud-launch-sweep,
-          .hud-launch-aura {
+          .hud-launch-aura,
+          .hud-perimeter-left,
+          .hud-perimeter-top,
+          .hud-perimeter-right {
             animation: none !important;
+            opacity: 0 !important;
           }
         }
       `}</style>
@@ -1175,19 +1203,49 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         aria-hidden="true"
       />
 
-      {/* Outer HUD frame border + crisp L-shaped corner reticles */}
-      <div className="pointer-events-none fixed inset-3 sm:inset-5 hidden sm:block" aria-hidden="true">
-        <div className="absolute inset-0 rounded-2xl border border-slate-800/70" />
-        <span className="hud-reticle-pulse absolute top-0 left-0 h-7 w-7 rounded-tl-sm border-t-[1.5px] border-l-[1.5px] border-cyan-400/55" />
-        <span className="hud-reticle-pulse absolute top-0 right-0 h-7 w-7 rounded-tr-sm border-t-[1.5px] border-r-[1.5px] border-cyan-400/55" style={{ animationDelay: '-0.9s' }} />
-        <span className="hud-reticle-pulse absolute bottom-0 left-0 h-7 w-7 rounded-bl-sm border-b-[1.5px] border-l-[1.5px] border-cyan-400/45" style={{ animationDelay: '-1.9s' }} />
-        <span className="hud-reticle-pulse absolute bottom-0 right-0 h-7 w-7 rounded-br-sm border-b-[1.5px] border-r-[1.5px] border-cyan-400/45" style={{ animationDelay: '-2.8s' }} />
+      {/* Full Edge-to-Edge Perimeter Track + Animated Signal Light (Left -> Top -> Right) */}
+      <div
+        data-overlay-perimeter-beam="true"
+        className="pointer-events-none fixed inset-0 z-20 overflow-hidden rounded-none border-l border-t border-r border-cyan-400/15"
+        aria-hidden="true"
+      >
+        {/* Left Edge Beam: Bottom-Left -> Top-Left */}
+        <span
+          className="hud-perimeter-left absolute top-0 left-0 w-[2px] h-[34vh]"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(0,255,136,0.95) 0%, rgba(0,240,255,0.95) 45%, rgba(0,240,255,0) 100%)',
+            boxShadow: '0 0 10px rgba(0,240,255,0.75), 0 0 18px rgba(0,255,136,0.45)',
+          }}
+        />
+        {/* Top Edge Beam: Top-Left -> Top-Right */}
+        <span
+          className="hud-perimeter-top absolute top-0 left-0 h-[2px] w-[36vw]"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(0,240,255,0) 0%, rgba(0,240,255,0.95) 55%, rgba(0,255,136,0.98) 100%)',
+            boxShadow: '0 0 10px rgba(0,240,255,0.75), 0 0 18px rgba(0,255,136,0.45)',
+          }}
+        />
+        {/* Right Edge Beam: Top-Right -> Bottom-Right */}
+        <span
+          className="hud-perimeter-right absolute top-0 right-0 w-[2px] h-[34vh]"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(0,240,255,0) 0%, rgba(0,240,255,0.95) 55%, rgba(0,255,136,0.95) 100%)',
+            boxShadow: '0 0 10px rgba(0,240,255,0.75), 0 0 18px rgba(0,255,136,0.45)',
+          }}
+        />
       </div>
 
-      {/* Main scrollable container (fits cleanly on desktop viewports) */}
-      <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1280px] flex-1 flex-col justify-between overflow-y-auto px-4 py-4 sm:px-8 sm:py-5 lg:py-6">
+      {/* Full Edge-to-Edge Inner Glass Container (fills 100dvh with smooth internal scroll) */}
+      <div
+        data-overlay-glass="true"
+        className="relative z-10 flex h-full min-h-0 w-full flex-1 flex-col overflow-y-auto rounded-none bg-black/20 backdrop-blur-[2px]"
+      >
+        <div className="flex min-h-full w-full flex-1 flex-col justify-between px-3 py-4 sm:px-8 sm:py-5 lg:px-10 lg:py-6">
         {/* ─── TOP HERO HEADER ─── */}
-        <header className="flex flex-col items-center shrink-0">
+        <header className="flex flex-col items-center shrink-0 w-full">
           {/* Sleek Glowing Obsidian Title */}
           <h1
             className="hud-neon-flicker text-center text-3xl sm:text-5xl lg:text-[56px] font-bold tracking-[0.14em] leading-none bg-gradient-to-r from-[#00f0ff] via-sky-200 to-violet-400 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(0,240,255,0.3)] select-none"
@@ -1196,39 +1254,37 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
             MY MICKEY AI
           </h1>
 
-          {/* Refined Subtitle */}
+          {/* 3-Column Header Grid: Locks Center Emblem Strictly to Horizontal Dead Center */}
           <div
-            className="mt-1.5 text-sm sm:text-base font-medium tracking-[0.12em] bg-gradient-to-r from-[#00ff88]/90 via-cyan-300 to-violet-300/90 bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(0,240,255,0.2)]"
-            style={{ fontFamily: "'Orbitron', ui-sans-serif, sans-serif" }}
+            data-overlay-emblem-row="true"
+            className="mt-3 sm:mt-2.5 grid grid-cols-3 items-center w-full gap-1.5 sm:gap-3 lg:gap-4"
           >
-            My Mickey AI
-          </div>
-
-          {/* Flanking Smoked Glass Capsules + Centerpiece Mickey Circuit Emblem */}
-          <div className="mt-2 sm:mt-1 flex w-full flex-col lg:flex-row items-center justify-between gap-2.5 lg:gap-4 px-1">
-            {/* Left Smoked Glass Capsule */}
-            <div className="inline-flex items-center gap-2.5 rounded-xl bg-black/20 backdrop-blur-[2px] border border-white/15 px-4 py-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.45)] lg:min-w-[270px] justify-center">
-              <span className="relative flex h-2 w-2 items-center justify-center shrink-0">
+            {/* Left Column (justify-self-start): VISITOR INTELLIGENCE OVERLAY badge */}
+            <div className="justify-self-start min-w-0 max-w-full inline-flex items-center gap-1.5 sm:gap-2.5 rounded-xl bg-black/25 backdrop-blur-[2px] border border-white/15 px-2 py-1 sm:px-4 sm:py-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.45)]">
+              <span className="relative flex h-1.5 w-1.5 sm:h-2 sm:w-2 items-center justify-center shrink-0">
                 <span className="absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-65 animate-ping" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-violet-400 shadow-[0_0_6px_#a855f7]" />
+                <span className="relative inline-flex h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-violet-400 shadow-[0_0_6px_#a855f7]" />
               </span>
-              <span className="text-[10px] sm:text-[11px] font-medium tracking-[0.14em] text-[#e2e8f0] whitespace-nowrap font-mono">
+              <span className="text-[7.5px] sm:text-[10px] lg:text-[11px] font-medium tracking-[0.06em] sm:tracking-[0.14em] leading-tight text-[#e2e8f0] sm:whitespace-nowrap font-mono text-left">
                 VISITOR INTELLIGENCE OVERLAY
               </span>
-              <svg viewBox="0 0 32 16" className="h-3.5 w-6 text-[#00f0ff] shrink-0 overflow-visible" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <svg viewBox="0 0 32 16" className="hidden sm:block h-3.5 w-6 text-[#00f0ff] shrink-0 overflow-visible" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                 <path d="M1 9 H7 L10 3 L14 14 L18 6 L21 10 L24 9 H31" strokeOpacity="0.22" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="M1 9 H7 L10 3 L14 14 L18 6 L21 10 L24 9 H31" pathLength={100} className="hud-ekg-draw" stroke="#00f0ff" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
 
-            {/* Center Emblem with Circuit Traces */}
-            <div className="flex items-center justify-center flex-1">
+            {/* Center Column (justify-self-center): Circular My Mickey AI logo + circuit lines */}
+            <div
+              data-overlay-center-logo="true"
+              className="justify-self-center w-full flex items-center justify-center min-w-0"
+            >
               <CyberMickeyEmblem />
             </div>
 
-            {/* Right Status Smoked Glass Capsule */}
+            {/* Right Column (justify-self-end): LIVE badge */}
             <div
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-1.5 backdrop-blur-[2px] border lg:min-w-[140px] justify-center transition-colors shadow-[0_10px_24px_rgba(0,0,0,0.45)] ${
+              className={`justify-self-end min-w-0 max-w-full inline-flex items-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-1 sm:px-4 sm:py-1.5 backdrop-blur-[2px] border justify-center transition-colors shadow-[0_10px_24px_rgba(0,0,0,0.45)] ${
                 isLiveBadge
                   ? 'hud-status-pulse border-emerald-400/40 bg-emerald-950/25 text-emerald-300'
                   : isLimitedBadge
@@ -1236,14 +1292,14 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                   : 'border-cyan-400/40 bg-cyan-950/25 text-cyan-300'
               }`}
             >
-              <span className="relative flex h-2 w-2 items-center justify-center shrink-0">
+              <span className="relative flex h-1.5 w-1.5 sm:h-2 sm:w-2 items-center justify-center shrink-0">
                 <span
                   className={`absolute inline-flex h-full w-full rounded-full opacity-70 animate-ping ${
                     isLiveBadge ? 'bg-[#00ff88]' : isLimitedBadge ? 'bg-[#ffaa00]' : 'bg-[#00f0ff]'
                   }`}
                 />
                 <span
-                  className={`relative inline-flex h-2 w-2 rounded-full ${
+                  className={`relative inline-flex h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full ${
                     isLiveBadge
                       ? 'bg-[#00ff88] shadow-[0_0_6px_#00ff88]'
                       : isLimitedBadge
@@ -1252,10 +1308,10 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                   }`}
                 />
               </span>
-              <span className="text-[10px] sm:text-[11px] font-semibold tracking-[0.16em] whitespace-nowrap font-mono">
+              <span className="text-[8.5px] sm:text-[10px] lg:text-[11px] font-semibold tracking-[0.12em] sm:tracking-[0.16em] whitespace-nowrap font-mono">
                 {sectionState}
               </span>
-              <svg viewBox="0 0 20 16" className="h-3.5 w-4 shrink-0 overflow-visible" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              <svg viewBox="0 0 20 16" className="hidden sm:block h-3.5 w-4 shrink-0 overflow-visible" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                 <circle cx="10" cy="8" r="1.6" fill="currentColor" />
                 <circle cx="10" cy="8" r="2.2" fill="none" stroke="currentColor" strokeWidth="0.9" className="hud-node-ping" style={{ animationDuration: '2s', transformOrigin: '10px 8px' }} />
                 <path d="M6.5 4.8 A5 5 0 0 0 6.5 11.2" strokeLinecap="round" className="hud-radar-inner" />
@@ -1672,7 +1728,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           </div>
 
           {/* Sharp Smoked-Black Launch Button */}
-          <div className="mt-4 flex items-center justify-center">
+          <div className="mt-4 pb-1 flex items-center justify-center">
             <button
               type="button"
               onClick={onActivate}
@@ -1706,6 +1762,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
             </button>
           </div>
         </footer>
+        </div>
       </div>
     </div>
   );
