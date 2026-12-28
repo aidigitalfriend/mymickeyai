@@ -1238,10 +1238,10 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         />
       </div>
 
-      {/* Full Edge-to-Edge Inner Glass Container (fills 100dvh with smooth internal scroll) */}
+      {/* Full Edge-to-Edge Inner Glass Container (fills 100dvh with smooth internal scroll; no nested backdrop-blur to prevent Chromium compositor occlusion) */}
       <div
         data-overlay-glass="true"
-        className="relative z-10 flex h-full min-h-0 w-full flex-1 flex-col overflow-y-auto rounded-none bg-black/20 backdrop-blur-[2px]"
+        className="relative z-10 flex h-full min-h-0 w-full flex-1 flex-col overflow-y-auto rounded-none bg-black/20"
       >
         <div className="flex min-h-full w-full flex-1 flex-col justify-between px-3 py-4 sm:px-8 sm:py-5 lg:px-10 lg:py-6">
         {/* ─── TOP HERO HEADER ─── */}
