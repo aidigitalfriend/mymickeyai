@@ -1250,48 +1250,84 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
       {/* Full Edge-to-Edge Inner Glass Container (fills 100dvh with smooth internal scroll; no nested backdrop-blur to prevent Chromium compositor occlusion) */}
       <div
         data-overlay-glass="true"
-        className="relative z-10 flex h-full min-h-0 w-full flex-1 flex-col overflow-y-auto rounded-none bg-black/20"
+        className="relative z-10 flex h-full min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-none bg-black/20"
       >
-        <div className="flex min-h-full w-full flex-1 flex-col justify-between px-3 py-4 sm:px-8 sm:py-5 lg:px-10 lg:py-6">
-        {/* ─── TOP HERO HEADER ─── */}
-        <header className="flex flex-col items-center shrink-0 w-full">
+        <div className="flex min-h-full w-full flex-1 flex-col justify-between py-4 sm:py-5 lg:py-6">
+        {/* ─── TOP HERO HEADER: TWO STACKED EDGE-TO-EDGE GLASSMORPHISM DISPLAY BLOCKS ─── */}
+        <header className="flex flex-col items-center shrink-0 w-full gap-2.5 sm:gap-3">
           <h1 className="sr-only">MY MICKEY AI</h1>
 
-          {/* Top: Centered Larger Circular My Mickey AI logo + circuit lines */}
+          {/* 1. Top Glass Frame Block (Logo + Glowing Circuit Lines Row) */}
           <div
+            data-overlay-glass-logo-block="true"
             data-overlay-emblem-row="true"
-            className="flex items-center justify-center w-full"
+            className="relative w-full rounded-none border-x-0 border-y border-white/15 bg-black/30 backdrop-blur-md py-3.5 sm:py-4 px-3 sm:px-8 shadow-[0_14px_38px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,240,255,0.12)] overflow-hidden flex items-center justify-center"
           >
+            {/* Top hairline electric wire */}
+            <div
+              className="pointer-events-none absolute top-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/50 to-[#00ff88]/75"
+              aria-hidden="true"
+            />
+            {/* Frosted-glass upper sheen reflection */}
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/[0.06] via-cyan-300/[0.02] to-transparent"
+              aria-hidden="true"
+            />
             <div
               data-overlay-center-logo="true"
-              className="w-full flex items-center justify-center min-w-0"
+              className="relative z-10 w-full flex items-center justify-center min-w-0"
             >
               <CyberMickeyEmblem />
             </div>
+            {/* Bottom hairline accent */}
+            <div
+              className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00ff88]/50 via-cyan-400/35 to-violet-400/50"
+              aria-hidden="true"
+            />
           </div>
 
-          {/* Below Logo: Locked ASCII Art MY MICKEY AI Branding */}
-          <div className="mt-3 sm:mt-4 w-full flex justify-center overflow-hidden py-1">
-            <pre
+          {/* 2. Bottom Glass Frame Block (Locked ASCII Art MY MICKEY AI Row) */}
+          <div
+            data-overlay-glass-brand-block="true"
+            className="relative w-full rounded-none border-x-0 border-y border-white/15 bg-black/30 backdrop-blur-md py-3.5 sm:py-4 px-3 sm:px-8 shadow-[0_14px_38px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,255,136,0.12)] overflow-hidden flex items-center justify-center"
+          >
+            {/* Top hairline electric wire */}
+            <div
+              className="pointer-events-none absolute top-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/70 via-cyan-300/45 to-[#00ff88]/70"
               aria-hidden="true"
-              data-overlay-ascii-header="true"
-              className="m-0 whitespace-pre font-mono font-bold tracking-normal leading-[1.05] text-left bg-gradient-to-r from-[#00f0ff] via-cyan-200 to-[#00ff88] bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(0,240,255,0.28)] select-none"
-              style={{
-                fontFamily:
-                  "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                fontSize: 'clamp(5.2px, 1.44vw, 17px)',
-                fontVariantLigatures: 'none',
-              }}
-            >
-              {MY_MICKEY_ASCII}
-            </pre>
+            />
+            {/* Frosted-glass upper sheen reflection */}
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/[0.06] via-emerald-300/[0.02] to-transparent"
+              aria-hidden="true"
+            />
+            <div className="relative z-10 w-full flex justify-center overflow-hidden py-0.5">
+              <pre
+                aria-hidden="true"
+                data-overlay-ascii-header="true"
+                className="m-0 whitespace-pre font-mono font-bold tracking-normal leading-[1.05] text-left bg-gradient-to-r from-[#00f0ff] via-cyan-200 to-[#00ff88] bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(0,240,255,0.28)] select-none"
+                style={{
+                  fontFamily:
+                    "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  fontSize: 'clamp(5.2px, 1.44vw, 17px)',
+                  fontVariantLigatures: 'none',
+                }}
+              >
+                {MY_MICKEY_ASCII}
+              </pre>
+            </div>
+            {/* Bottom hairline accent */}
+            <div
+              className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00ff88]/55 via-cyan-400/35 to-violet-400/55"
+              aria-hidden="true"
+            />
           </div>
         </header>
 
         {/* ─── MAIN 3-COLUMN FROSTED GLASS TELEMETRY PANELS ─── */}
         <section
           aria-label="Live visitor intelligence"
-          className="my-4 lg:my-5 mx-auto w-full grid grid-cols-1 lg:grid-cols-3 gap-4 xl:gap-5 items-stretch"
+          className="my-4 lg:my-5 px-3 sm:px-8 lg:px-10 mx-auto w-full grid grid-cols-1 lg:grid-cols-3 gap-4 xl:gap-5 items-stretch"
         >
           {panelGroups.map((group, groupIndex) => {
             const theme = PANEL_THEMES[group.theme];
@@ -1627,7 +1663,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         </section>
 
         {/* ─── BOTTOM GLASS STATUS BAR & LAUNCH BUTTON ─── */}
-        <footer className="shrink-0 pt-1">
+        <footer className="shrink-0 pt-1 px-3 sm:px-8 lg:px-10">
           {/* Sleek Smoked Obsidian Status Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-black/25 backdrop-blur-[2px] border border-white/10 px-4 py-2 shadow-[0_10px_24px_rgba(0,0,0,0.45)] text-[10px] tracking-[0.12em] font-mono">
             <div className="flex flex-wrap items-center gap-3">
