@@ -418,9 +418,9 @@ const MY_MICKEY_ASCII = [
 ].join('\n');
 
 const CyberMickeyEmblem: React.FC = () => (
-  <div className="flex items-center justify-center gap-0 w-full max-w-[240px] sm:max-w-[280px] md:max-w-[340px] lg:max-w-[420px]">
+  <div className="flex items-center justify-center gap-0 w-full max-w-[300px] sm:max-w-[380px] md:max-w-[460px] lg:max-w-[560px]">
     {/* Left circuit traces */}
-    <svg viewBox="0 0 140 60" className="h-7 sm:h-11 lg:h-12 flex-1 min-w-[20px] overflow-visible opacity-95" aria-hidden="true">
+    <svg viewBox="0 0 140 60" className="h-10 sm:h-14 lg:h-16 flex-1 min-w-[24px] overflow-visible opacity-95" aria-hidden="true">
       <defs>
         <filter id="circuitPacketGlowL" x="-100%" y="-100%" width="300%" height="300%">
           <feGaussianBlur stdDeviation="1.6" result="blur" />
@@ -476,12 +476,12 @@ const CyberMickeyEmblem: React.FC = () => (
     </svg>
 
     {/* Centerpiece glowing circular Mickey AI mascot coin */}
-    <div className="hud-emblem-breathe relative flex h-11 w-11 sm:h-14 sm:w-14 lg:h-[68px] lg:w-[68px] shrink-0 items-center justify-center mx-1 sm:mx-2">
-      <MickeyCoinIcon size="2xl" showOuterRing={true} spinMode="coin" alt="My Mickey AI" />
+    <div className="hud-emblem-breathe relative flex h-20 w-20 sm:h-24 sm:w-24 lg:h-28 lg:w-28 shrink-0 items-center justify-center mx-2 sm:mx-3">
+      <MickeyCoinIcon size="2xl" showOuterRing={true} spinMode="coin" alt="My Mickey AI" className="!h-full !w-full" />
     </div>
 
     {/* Right circuit traces */}
-    <svg viewBox="0 0 140 60" className="h-7 sm:h-11 lg:h-12 flex-1 min-w-[20px] overflow-visible opacity-95" aria-hidden="true">
+    <svg viewBox="0 0 140 60" className="h-10 sm:h-14 lg:h-16 flex-1 min-w-[24px] overflow-visible opacity-95" aria-hidden="true">
       <defs>
         <filter id="circuitPacketGlowR" x="-100%" y="-100%" width="300%" height="300%">
           <feGaussianBlur stdDeviation="1.6" result="blur" />
@@ -1256,26 +1256,11 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         {/* ─── TOP HERO HEADER ─── */}
         <header className="flex flex-col items-center shrink-0 w-full">
           <h1 className="sr-only">MY MICKEY AI</h1>
-          <div className="w-full flex justify-center overflow-x-auto">
-            <pre
-              aria-hidden="true"
-              data-overlay-ascii-header="true"
-              className="m-0 whitespace-pre font-mono font-bold tracking-normal leading-[1.05] text-left bg-gradient-to-r from-[#00f0ff] via-cyan-200 to-[#00ff88] bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(0,240,255,0.28)] select-none"
-              style={{
-                fontFamily:
-                  "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                fontSize: 'clamp(5.5px, 1.48vw, 17px)',
-                fontVariantLigatures: 'none',
-              }}
-            >
-              {MY_MICKEY_ASCII}
-            </pre>
-          </div>
 
-          {/* Centered Circular My Mickey AI logo + circuit lines */}
+          {/* Top: Centered Larger Circular My Mickey AI logo + circuit lines */}
           <div
             data-overlay-emblem-row="true"
-            className="mt-3 sm:mt-3.5 flex items-center justify-center w-full"
+            className="flex items-center justify-center w-full"
           >
             <div
               data-overlay-center-logo="true"
@@ -1283,6 +1268,23 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
             >
               <CyberMickeyEmblem />
             </div>
+          </div>
+
+          {/* Below Logo: Locked ASCII Art MY MICKEY AI Branding */}
+          <div className="mt-3 sm:mt-4 w-full flex justify-center overflow-hidden py-1">
+            <pre
+              aria-hidden="true"
+              data-overlay-ascii-header="true"
+              className="m-0 whitespace-pre font-mono font-bold tracking-normal leading-[1.05] text-left bg-gradient-to-r from-[#00f0ff] via-cyan-200 to-[#00ff88] bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(0,240,255,0.28)] select-none"
+              style={{
+                fontFamily:
+                  "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                fontSize: 'clamp(5.2px, 1.44vw, 17px)',
+                fontVariantLigatures: 'none',
+              }}
+            >
+              {MY_MICKEY_ASCII}
+            </pre>
           </div>
         </header>
 
