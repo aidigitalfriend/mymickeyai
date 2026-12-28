@@ -3,6 +3,7 @@ import React from 'react';
 export interface GsapHeadingSegment {
   text: string;
   className?: string;
+  breakAfter?: boolean;
 }
 
 /**
@@ -24,11 +25,16 @@ export function GsapHeading({
   hero?: boolean;
   bottom?: boolean;
 }) {
-  const words: Array<{ word: string; className?: string }> = [];
+  const words: Array<{ word: string; className?: string; breakAfter?: boolean }> = [];
   for (const seg of segments) {
-    for (const token of seg.text.trim().split(/\s+/)) {
-      if (token) words.push({ word: token, className: seg.className });
-    }
+    const tokens = seg.text.trim().split(/\s+/).filter(Boolean);
+    tokens.forEach((token, tokenIdx) => {
+      words.push({
+        word: token,
+        className: seg.className,
+        breakAfter: Boolean(seg.breakAfter && tokenIdx === tokens.length - 1),
+      });
+    });
   }
   const fullText = segments.map((s) => s.text).join(' ').replace(/\s+/g, ' ').trim();
   const Tag = as;
@@ -53,7 +59,7 @@ export function GsapHeading({
                 {item.word}
               </span>
             </span>
-            {idx < words.length - 1 ? ' ' : ''}
+            {item.breakAfter ? <br /> : idx < words.length - 1 ? ' ' : ''}
           </React.Fragment>
         ))}
       </span>
