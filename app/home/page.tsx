@@ -310,8 +310,8 @@ export default function HomePage() {
                 </div>
 
                 {/* Compact HUD telemetry strip */}
-                <div className="pt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-white/10 text-left">
-                  <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
+                <div className="pt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-white/10 text-center">
+                  <div className="mx-auto w-full rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 flex flex-col items-center justify-center text-center">
                     <div className="text-[10px] uppercase tracking-[0.16em] text-cyan-400/80">
                       Tool Suite
                     </div>
@@ -319,7 +319,7 @@ export default function HomePage() {
                       64+ Live Tools
                     </div>
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
+                  <div className="mx-auto w-full rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 flex flex-col items-center justify-center text-center">
                     <div className="text-[10px] uppercase tracking-[0.16em] text-violet-400/80">
                       Memory Engine
                     </div>
@@ -327,7 +327,7 @@ export default function HomePage() {
                       Unified Vault
                     </div>
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
+                  <div className="mx-auto w-full rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 flex flex-col items-center justify-center text-center">
                     <div className="text-[10px] uppercase tracking-[0.16em] text-emerald-400/80">
                       Interaction
                     </div>
@@ -335,7 +335,7 @@ export default function HomePage() {
                       Voice + Vision
                     </div>
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
+                  <div className="mx-auto w-full rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 flex flex-col items-center justify-center text-center">
                     <div className="text-[10px] uppercase tracking-[0.16em] text-amber-400/80">
                       Runtime
                     </div>
@@ -355,32 +355,30 @@ export default function HomePage() {
         {/* Overview / Platform Highlights Section */}
         <section aria-labelledby="overview-heading" className="py-10 sm:py-14 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
-                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>SYSTEM OVERVIEW</span>
-                </div>
-                <GsapHeading
-                  as="h2"
-                  id="overview-heading"
-                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em]"
-                  segments={[
-                    {
-                      text: 'Engineered for Speed, Precision & Privacy',
-                      className:
-                        'bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent',
-                    },
-                  ]}
-                />
+            <div className="flex flex-col items-center text-center gap-3 max-w-3xl mx-auto">
+              <div className="inline-flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>SYSTEM OVERVIEW</span>
               </div>
-              <p className="max-w-md text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              <GsapHeading
+                as="h2"
+                id="overview-heading"
+                className="text-2xl sm:text-3xl font-bold tracking-[0.04em] text-center"
+                segments={[
+                  {
+                    text: 'Engineered for Speed, Precision & Privacy',
+                    className:
+                      'bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent',
+                  },
+                ]}
+              />
+              <p className="max-w-xl text-xs sm:text-sm text-zinc-300 leading-relaxed text-center">
                 Every subsystem is built to feel immediate—zero bloated menus, strict privacy
                 defaults, and real execution behind every panel.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 justify-items-center">
               {OVERVIEW_CARDS.map((item, idx) => {
                 const Icon = item.icon;
                 return (
@@ -388,26 +386,24 @@ export default function HomePage() {
                     key={item.title}
                     accent={item.accent as GateAccent}
                     revealVariant={getRevealVariant(idx)}
-                    className="h-full"
+                    className="mx-auto w-full h-full"
                   >
                   <article
-                    className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col"
+                    className="h-full w-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col items-center text-center"
                   >
                     <div
                       className={`h-[1px] w-full bg-gradient-to-r ${item.wireClass}`}
                       aria-hidden="true"
                     />
-                    <div className="p-5 flex-1 flex flex-col gap-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div
-                          className={`h-9 w-9 rounded-lg border flex items-center justify-center ${item.iconClass}`}
-                        >
-                          <Icon className="h-4 w-4" aria-hidden="true" />
-                        </div>
-                        <span className={`text-[9.5px] font-bold uppercase tracking-[0.18em] ${item.tagClass}`}>
-                          {item.tag}
-                        </span>
+                    <div className="p-5 flex-1 w-full flex flex-col items-center justify-center text-center gap-3">
+                      <div
+                        className={`h-10 w-10 rounded-xl border flex items-center justify-center ${item.iconClass}`}
+                      >
+                        <Icon className="h-4 w-4" aria-hidden="true" />
                       </div>
+                      <span className={`text-[9.5px] font-bold uppercase tracking-[0.18em] ${item.tagClass}`}>
+                        {item.tag}
+                      </span>
 
                       <h3 className={`text-sm sm:text-base font-bold tracking-[0.02em] ${item.titleClass}`}>
                         {item.title}
@@ -428,17 +424,17 @@ export default function HomePage() {
         {/* Tools Hub Showcase Section */}
         <section id="tools" aria-labelledby="tools-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
-            <GsapGateWrap accent="emerald">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+            <GsapGateWrap accent="emerald" className="mx-auto w-full">
+            <div className="flex flex-col items-center justify-center text-center gap-4 border-b border-white/10 pb-6 px-4 pt-2">
+              <div className="space-y-2.5 flex flex-col items-center text-center max-w-2xl mx-auto">
+                <div className="inline-flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
                   <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>LIVE TOOLS HUB</span>
                 </div>
                 <GsapHeading
                   as="h2"
                   id="tools-heading"
-                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em]"
+                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] text-center"
                   segments={[
                     {
                       text: 'Real Diagnostics, Intel & Developer Utilities',
@@ -447,7 +443,7 @@ export default function HomePage() {
                     },
                   ]}
                 />
-                <p className="max-w-2xl text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                <p className="max-w-2xl text-xs sm:text-sm text-zinc-300 leading-relaxed text-center">
                   Run tools directly from the Tools Hub panel or let Mickey AI invoke them
                   automatically during chat—no mock output, no local setup needed.
                 </p>
@@ -456,7 +452,7 @@ export default function HomePage() {
               <Link
                 href="/mint?panel=tools"
                 data-track="home_open_tools"
-                className="inline-flex items-center gap-2 self-start md:self-auto px-4 py-2.5 rounded-xl border border-emerald-400/45 bg-emerald-950/25 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200 hover:border-emerald-300 hover:text-white transition-all shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-emerald-400/45 bg-emerald-950/25 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200 hover:border-emerald-300 hover:text-white transition-all shrink-0"
               >
                 <span>Open Tools in App</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -464,7 +460,7 @@ export default function HomePage() {
             </div>
             </GsapGateWrap>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 justify-items-center">
               {TOOLS_CATEGORIES.map((cat, idx) => {
                 const Icon = cat.icon;
                 const toolAccents: GateAccent[] = ['cyan', 'amber', 'emerald', 'violet'];
@@ -473,10 +469,10 @@ export default function HomePage() {
                     key={cat.title}
                     accent={toolAccents[idx % toolAccents.length]}
                     revealVariant={getRevealVariant(4 + idx)}
-                    className="h-full"
+                    className="mx-auto w-full h-full"
                   >
                   <article
-                    className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                    className="h-full w-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col items-center justify-between text-center"
                   >
                     <div
                       className={`h-[1px] w-full bg-gradient-to-r ${cat.wireClass}`}
@@ -491,18 +487,17 @@ export default function HomePage() {
                       aria-hidden="true"
                     />
 
-                    <div className="p-6 space-y-4">
-                      <div className="flex items-center justify-between gap-3">
+                    <div className="p-6 w-full flex-1 flex flex-col items-center justify-center text-center space-y-4">
+                      <div className="flex items-center justify-center gap-2">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[9.5px] font-bold uppercase tracking-[0.18em] ${cat.badgeClass}`}
+                          className={`inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full border text-[9.5px] font-bold uppercase tracking-[0.18em] ${cat.badgeClass}`}
                         >
                           <Icon className="h-3 w-3" aria-hidden="true" />
                           <span>{cat.badge}</span>
                         </span>
-                        <Globe className="h-4 w-4 text-slate-600" aria-hidden="true" />
                       </div>
 
-                      <div className="space-y-2">
+                      <div className="space-y-2 max-w-lg mx-auto">
                         <h3 className={`text-base sm:text-lg font-bold ${cat.titleClass}`}>
                           {cat.title}
                         </h3>
@@ -511,7 +506,7 @@ export default function HomePage() {
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap gap-2 pt-1">
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                         {cat.chips.map((chip) => (
                           <span
                             key={chip}
@@ -533,17 +528,17 @@ export default function HomePage() {
         {/* AI Lab Showcase Section */}
         <section id="lab" aria-labelledby="lab-heading" className="scroll-mt-24 py-12 sm:py-16 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-8">
-            <GsapGateWrap accent="violet">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-300">
+            <GsapGateWrap accent="violet" className="mx-auto w-full">
+            <div className="flex flex-col items-center justify-center text-center gap-4 border-b border-white/10 pb-6 px-4 pt-2">
+              <div className="space-y-2.5 flex flex-col items-center text-center max-w-2xl mx-auto">
+                <div className="inline-flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-300">
                   <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>EXPERIMENTAL STUDIO // AI LAB</span>
                 </div>
                 <GsapHeading
                   as="h2"
                   id="lab-heading"
-                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em]"
+                  className="text-2xl sm:text-3xl font-bold tracking-[0.04em] text-center"
                   segments={[
                     {
                       text: 'Create, Explore & Experiment Beyond Standard Chat',
@@ -552,7 +547,7 @@ export default function HomePage() {
                     },
                   ]}
                 />
-                <p className="max-w-2xl text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                <p className="max-w-2xl text-xs sm:text-sm text-zinc-300 leading-relaxed text-center">
                   Step into dedicated creative and research modules engineered right inside the
                   My Mickey AI interface.
                 </p>
@@ -561,7 +556,7 @@ export default function HomePage() {
               <Link
                 href="/mint?panel=lab"
                 data-track="home_open_lab"
-                className="inline-flex items-center gap-2 self-start md:self-auto px-4 py-2.5 rounded-xl border border-violet-400/45 bg-violet-950/25 text-[11px] font-bold uppercase tracking-[0.16em] text-violet-200 hover:border-violet-300 hover:text-white transition-all shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-violet-400/45 bg-violet-950/25 text-[11px] font-bold uppercase tracking-[0.16em] text-violet-200 hover:border-violet-300 hover:text-white transition-all shrink-0"
               >
                 <span>Enter AI Lab</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -569,7 +564,7 @@ export default function HomePage() {
             </div>
             </GsapGateWrap>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 justify-items-center">
               {LAB_MODULES.map((mod, idx) => {
                 const Icon = mod.icon;
                 const labAccents: GateAccent[] = ['cyan', 'violet', 'emerald'];
@@ -578,23 +573,23 @@ export default function HomePage() {
                     key={mod.code}
                     accent={labAccents[idx % labAccents.length]}
                     revealVariant={getRevealVariant(8 + idx)}
-                    className="h-full"
+                    className="mx-auto w-full h-full"
                   >
                   <article
-                    className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                    className="h-full w-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col items-center justify-between text-center"
                   >
                     <div
                       className={`h-[1px] w-full bg-gradient-to-r ${mod.wireClass}`}
                       aria-hidden="true"
                     />
-                    <div className="p-6 space-y-4">
-                      <div className="flex items-center justify-between">
+                    <div className="p-6 w-full flex-1 flex flex-col items-center justify-center text-center space-y-4">
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <Icon className={`h-6 w-6 ${mod.accentText}`} aria-hidden="true" />
                         <span
                           className={`text-[10px] font-bold uppercase tracking-[0.2em] ${mod.accentText}`}
                         >
                           {mod.code}
                         </span>
-                        <Icon className={`h-5 w-5 ${mod.accentText}`} aria-hidden="true" />
                       </div>
 
                       <div className="space-y-2">
@@ -606,11 +601,11 @@ export default function HomePage() {
                         </p>
                       </div>
 
-                      <ul className="space-y-2 pt-2 border-t border-white/10">
+                      <ul className="w-full space-y-2 pt-3 border-t border-white/10 flex flex-col items-center">
                         {mod.highlights.map((point) => (
                           <li
                             key={point}
-                            className="flex items-center gap-2 text-[11px] text-slate-300"
+                            className="flex items-center justify-center gap-2 text-[11px] text-slate-300"
                           >
                             <span
                               className="h-1.5 w-1.5 rounded-full bg-cyan-300 shrink-0"
@@ -633,12 +628,12 @@ export default function HomePage() {
         <section className="py-8 sm:py-12 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl space-y-6">
               {/* 1. Pricing & Plans Preview + 2. About Digital Friend Zone Preview */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <GsapGateWrap accent="cyan" revealVariant={getRevealVariant(11)} className="h-full">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 justify-items-center">
+                <GsapGateWrap accent="cyan" revealVariant={getRevealVariant(11)} className="mx-auto w-full h-full">
                 <article
                   id="pricing-preview"
                   aria-labelledby="pricing-preview-heading"
-                  className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                  className="h-full w-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col items-center justify-between text-center"
                 >
                   <div
                     className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/85 via-emerald-400/55 to-transparent"
@@ -648,28 +643,28 @@ export default function HomePage() {
                     className="pointer-events-none absolute top-[1px] left-0 h-3 w-3 border-t border-l border-cyan-400/75"
                     aria-hidden="true"
                   />
-                  <div className="p-6 sm:p-7 space-y-4">
-                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                  <div className="p-6 sm:p-7 w-full flex flex-col items-center text-center space-y-4">
+                    <div className="inline-flex items-center justify-center gap-2 px-2.5 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                       <CreditCard className="h-3 w-3" aria-hidden="true" />
                       <span>PRICING &amp; PLANS // 7-DAY FREE TRIAL</span>
                     </div>
                     <GsapHeading
                       as="h2"
                       id="pricing-preview-heading"
-                      className="text-xl sm:text-2xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.24)]"
+                      className="text-xl sm:text-2xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.24)] text-center"
                       segments={[{ text: 'Flexible Plans Built for Everyday Edge AI' }]}
                     />
-                    <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
+                    <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed max-w-lg mx-auto">
                       Start with a full-access 7-day free trial and pick the billing cycle that fits
                       your pace — 1 Month ($99), 3 Months ($199), 6 Months ($249), or Best-Value
                       Annual ($299 USD) with transparent management anytime.
                     </p>
                   </div>
-                  <div className="px-6 sm:px-7 pb-6 sm:pb-7">
+                  <div className="px-6 sm:px-7 pb-6 sm:pb-7 flex justify-center w-full">
                     <Link
                       href="/pricing"
                       data-track="home_preview_pricing"
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-cyan-400/55 bg-cyan-950/35 text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-100 hover:border-cyan-300 hover:bg-cyan-500/20 hover:text-white transition-all"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-cyan-400/55 bg-cyan-950/35 text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-100 hover:border-cyan-300 hover:bg-cyan-500/20 hover:text-white transition-all"
                     >
                       <span>View Pricing &amp; Plans</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -678,11 +673,11 @@ export default function HomePage() {
                 </article>
                 </GsapGateWrap>
 
-                <GsapGateWrap accent="violet" revealVariant={getRevealVariant(12)} className="h-full">
+                <GsapGateWrap accent="violet" revealVariant={getRevealVariant(12)} className="mx-auto w-full h-full">
                 <article
                   id="about-preview"
                   aria-labelledby="about-preview-heading"
-                  className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-violet-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                  className="h-full w-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-violet-400/25 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col items-center justify-between text-center"
                 >
                   <div
                     className="h-[1px] w-full bg-gradient-to-r from-violet-400/85 via-cyan-400/55 to-transparent"
@@ -692,29 +687,29 @@ export default function HomePage() {
                     className="pointer-events-none absolute top-[1px] left-0 h-3 w-3 border-t border-l border-violet-400/75"
                     aria-hidden="true"
                   />
-                  <div className="p-6 sm:p-7 space-y-4">
-                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-violet-400/35 bg-black/25 text-[9.5px] font-bold uppercase tracking-[0.2em] text-violet-300">
+                  <div className="p-6 sm:p-7 w-full flex flex-col items-center text-center space-y-4">
+                    <div className="inline-flex items-center justify-center gap-2 px-2.5 py-1 rounded-full border border-violet-400/35 bg-black/25 text-[9.5px] font-bold uppercase tracking-[0.2em] text-violet-300">
                       <Building2 className="h-3 w-3" aria-hidden="true" />
                       <span>ABOUT MY MICKEY AI // DIGITAL FRIEND ZONE</span>
                     </div>
                     <GsapHeading
                       as="h2"
                       id="about-preview-heading"
-                      className="text-xl sm:text-2xl font-bold text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.24)]"
+                      className="text-xl sm:text-2xl font-bold text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.24)] text-center"
                       segments={[{ text: '12 Years of Crafting Practical, Human-First AI' }]}
                     />
-                    <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
+                    <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed max-w-lg mx-auto">
                       Built on Digital Friend Zone&rsquo;s 12-year legacy of shipping dependable
                       digital products, My Mickey AI strips away complexity to deliver fast,
                       private intelligence, real diagnostic tools, and voice workflows you can rely
                       on every day.
                     </p>
                   </div>
-                  <div className="px-6 sm:px-7 pb-6 sm:pb-7">
+                  <div className="px-6 sm:px-7 pb-6 sm:pb-7 flex justify-center w-full">
                     <Link
                       href="/mint"
                       data-track="home_preview_about"
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-violet-400/55 bg-violet-950/35 text-[11px] font-bold uppercase tracking-[0.16em] text-violet-100 hover:border-violet-300 hover:bg-violet-500/20 hover:text-white transition-all"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-violet-400/55 bg-violet-950/35 text-[11px] font-bold uppercase tracking-[0.16em] text-violet-100 hover:border-violet-300 hover:bg-violet-500/20 hover:text-white transition-all"
                     >
                       <span>Launch Workspace</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -725,18 +720,18 @@ export default function HomePage() {
               </div>
 
               {/* 3. Privacy Policy + 4. Terms of Service + 5. Account & Data Control */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                <GsapGateWrap accent="emerald" revealVariant={getRevealVariant(13)} bottom className="h-full">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5 justify-items-center">
+                <GsapGateWrap accent="emerald" revealVariant={getRevealVariant(13)} bottom className="mx-auto w-full h-full">
                 <article
                   aria-labelledby="privacy-preview-heading"
-                  className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                  className="h-full w-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col items-center justify-between text-center"
                 >
                   <div
                     className="h-[1px] w-full bg-gradient-to-r from-[#00ff88]/80 via-emerald-400/40 to-transparent"
                     aria-hidden="true"
                   />
-                  <div className="p-6 space-y-3">
-                    <div className="inline-flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+                  <div className="p-6 w-full flex flex-col items-center text-center space-y-3">
+                    <div className="inline-flex items-center justify-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-emerald-300">
                       <Lock className="h-3 w-3" aria-hidden="true" />
                       <span>DATA PROTECTION</span>
                     </div>
@@ -752,11 +747,11 @@ export default function HomePage() {
                       session.
                     </p>
                   </div>
-                  <div className="px-6 pb-6">
+                  <div className="px-6 pb-6 flex justify-center w-full">
                     <Link
                       href="/privacy"
                       data-track="home_preview_privacy"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-400/45 bg-emerald-950/25 text-[10.5px] font-bold uppercase tracking-[0.15em] text-emerald-200 hover:border-emerald-300 hover:text-white transition-all"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-400/45 bg-emerald-950/25 text-[10.5px] font-bold uppercase tracking-[0.15em] text-emerald-200 hover:border-emerald-300 hover:text-white transition-all"
                     >
                       <span>Read Privacy Policy</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -765,17 +760,17 @@ export default function HomePage() {
                 </article>
                 </GsapGateWrap>
 
-                <GsapGateWrap accent="cyan" revealVariant={getRevealVariant(14)} bottom className="h-full">
+                <GsapGateWrap accent="cyan" revealVariant={getRevealVariant(14)} bottom className="mx-auto w-full h-full">
                 <article
                   aria-labelledby="terms-preview-heading"
-                  className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                  className="h-full w-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col items-center justify-between text-center"
                 >
                   <div
                     className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-sky-400/40 to-transparent"
                     aria-hidden="true"
                   />
-                  <div className="p-6 space-y-3">
-                    <div className="inline-flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                  <div className="p-6 w-full flex flex-col items-center text-center space-y-3">
+                    <div className="inline-flex items-center justify-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                       <FileText className="h-3 w-3" aria-hidden="true" />
                       <span>FAIR USE &amp; TERMS</span>
                     </div>
@@ -791,11 +786,11 @@ export default function HomePage() {
                       operates.
                     </p>
                   </div>
-                  <div className="px-6 pb-6">
+                  <div className="px-6 pb-6 flex justify-center w-full">
                     <Link
                       href="/terms"
                       data-track="home_preview_terms"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-cyan-400/45 bg-cyan-950/25 text-[10.5px] font-bold uppercase tracking-[0.15em] text-cyan-200 hover:border-cyan-300 hover:text-white transition-all"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-cyan-400/45 bg-cyan-950/25 text-[10.5px] font-bold uppercase tracking-[0.15em] text-cyan-200 hover:border-cyan-300 hover:text-white transition-all"
                     >
                       <span>Read Terms of Service</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -804,17 +799,17 @@ export default function HomePage() {
                 </article>
                 </GsapGateWrap>
 
-                <GsapGateWrap accent="amber" revealVariant={getRevealVariant(15)} bottom className="h-full">
+                <GsapGateWrap accent="amber" revealVariant={getRevealVariant(15)} bottom className="mx-auto w-full h-full">
                 <article
                   aria-labelledby="data-control-preview-heading"
-                  className="h-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col justify-between"
+                  className="h-full w-full relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col items-center justify-between text-center"
                 >
                   <div
                     className="h-[1px] w-full bg-gradient-to-r from-amber-400/80 via-rose-400/50 to-transparent"
                     aria-hidden="true"
                   />
-                  <div className="p-6 space-y-3">
-                    <div className="inline-flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-amber-300">
+                  <div className="p-6 w-full flex flex-col items-center text-center space-y-3">
+                    <div className="inline-flex items-center justify-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.2em] text-amber-300">
                       <Trash2 className="h-3 w-3" aria-hidden="true" />
                       <span>SELF-SERVE CONTROL</span>
                     </div>
@@ -829,11 +824,11 @@ export default function HomePage() {
                       sessions, memory vault, and chat records anytime with one self-serve request.
                     </p>
                   </div>
-                  <div className="px-6 pb-6">
+                  <div className="px-6 pb-6 flex justify-center w-full">
                     <Link
                       href="/delete-account"
                       data-track="home_preview_delete_account"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-400/45 bg-amber-950/25 text-[10.5px] font-bold uppercase tracking-[0.15em] text-amber-200 hover:border-amber-300 hover:text-white transition-all"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-400/45 bg-amber-950/25 text-[10.5px] font-bold uppercase tracking-[0.15em] text-amber-200 hover:border-amber-300 hover:text-white transition-all"
                     >
                       <span>Manage Data</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -848,30 +843,30 @@ export default function HomePage() {
         {/* Bottom Launch Callout */}
         <section className="pt-2 pb-14 px-4 sm:px-6">
           <div className="mx-auto max-w-6xl">
-            <GsapGateWrap accent="cyan" revealVariant={getRevealVariant(16)} bottom>
-            <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 overflow-hidden">
+            <GsapGateWrap accent="cyan" revealVariant={getRevealVariant(16)} bottom className="mx-auto w-full">
+            <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 p-6 sm:p-8 flex flex-col items-center justify-center text-center gap-5 overflow-hidden">
               <div
                 className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/80"
                 aria-hidden="true"
               />
-              <div className="space-y-1.5">
+              <div className="space-y-2 flex flex-col items-center text-center max-w-2xl mx-auto">
                 <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   READY WHEN YOU ARE
                 </div>
                 <GsapHeading
                   as="h3"
                   bottom
-                  className="text-lg sm:text-xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.22)]"
+                  className="text-lg sm:text-xl font-bold text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.22)] text-center"
                   segments={[{ text: 'Start using My Mickey AI immediately—no account gate required.' }]}
                 />
-                <p className="text-xs sm:text-sm text-zinc-300">
+                <p className="text-xs sm:text-sm text-zinc-300 text-center">
                   Jump straight into the live chat workspace, Tools Hub, AI Lab, and voice overlay.
                 </p>
               </div>
               <Link
                 href="/mint"
                 data-track="home_footer_launch_app"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-cyan-400/60 bg-[#042334] text-xs font-bold uppercase tracking-[0.16em] text-cyan-100 hover:border-cyan-300 hover:text-white shadow-[0_0_20px_rgba(0,240,255,0.2)] transition-all shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-cyan-400/60 bg-[#042334] text-xs font-bold uppercase tracking-[0.16em] text-cyan-100 hover:border-cyan-300 hover:text-white shadow-[0_0_20px_rgba(0,240,255,0.2)] transition-all shrink-0"
               >
                 <span>Launch My Mickey AI</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />

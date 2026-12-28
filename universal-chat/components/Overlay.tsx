@@ -687,7 +687,10 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
   const [health, setHealth] = useState<HealthCheckStatus>(initialHealthStatus);
   const [diagnostics, setDiagnostics] = useState<LocalDiagnostics | null>(null);
   const [sections, setSections] = useState<VisitorSection[]>([]);
-  const [visibleSectionCount, setVisibleSectionCount] = useState(0);
+  const [typingCursor, setTypingCursor] = useState<{ cardIndex: number; charOffset: number }>({
+    cardIndex: 0,
+    charOffset: 0,
+  });
   const [sequenceComplete, setSequenceComplete] = useState(false);
   const [localDate, setLocalDate] = useState<Date | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -714,7 +717,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
     setDiagnostics(initialDiagnostics);
     if (refreshTick === 0) {
       setSections([]);
-      setVisibleSectionCount(0);
+      setTypingCursor({ cardIndex: 0, charOffset: 0 });
       setSequenceComplete(false);
     }
     setLocalDate(new Date());
@@ -848,22 +851,52 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
     };
   }, [active, refreshTick]);
 
+  // Slow, sequential typewriter engine across all 9 overlay telemetry cards (zero layout shift + reduced-motion safe)
   useEffect(() => {
     if (!active || sections.length === 0) return;
 
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced) {
+      setTypingCursor({ cardIndex: sections.length, charOffset: 9999 });
+      setSequenceComplete(true);
+      return;
+    }
+
     let cancelled = false;
-    const reveal = async () => {
-      setVisibleSectionCount(0);
+    const sleep = (ms: number) => new Promise<void>(resolve => { window.setTimeout(resolve, ms); });
+
+    const runTypewriter = async () => {
       setSequenceComplete(false);
-      for (let i = 1; i <= sections.length; i += 1) {
+      setTypingCursor({ cardIndex: 0, charOffset: 0 });
+
+      for (let i = 0; i < sections.length; i += 1) {
         if (cancelled) return;
-        setVisibleSectionCount(i);
-        await new Promise(resolve => window.setTimeout(resolve, 95));
+        const sec = sections[i];
+        const totalChars =
+          (sec.value?.length || 0) +
+          (sec.detail?.length || 0) +
+          (sec.extra?.length || 0);
+
+        for (let c = 1; c <= totalChars; c += 1) {
+          if (cancelled) return;
+          setTypingCursor({ cardIndex: i, charOffset: c });
+          await sleep(28);
+        }
+        // Brief readable pause before starting the next card in sequence
+        await sleep(140);
       }
-      if (!cancelled) setSequenceComplete(true);
+
+      if (!cancelled) {
+        setTypingCursor({ cardIndex: sections.length, charOffset: 9999 });
+        setSequenceComplete(true);
+      }
     };
 
-    void reveal();
+    void runTypewriter();
     return () => { cancelled = true; };
   }, [active, sections.length]);
 
@@ -1043,6 +1076,11 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           0%, 100% { box-shadow: 0 0 16px rgba(0,240,255,0.18), 0 0 12px rgba(168,85,247,0.1), inset 0 1px 0 rgba(0,240,255,0.22); }
           50% { box-shadow: 0 0 26px rgba(0,240,255,0.32), 0 0 18px rgba(168,85,247,0.2), inset 0 1px 0 rgba(0,240,255,0.36); }
         }
+        @keyframes hudTypeCursor {
+          0%, 49% { opacity: 1; }
+          50%, 100% { opacity: 0.15; }
+        }
+        .hud-type-cursor { animation: hudTypeCursor 0.85s steps(1, end) infinite; }
 
         .hud-orb-float { animation: hudOrbFloat 11s ease-in-out infinite; }
         .hud-signal-bar { animation: hudSignalBar 2.4s ease-in-out infinite; }
@@ -1232,14 +1270,14 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         {/* ─── MAIN 3-COLUMN FROSTED GLASS TELEMETRY PANELS ─── */}
         <section
           aria-label="Live visitor intelligence"
-          className="my-4 lg:my-5 grid grid-cols-1 lg:grid-cols-3 gap-4 xl:gap-5 items-stretch"
+          className="my-4 lg:my-5 mx-auto w-full grid grid-cols-1 lg:grid-cols-3 gap-4 xl:gap-5 items-stretch"
         >
           {panelGroups.map((group, groupIndex) => {
             const theme = PANEL_THEMES[group.theme];
             return (
               <div
                 key={group.title}
-                className="relative rounded-2xl flex flex-col overflow-hidden border border-white/10 bg-black/15 backdrop-blur-[2px] shadow-[0_14px_42px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]"
+                className="relative mx-auto w-full rounded-2xl flex flex-col overflow-hidden border border-white/10 bg-black/15 backdrop-blur-[2px] shadow-[0_14px_42px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]"
               >
                 {/* Subtle animated top-border light sweep */}
                 <span
@@ -1259,8 +1297,8 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                     aria-hidden="true"
                   />
 
-                  {/* Panel Header */}
-                  <div className="relative mb-3 pb-2 border-b border-white/10">
+                  {/* Panel Header (Strictly Centered) */}
+                  <div className="relative mb-3 pb-2 border-b border-white/10 text-center">
                     <h2 className={`text-[10.5px] sm:text-[11px] font-semibold tracking-[0.16em] uppercase font-mono ${theme.headerText}`}>
                       {group.title}
                     </h2>
@@ -1273,97 +1311,180 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                     </span>
                   </div>
 
-                  {/* 3 Stacked Clear Glass Sub-cards */}
+                  {/* 3 Stacked Clear Glass Sub-cards (Centered + Zero-Shift Sequential Typewriter) */}
                   <div className="relative flex flex-1 flex-col gap-2.5 justify-between">
                     {group.items.map(({ section, index }) => {
-                      const isVisible = index < visibleSectionCount || sequenceComplete;
+                      const isDone = sequenceComplete || index < typingCursor.cardIndex;
+                      const isTyping = !sequenceComplete && index === typingCursor.cardIndex;
+                      const hasStarted = isDone || isTyping;
+
+                      const fullValue = section.id === 'local-time' ? liveTime : section.value;
+                      const fullDetail = section.id === 'local-time' ? (liveDateLabel || section.detail) : section.detail;
+                      const fullExtra = section.id === 'local-time' ? (section.extra || timezone) : (section.extra || '');
+
+                      const offset = isDone ? 99999 : isTyping ? typingCursor.charOffset : 0;
+                      const valLen = fullValue.length;
+                      const detLen = fullDetail.length;
+
+                      const shownValue = isDone ? fullValue : fullValue.slice(0, Math.min(offset, valLen));
+                      const shownDetail = isDone
+                        ? fullDetail
+                        : fullDetail.slice(0, Math.max(0, Math.min(offset - valLen, detLen)));
+                      const shownExtra = isDone
+                        ? fullExtra
+                        : fullExtra.slice(0, Math.max(0, offset - valLen - detLen));
+
+                      const cursorOnValue = isTyping && offset <= valLen;
+                      const cursorOnDetail = isTyping && offset > valLen && offset <= valLen + detLen;
+                      const cursorOnExtra = isTyping && Boolean(fullExtra) && offset > valLen + detLen;
+
+                      const cursorEl = (
+                        <span
+                          className="hud-type-cursor inline-block ml-0.5 text-[#00f0ff] font-normal"
+                          aria-hidden="true"
+                        >
+                          ▍
+                        </span>
+                      );
+
+                      const renderReservedLine = (
+                        fullText: string,
+                        shownText: string,
+                        showCursor: boolean,
+                        className: string,
+                        prefix?: React.ReactNode,
+                      ) => (
+                        <div className="grid justify-items-center w-full">
+                          <div
+                            aria-hidden="true"
+                            className={`[grid-area:1/1] invisible select-none pointer-events-none ${className}`}
+                          >
+                            {prefix}
+                            {fullText || '\u00A0'}
+                          </div>
+                          <div className={`[grid-area:1/1] ${className}`}>
+                            {shownText ? prefix : null}
+                            {shownText}
+                            {showCursor ? cursorEl : null}
+                          </div>
+                        </div>
+                      );
+
                       return (
                         <div
                           key={section.id}
-                          className={`rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 shadow-[0_6px_18px_rgba(0,0,0,0.22)] transition-all duration-300 ${
-                            isVisible ? 'opacity-100 translate-y-0' : 'opacity-20 translate-y-1'
+                          className={`mx-auto w-full rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 shadow-[0_6px_18px_rgba(0,0,0,0.22)] transition-all duration-300 flex flex-col items-center justify-center text-center ${
+                            hasStarted ? 'opacity-100 translate-y-0' : 'opacity-35 translate-y-0.5'
                           }`}
                         >
-                          {/* Row Label */}
-                          <div className={`flex items-center gap-2 text-[9.5px] uppercase tracking-[0.14em] ${theme.rowIconText} mb-1.5 font-mono font-semibold`}>
+                          {/* Row Label (Centered) */}
+                          <div className={`flex items-center justify-center gap-2 text-[9.5px] uppercase tracking-[0.14em] ${theme.rowIconText} mb-2 font-mono font-semibold`}>
                             <section.Icon size={13} className={`${theme.rowIconText} shrink-0`} strokeWidth={1.75} aria-hidden="true" />
                             <span>{section.label}</span>
                           </div>
 
-                          {/* Custom rich content matching reference layout */}
+                          {/* Custom centered rich content */}
                           {section.id === 'local-time' ? (
-                            <div className="flex items-center gap-3.5">
+                            <div className="flex flex-col items-center justify-center gap-2 w-full">
                               <AnalogClock date={localDate} />
-                              <div className="min-w-0">
-                                <div className="text-lg sm:text-xl font-bold tracking-wider text-[#e2e8f0] tabular-nums leading-tight font-mono">
-                                  {liveTime}
-                                </div>
-                                <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                                  {liveDateLabel || section.detail}
-                                </div>
-                                <div className="text-[10px] text-[#64748b] truncate">
-                                  {section.extra || timezone}
-                                </div>
+                              <div className="min-w-0 w-full flex flex-col items-center">
+                                {renderReservedLine(
+                                  fullValue,
+                                  shownValue,
+                                  cursorOnValue,
+                                  'text-lg sm:text-xl font-bold tracking-wider text-[#e2e8f0] tabular-nums leading-tight font-mono',
+                                )}
+                                {renderReservedLine(
+                                  fullDetail,
+                                  shownDetail,
+                                  cursorOnDetail,
+                                  'text-[11px] text-slate-400 mt-0.5',
+                                )}
+                                {renderReservedLine(
+                                  fullExtra,
+                                  shownExtra,
+                                  cursorOnExtra,
+                                  'text-[10px] text-[#64748b]',
+                                )}
                               </div>
                             </div>
                           ) : section.id === 'language-viewport' ? (
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="text-sm font-semibold text-[#e2e8f0] truncate">
-                                  {section.value}
-                                </div>
-                                <div className="text-[11px] text-[#64748b] mt-0.5 truncate tabular-nums">
-                                  {section.detail}
-                                </div>
-                              </div>
+                            <div className="flex flex-col items-center justify-center gap-2 w-full">
                               <ViewportMiniGraphic />
+                              <div className="min-w-0 w-full flex flex-col items-center">
+                                {renderReservedLine(
+                                  fullValue,
+                                  shownValue,
+                                  cursorOnValue,
+                                  'text-sm font-semibold text-[#e2e8f0] break-words',
+                                )}
+                                {renderReservedLine(
+                                  fullDetail,
+                                  shownDetail,
+                                  cursorOnDetail,
+                                  'text-[11px] text-[#64748b] mt-0.5 tabular-nums',
+                                )}
+                              </div>
                             </div>
                           ) : section.id === 'geo-location' ? (
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-col items-center justify-center gap-2 w-full">
                               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-cyan-500/30 bg-[#040d15] shadow-[inset_0_1px_0_rgba(0,240,255,0.14)]">
                                 <MapPin size={16} className="text-[#00f0ff]" aria-hidden="true" />
                               </div>
-                              <div className="min-w-0">
-                                <div className="text-sm font-semibold text-[#e2e8f0] leading-snug break-words">
-                                  {section.flag && <span className="mr-1.5">{section.flag}</span>}
-                                  {section.value}
-                                </div>
-                                <div className="text-[11px] text-[#64748b] mt-0.5 truncate">
-                                  {section.detail}
-                                </div>
+                              <div className="min-w-0 w-full flex flex-col items-center">
+                                {renderReservedLine(
+                                  fullValue,
+                                  shownValue,
+                                  cursorOnValue,
+                                  'text-sm font-semibold text-[#e2e8f0] leading-snug break-words',
+                                  section.flag ? <span className="mr-1.5">{section.flag}</span> : undefined,
+                                )}
+                                {renderReservedLine(
+                                  fullDetail,
+                                  shownDetail,
+                                  cursorOnDetail,
+                                  'text-[11px] text-[#64748b] mt-0.5',
+                                )}
                               </div>
                             </div>
                           ) : section.id === 'browser-device' ? (
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700/70 bg-[#04080f] shadow-[inset_0_1px_0_rgba(148,163,184,0.08)]">
-                                  <Monitor size={15} className="text-cyan-400" aria-hidden="true" />
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="text-sm font-semibold text-[#e2e8f0] truncate">
-                                    {section.value}
-                                  </div>
-                                  <div className="text-[11px] text-[#64748b] mt-0.5 truncate">
-                                    {section.detail}
-                                  </div>
-                                </div>
-                              </div>
+                            <div className="flex flex-col items-center justify-center gap-2 w-full">
                               <BrowserOsBadges
                                 os={diagnostics?.operatingSystem || ''}
                                 browser={diagnostics?.browser || ''}
                               />
+                              <div className="min-w-0 w-full flex flex-col items-center">
+                                {renderReservedLine(
+                                  fullValue,
+                                  shownValue,
+                                  cursorOnValue,
+                                  'text-sm font-semibold text-[#e2e8f0]',
+                                )}
+                                {renderReservedLine(
+                                  fullDetail,
+                                  shownDetail,
+                                  cursorOnDetail,
+                                  'text-[11px] text-[#64748b] mt-0.5',
+                                )}
+                              </div>
                             </div>
                           ) : section.id === 'connection' ? (
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="text-sm font-semibold text-[#e2e8f0] truncate tabular-nums">
-                                  {section.value}
-                                </div>
-                                <div className="text-[11px] text-[#64748b] mt-0.5 truncate">
-                                  {section.detail}
-                                </div>
+                            <div className="flex flex-col items-center justify-center gap-2 w-full">
+                              <div className="min-w-0 w-full flex flex-col items-center">
+                                {renderReservedLine(
+                                  fullValue,
+                                  shownValue,
+                                  cursorOnValue,
+                                  'text-sm font-semibold text-[#e2e8f0] tabular-nums',
+                                )}
+                                {renderReservedLine(
+                                  fullDetail,
+                                  shownDetail,
+                                  cursorOnDetail,
+                                  'text-[11px] text-[#64748b] mt-0.5',
+                                )}
                               </div>
-                              <div className="flex flex-col items-end shrink-0 gap-1 w-24">
+                              <div className="flex flex-col items-center gap-1 w-28">
                                 <div className="h-2 w-full rounded-full bg-[#020408] overflow-hidden border border-slate-800/90 p-[1px]">
                                   <div
                                     className="relative overflow-hidden h-full rounded-full bg-gradient-to-r from-violet-500 via-[#00f0ff] to-[#00ff88] shadow-[0_0_6px_rgba(0,240,255,0.4)] transition-all duration-700"
@@ -1376,28 +1497,40 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                               </div>
                             </div>
                           ) : section.id === 'carrier-network' ? (
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="text-[15px] font-semibold text-[#e2e8f0] tracking-wide break-words leading-snug">
-                                  {section.value}
-                                </div>
-                                <div className="text-[11px] text-[#64748b] mt-0.5 font-mono tabular-nums">
-                                  {section.detail}
-                                </div>
-                              </div>
+                            <div className="flex flex-col items-center justify-center gap-2 w-full">
                               <CarrierSignalChart isLive={isLiveBadge} />
+                              <div className="min-w-0 w-full flex flex-col items-center">
+                                {renderReservedLine(
+                                  fullValue,
+                                  shownValue,
+                                  cursorOnValue,
+                                  'text-[15px] font-semibold text-[#e2e8f0] tracking-wide break-words leading-snug',
+                                )}
+                                {renderReservedLine(
+                                  fullDetail,
+                                  shownDetail,
+                                  cursorOnDetail,
+                                  'text-[11px] text-[#64748b] mt-0.5 font-mono tabular-nums',
+                                )}
+                              </div>
                             </div>
                           ) : section.id === 'device-profile' ? (
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="text-sm font-semibold text-[#e2e8f0] truncate tabular-nums">
-                                  {section.value}
-                                </div>
-                                <div className="text-[11px] text-[#64748b] mt-0.5 truncate tabular-nums">
-                                  {section.detail}
-                                </div>
+                            <div className="flex flex-col items-center justify-center gap-2 w-full">
+                              <div className="min-w-0 w-full flex flex-col items-center">
+                                {renderReservedLine(
+                                  fullValue,
+                                  shownValue,
+                                  cursorOnValue,
+                                  'text-sm font-semibold text-[#e2e8f0] tabular-nums',
+                                )}
+                                {renderReservedLine(
+                                  fullDetail,
+                                  shownDetail,
+                                  cursorOnDetail,
+                                  'text-[11px] text-[#64748b] mt-0.5 tabular-nums',
+                                )}
                               </div>
-                              <div className="flex flex-col gap-2 shrink-0 w-24" aria-hidden="true">
+                              <div className="flex flex-col gap-1.5 w-28" aria-hidden="true">
                                 <div className="h-2 w-full rounded-full bg-[#020408] overflow-hidden border border-slate-800/90 p-[1px]">
                                   <div
                                     className="relative overflow-hidden h-full rounded-full bg-gradient-to-r from-violet-500 to-[#00f0ff] shadow-[0_0_5px_rgba(168,85,247,0.4)]"
@@ -1417,27 +1550,39 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                               </div>
                             </div>
                           ) : section.id === 'privacy-status' ? (
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-col items-center justify-center gap-2 w-full">
                               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-violet-500/35 bg-[#090612] shadow-[inset_0_1px_0_rgba(168,85,247,0.18),0_0_10px_rgba(168,85,247,0.15)]">
                                 <ShieldCheck size={17} className="text-violet-300" aria-hidden="true" />
                               </div>
-                              <div className="min-w-0">
-                                <div className="text-[15px] font-semibold text-[#e2e8f0] tracking-wide break-words leading-snug">
-                                  {section.value}
-                                </div>
-                                <div className="text-[11px] text-[#64748b] mt-0.5">
-                                  {section.detail}
-                                </div>
+                              <div className="min-w-0 w-full flex flex-col items-center">
+                                {renderReservedLine(
+                                  fullValue,
+                                  shownValue,
+                                  cursorOnValue,
+                                  'text-[15px] font-semibold text-[#e2e8f0] tracking-wide break-words leading-snug',
+                                )}
+                                {renderReservedLine(
+                                  fullDetail,
+                                  shownDetail,
+                                  cursorOnDetail,
+                                  'text-[11px] text-[#64748b] mt-0.5',
+                                )}
                               </div>
                             </div>
                           ) : (
-                            <div>
-                              <div className="text-[15px] font-semibold text-[#00f0ff] tracking-wide break-words font-mono tabular-nums">
-                                {section.value}
-                              </div>
-                              <div className="text-[11px] text-[#64748b] mt-0.5">
-                                {section.detail}
-                              </div>
+                            <div className="w-full flex flex-col items-center">
+                              {renderReservedLine(
+                                fullValue,
+                                shownValue,
+                                cursorOnValue,
+                                'text-[15px] font-semibold text-[#00f0ff] tracking-wide break-words font-mono tabular-nums',
+                              )}
+                              {renderReservedLine(
+                                fullDetail,
+                                shownDetail,
+                                cursorOnDetail,
+                                'text-[11px] text-[#64748b] mt-0.5',
+                              )}
                             </div>
                           )}
                         </div>
@@ -1447,10 +1592,10 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                     {group.items.length === 0 && [0, 1, 2].map(slot => (
                       <div
                         key={slot}
-                        className="h-[74px] rounded-xl border border-white/[0.16] bg-white/[0.03] px-3.5 py-3 animate-pulse"
+                        className="h-[88px] rounded-xl border border-white/[0.16] bg-white/[0.03] px-3.5 py-3 animate-pulse flex flex-col items-center justify-center gap-2"
                       >
-                        <div className="h-2.5 w-24 rounded bg-white/[0.14] mb-3" />
-                        <div className="h-3.5 w-3/4 rounded bg-white/[0.08]" />
+                        <div className="h-2.5 w-24 rounded bg-white/[0.14]" />
+                        <div className="h-3.5 w-2/3 rounded bg-white/[0.08]" />
                       </div>
                     ))}
                   </div>
@@ -1532,15 +1677,15 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
               type="button"
               onClick={onActivate}
               className={`group relative overflow-hidden rounded-xl bg-black/30 hover:bg-cyan-950/40 backdrop-blur-sm border border-[#00f0ff]/55 hover:border-[#00f0ff] px-8 sm:px-10 py-2.5 transition-all duration-300 ${
-                active && sequenceComplete
+                active && sections.length > 0
                   ? 'hud-launch-aura opacity-100 translate-y-0 scale-100'
                   : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
               }`}
               aria-label="Meet Mickey AI and open the workspace"
-              aria-hidden={!active || !sequenceComplete}
-              tabIndex={active && sequenceComplete ? 0 : -1}
+              aria-hidden={!active || sections.length === 0}
+              tabIndex={active && sections.length > 0 ? 0 : -1}
             >
-              {active && sequenceComplete && (
+              {active && sections.length > 0 && (
                 <span
                   className="hud-launch-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[#00f0ff]/20 to-transparent"
                   aria-hidden="true"

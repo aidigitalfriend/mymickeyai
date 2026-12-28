@@ -180,9 +180,9 @@ export default function PricingPlansClient() {
     <div className="space-y-10">
       {/* Active subscription banner if already subscribed */}
       {!loading && isSubscribed && (
-        <div className="rounded-2xl border border-emerald-400/40 bg-black/20 backdrop-blur-[2px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1 text-xs">
-            <div className="inline-flex items-center gap-2 font-bold uppercase tracking-[0.16em] text-emerald-300">
+        <div className="mx-auto w-full rounded-2xl border border-emerald-400/40 bg-black/20 backdrop-blur-[2px] p-5 flex flex-col items-center justify-center text-center gap-4">
+          <div className="space-y-1 text-xs flex flex-col items-center">
+            <div className="inline-flex items-center justify-center gap-2 font-bold uppercase tracking-[0.16em] text-emerald-300">
               <ShieldCheck size={14} aria-hidden="true" />
               <span>
                 ACTIVE MEMBERSHIP · {status.toUpperCase()}
@@ -204,8 +204,8 @@ export default function PricingPlansClient() {
       )}
 
       {notice && (
-        <div className="max-w-2xl mx-auto flex items-start gap-2.5 rounded-xl border border-amber-400/45 bg-amber-950/30 backdrop-blur-[2px] p-3.5 text-xs text-amber-200">
-          <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-300" aria-hidden="true" />
+        <div className="max-w-2xl mx-auto flex items-center justify-center text-center gap-2.5 rounded-xl border border-amber-400/45 bg-amber-950/30 backdrop-blur-[2px] p-3.5 text-xs text-amber-200">
+          <AlertCircle size={15} className="shrink-0 text-amber-300" aria-hidden="true" />
           <span>{notice}</span>
         </div>
       )}
@@ -213,7 +213,7 @@ export default function PricingPlansClient() {
       {/* 7-Day Free Trial Featured Banner */}
       <section
         aria-labelledby="trial-heading"
-        className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-emerald-400/35 shadow-[0_18px_50px_rgba(0,0,0,0.5),0_0_32px_rgba(0,255,136,0.08)] overflow-hidden"
+        className="relative mx-auto w-full rounded-2xl bg-black/15 backdrop-blur-[2px] border border-emerald-400/35 shadow-[0_18px_50px_rgba(0,0,0,0.5),0_0_32px_rgba(0,255,136,0.08)] overflow-hidden"
       >
         <div
           className="h-[2px] w-full bg-gradient-to-r from-[#00ff88] via-[#00f0ff] to-violet-400"
@@ -228,9 +228,9 @@ export default function PricingPlansClient() {
           aria-hidden="true"
         />
 
-        <div className="p-6 sm:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-emerald-400/45 bg-emerald-950/30 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+        <div className="p-6 sm:p-8 flex flex-col items-center justify-center text-center gap-6">
+          <div className="space-y-3 max-w-2xl flex flex-col items-center">
+            <div className="inline-flex items-center justify-center gap-2 px-2.5 py-1 rounded-full border border-emerald-400/45 bg-emerald-950/30 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
               <Gift size={12} aria-hidden="true" />
               <span>INCLUDED ON EVERY PLAN · 7 DAYS FREE</span>
             </div>
@@ -248,7 +248,7 @@ export default function PricingPlansClient() {
               on any plan below.
             </p>
 
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-[11px] text-slate-400">
+            <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-[11px] text-slate-400">
               <span className="inline-flex items-center gap-1.5 text-emerald-300">
                 <ShieldCheck size={13} aria-hidden="true" />
                 Full Feature Access
@@ -264,7 +264,7 @@ export default function PricingPlansClient() {
             </div>
           </div>
 
-          <div className="w-full lg:w-auto flex flex-col items-stretch lg:items-end gap-2 shrink-0">
+          <div className="w-full sm:w-auto flex flex-col items-center justify-center gap-2 shrink-0">
             <button
               type="button"
               data-track="pricing_trial_cta"
@@ -282,7 +282,7 @@ export default function PricingPlansClient() {
               </span>
               {activePlanLoading !== 'trial' && <ArrowRight size={15} aria-hidden="true" />}
             </button>
-            <span className="text-[10px] text-slate-400 text-center lg:text-right">
+            <span className="text-[10px] text-slate-400 text-center">
               {authenticated
                 ? `Signed in as ${user?.email}`
                 : 'Sign in or create an account to activate your trial'}
@@ -293,30 +293,28 @@ export default function PricingPlansClient() {
 
       {/* 4 Subscription Plan Cards */}
       <section aria-labelledby="plans-heading" className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
-              CHOOSE YOUR BILLING CYCLE
-            </div>
-            <h2
-              id="plans-heading"
-              className="mt-1 text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-300 via-purple-300 to-emerald-300 bg-clip-text text-transparent"
-            >
-              4 Flexible Subscription Plans (USD)
-            </h2>
+        <div className="flex flex-col items-center justify-center text-center gap-2">
+          <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+            CHOOSE YOUR BILLING CYCLE
           </div>
+          <h2
+            id="plans-heading"
+            className="mt-1 text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-300 via-purple-300 to-emerald-300 bg-clip-text text-transparent"
+          >
+            4 Flexible Subscription Plans (USD)
+          </h2>
           <p className="text-[11px] text-slate-400">
             All plans include a 7-day free trial and full workspace access
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch justify-items-center">
           {PLANS.map((plan) => {
             const isBusy = activePlanLoading === plan.planKey;
             return (
               <article
                 key={plan.planKey}
-                className={`relative rounded-2xl backdrop-blur-[2px] overflow-hidden flex flex-col justify-between transition-all ${
+                className={`relative mx-auto w-full rounded-2xl backdrop-blur-[2px] overflow-hidden flex flex-col justify-between transition-all ${
                   plan.bestValue
                     ? 'bg-white/[0.03] border border-cyan-400/40 shadow-[0_18px_50px_rgba(0,0,0,0.55),0_0_32px_rgba(0,240,255,0.1)]'
                     : 'bg-black/15 border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.45)]'
@@ -339,9 +337,9 @@ export default function PricingPlansClient() {
                   </>
                 )}
 
-                <div className="p-6 flex-1 flex flex-col justify-between gap-6">
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-2 min-h-[24px]">
+                <div className="p-6 flex-1 flex flex-col justify-between items-center text-center gap-6">
+                  <div className="w-full space-y-4 flex flex-col items-center">
+                    <div className="flex flex-col items-center justify-center gap-1.5 min-h-[42px]">
                       <span className={`text-[10px] font-bold uppercase tracking-[0.16em] ${plan.cycleClass}`}>
                         {plan.cycleLabel}
                       </span>
@@ -354,9 +352,9 @@ export default function PricingPlansClient() {
                       )}
                     </div>
 
-                    <div>
+                    <div className="flex flex-col items-center">
                       <h3 className={`text-lg font-bold ${plan.titleClass}`}>{plan.name}</h3>
-                      <div className="mt-2.5 flex items-baseline gap-1.5">
+                      <div className="mt-2.5 flex items-baseline justify-center gap-1.5">
                         <span className={`text-3xl font-bold ${plan.priceClass}`}>
                           {plan.priceDisplay}
                         </span>
@@ -365,15 +363,15 @@ export default function PricingPlansClient() {
                       <p className="mt-1 text-[11px] text-zinc-300/80">{plan.effectiveNote}</p>
                     </div>
 
-                    <ul className="space-y-2.5 pt-4 border-t border-white/10">
+                    <ul className="w-full space-y-2.5 pt-4 border-t border-white/10 flex flex-col items-center">
                       {PLAN_FEATURES.map((feature) => (
                         <li
                           key={feature}
-                          className="flex items-start gap-2 text-[11.5px] text-slate-300 leading-snug"
+                          className="flex items-center justify-center gap-2 text-[11.5px] text-slate-300 leading-snug text-center"
                         >
                           <Check
                             size={13}
-                            className="text-emerald-300 shrink-0 mt-0.5"
+                            className="text-emerald-300 shrink-0"
                             aria-hidden="true"
                           />
                           <span>{feature}</span>
@@ -382,7 +380,7 @@ export default function PricingPlansClient() {
                     </ul>
                   </div>
 
-                  <div className="space-y-2 pt-2">
+                  <div className="w-full space-y-2 pt-2">
                     <button
                       type="button"
                       data-track={`pricing_plan_${plan.planKey}`}

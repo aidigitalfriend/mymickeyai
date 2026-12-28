@@ -1,5 +1,5 @@
 import React from 'react';
-import { Columns, Menu, Trash2, ExternalLink, Lock, ChevronRight, HelpCircle, Map, Zap } from 'lucide-react';
+import { Columns, Menu, Trash2, ExternalLink, Lock, ChevronRight, HelpCircle, Home, Map, Zap } from 'lucide-react';
 import MickeyCoinIcon from './MickeyCoinIcon';
 
 interface HeaderProps {
@@ -144,6 +144,15 @@ const Header: React.FC<HeaderProps> = ({
 
       {/* Right Controls */}
       <div className="relative flex items-center gap-1.5 flex-shrink-0">
+        <a
+          href="/home"
+          className="header-control header-control--cyan p-1.5 rounded-lg border bg-[#020408] border-slate-800/90 text-slate-400 hover:text-[#00f0ff] hover:border-[#00f0ff]/45 hover:bg-[#031018]/70 hover:shadow-[0_0_10px_rgba(0,240,255,0.2)] transition-all inline-flex items-center justify-center"
+          aria-label="Home"
+          title="Home"
+        >
+          <Home size={15} strokeWidth={1.65} />
+        </a>
+
         <button
           onClick={onToggleHelp}
           className={`header-control header-control--pink p-1.5 rounded-lg border transition-all ${

@@ -573,8 +573,12 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      <main className="relative z-10 flex-1 py-8 sm:py-12 px-4 sm:px-6">
-        <div className="mx-auto max-w-6xl space-y-6">
+      <main className="relative z-10 flex-1 flex flex-col w-full px-0 py-0">
+        <div
+          data-hud-fullbleed="true"
+          className="relative w-full flex-1 rounded-none border-x-0 border-y border-white/10 bg-black/25 backdrop-blur-[3px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+        >
+          <div className="mx-auto w-full max-w-6xl px-6 md:px-12 py-8 sm:py-12 space-y-6">
           {loading ? (
             <div className="rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-12 flex flex-col items-center justify-center gap-3 text-xs text-slate-300">
               <Loader2 size={22} className="animate-spin text-cyan-300" />
@@ -1430,6 +1434,7 @@ export default function DashboardPage() {
               <DashboardAnalyticsSection />
             </>
           )}
+          </div>
         </div>
       </main>
 

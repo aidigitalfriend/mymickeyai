@@ -16,6 +16,9 @@ export default function StandaloneHudShell({
   maxWidthClass = 'max-w-md',
   children,
 }: StandaloneHudShellProps) {
+  const isCompact = maxWidthClass === 'max-w-md' || maxWidthClass === 'max-w-lg';
+  const innerWidthClass = isCompact ? maxWidthClass : 'max-w-6xl';
+
   return (
     <div className="relative min-h-screen w-full overflow-x-clip bg-[#020408] text-[#e2f1ff] font-mono flex flex-col">
       {/* Background artwork + deep-dark smoked glass scrim */}
@@ -44,7 +47,7 @@ export default function StandaloneHudShell({
           className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/45 to-[#00ff88]/70"
           aria-hidden="true"
         />
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
+        <div className="mx-auto max-w-6xl px-6 md:px-12 py-3.5 flex items-center justify-between gap-4">
           <Link href="/home" className="flex items-center gap-2.5 group">
             <img
               src="/mickey-icon.png"
@@ -84,35 +87,20 @@ export default function StandaloneHudShell({
         </div>
       </header>
 
-      {/* Main Centered HUD Card */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10 sm:py-14">
+      {/* Main Full Edge-to-Edge Glass Panel */}
+      <main className="relative z-10 flex-1 flex flex-col w-full px-0 py-0">
         <div
-          className={`relative w-full ${maxWidthClass} rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_18px_50px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden`}
+          data-hud-fullbleed="true"
+          className={`relative w-full flex-1 flex flex-col ${isCompact ? 'justify-center' : 'justify-start'} rounded-none border-x-0 border-y border-white/10 bg-black/25 backdrop-blur-[3px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]`}
         >
           {/* Electric top wire accent */}
           <div
             className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/55 to-[#00ff88]/75"
             aria-hidden="true"
           />
-          <span
-            className="pointer-events-none absolute top-[1px] left-0 h-3 w-3 border-t border-l border-cyan-400/80"
-            aria-hidden="true"
-          />
-          <span
-            className="pointer-events-none absolute top-[1px] right-0 h-3 w-3 border-t border-r border-violet-400/70"
-            aria-hidden="true"
-          />
-          <span
-            className="pointer-events-none absolute bottom-0 left-0 h-3 w-3 border-b border-l border-cyan-400/60"
-            aria-hidden="true"
-          />
-          <span
-            className="pointer-events-none absolute bottom-0 right-0 h-3 w-3 border-b border-r border-emerald-400/70"
-            aria-hidden="true"
-          />
 
-          <div className="p-6 sm:p-8 space-y-6">
-            <div className="space-y-2">
+          <div className={`w-full ${innerWidthClass} mx-auto px-6 md:px-12 py-10 sm:py-14 space-y-6`}>
+            <div className={`space-y-2 ${isCompact ? 'text-center flex flex-col items-center' : ''}`}>
               <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88]" aria-hidden="true" />
                 <span>{badge}</span>
