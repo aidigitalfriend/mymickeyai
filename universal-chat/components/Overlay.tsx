@@ -422,184 +422,134 @@ const CyberMickeyEmblem: React.FC = () => (
     data-overlay-circuit-span="true"
     className="flex items-center justify-center gap-0 w-full"
   >
-    {/* Left Full-Width Live Circuit Wing (extends edge-to-edge past left viewport border) */}
-    <div data-overlay-circuit-left="true" className="flex flex-1 min-w-0 items-center">
-      {/* Continuous edge-to-edge horizontal bus fed from beyond the left viewport border */}
-      <svg
-        viewBox="0 0 200 60"
-        preserveAspectRatio="none"
-        className="h-10 sm:h-14 lg:h-16 flex-1 min-w-[12px] overflow-visible opacity-95"
-        aria-hidden="true"
-      >
-        <g fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="butt" vectorEffect="non-scaling-stroke">
-          <path d="M-4 8 H200" strokeOpacity="0.45" vectorEffect="non-scaling-stroke" />
-          <path d="M-4 30 H200" strokeOpacity="0.6" vectorEffect="non-scaling-stroke" />
-          <path d="M-4 52 H200" strokeOpacity="0.42" vectorEffect="non-scaling-stroke" />
-          <path d="M-4 18 H200" stroke="#67e8f9" strokeOpacity="0.18" vectorEffect="non-scaling-stroke" />
-          <path d="M-4 42 H200" stroke="#c084fc" strokeOpacity="0.18" vectorEffect="non-scaling-stroke" />
-        </g>
-        {/* Inward-traveling live signal pulses from hidden left edge toward logo */}
-        <g fill="none" strokeLinecap="round" strokeWidth="1.65" vectorEffect="non-scaling-stroke">
-          <path d="M-4 8 H200" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" vectorEffect="non-scaling-stroke" style={{ animationDuration: '2.8s', animationDelay: '0s' }} />
-          <path d="M-4 30 H200" pathLength={100} stroke="#00f0ff" className="hud-wire-pulse" vectorEffect="non-scaling-stroke" style={{ animationDuration: '2.3s', animationDelay: '-0.8s' }} />
-          <path d="M-4 52 H200" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" vectorEffect="non-scaling-stroke" style={{ animationDuration: '3.2s', animationDelay: '-1.5s' }} />
-          <path d="M-4 18 H200" pathLength={100} stroke="#6ee7b7" className="hud-wire-pulse" vectorEffect="non-scaling-stroke" style={{ animationDuration: '3.6s', animationDelay: '-0.4s' }} />
-          <path d="M-4 42 H200" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" vectorEffect="non-scaling-stroke" style={{ animationDuration: '3.4s', animationDelay: '-2.1s' }} />
-        </g>
-      </svg>
-
-      {/* Inner precision 45-degree circuit junction feeding straight into the logo */}
-      <svg
-        viewBox="0 0 140 60"
-        className="h-10 sm:h-14 lg:h-16 w-[84px] sm:w-[130px] lg:w-[164px] shrink-0 overflow-visible opacity-95"
-        aria-hidden="true"
-      >
-        <defs>
-          <filter id="circuitPacketGlowL" x="-100%" y="-100%" width="300%" height="300%">
-            <feGaussianBlur stdDeviation="1.6" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        {/* Base traces seamlessly continuing from x=0 (y=8, 18, 30, 42, 52) into the logo at x=140 */}
-        <g fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M0 8 H84 L98 20 H140" strokeOpacity="0.45" />
-          <path d="M0 30 H140" strokeOpacity="0.6" />
-          <path d="M0 52 H80 L94 40 H140" strokeOpacity="0.42" />
-          <path d="M0 18 H56 L68 12 H108 L120 20" strokeOpacity="0.28" />
-          <path d="M0 42 H52 L60 47 H102 L116 40" strokeOpacity="0.28" />
-        </g>
-        {/* Animated inward electric pulse strokes */}
-        <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
-          <path d="M0 8 H84 L98 20 H140" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" style={{ animationDuration: '2.8s', animationDelay: '-0.4s' }} />
-          <path d="M0 30 H140" pathLength={100} stroke="#00f0ff" className="hud-wire-pulse" style={{ animationDuration: '2.3s', animationDelay: '-1.2s' }} />
-          <path d="M0 52 H80 L94 40 H140" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" style={{ animationDuration: '3.2s', animationDelay: '-1.9s' }} />
-          <path d="M0 18 H56 L68 12 H108 L120 20" pathLength={100} stroke="#6ee7b7" className="hud-wire-pulse" style={{ animationDuration: '3.6s', animationDelay: '-0.9s' }} />
-          <path d="M0 42 H52 L60 47 H102 L116 40" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" style={{ animationDuration: '3.4s', animationDelay: '-2.5s' }} />
-        </g>
-        {/* Traveling inward data packets */}
-        <g filter="url(#circuitPacketGlowL)">
-          <circle r="2" fill="#e0f2fe">
-            <animateMotion dur="2.8s" repeatCount="indefinite" path="M0 8 H84 L98 20 H140" />
-          </circle>
-          <circle r="2.2" fill="#67e8f9">
-            <animateMotion dur="2.3s" begin="-0.8s" repeatCount="indefinite" path="M0 30 H140" />
-          </circle>
-          <circle r="1.9" fill="#e879f9">
-            <animateMotion dur="3.2s" begin="-1.5s" repeatCount="indefinite" path="M0 52 H80 L94 40 H140" />
-          </circle>
-          <circle r="1.4" fill="#6ee7b7">
-            <animateMotion dur="3.6s" begin="-0.4s" repeatCount="indefinite" path="M0 18 H56 L68 12 H108 L120 20" />
-          </circle>
-          <circle r="1.4" fill="#c084fc">
-            <animateMotion dur="3.4s" begin="-1.9s" repeatCount="indefinite" path="M0 42 H52 L60 47 H102 L116 40" />
-          </circle>
-        </g>
-        {/* Live inline relay junction nodes */}
-        <circle cx="32" cy="8" r="2.5" fill="none" stroke="#67e8f9" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '2.8s', animationDelay: '1.2s', transformOrigin: '32px 8px' }} />
-        <circle cx="32" cy="8" r="2.3" fill="#061221" stroke="#67e8f9" strokeWidth="1.3" />
-        <circle cx="24" cy="30" r="2.8" fill="none" stroke="#22d3ee" strokeWidth="1.1" className="hud-node-ping" style={{ animationDuration: '2.3s', animationDelay: '0.7s', transformOrigin: '24px 30px' }} />
-        <circle cx="24" cy="30" r="2.6" fill="#22d3ee" className="hud-dot-pulse" />
-        <circle cx="40" cy="52" r="2.5" fill="none" stroke="#c084fc" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '3.2s', animationDelay: '1.5s', transformOrigin: '40px 52px' }} />
-        <circle cx="40" cy="52" r="2.3" fill="#061221" stroke="#a855f7" strokeWidth="1.3" />
-        <circle cx="68" cy="12" r="1.8" fill="#6ee7b7" className="hud-dot-pulse" style={{ animationDelay: '0.5s' }} />
-        <circle cx="60" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.1s' }} />
-      </svg>
-    </div>
+    {/* Left Single Continuous Seamless Circuit Wing (xMaxYMid slice pins x=1000 flush to logo and extends past left viewport edge with zero seam) */}
+    <svg
+      data-overlay-circuit-left="true"
+      viewBox="0 0 1000 60"
+      preserveAspectRatio="xMaxYMid slice"
+      className="h-10 sm:h-14 lg:h-16 flex-1 min-w-0 block overflow-hidden opacity-95"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id="circuitPacketGlowL" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation="1.6" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      {/* Single unbroken paths from far off-screen left (x=-800) through 45° bends straight into logo (x=1000) */}
+      <g fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M-800 8 H944 L958 20 H1000" strokeOpacity="0.45" />
+        <path d="M-800 30 H1000" strokeOpacity="0.6" />
+        <path d="M-800 52 H940 L954 40 H1000" strokeOpacity="0.42" />
+        <path d="M-800 18 H916 L928 12 H968 L980 20" stroke="#67e8f9" strokeOpacity="0.26" />
+        <path d="M-800 42 H912 L920 47 H962 L976 40" stroke="#c084fc" strokeOpacity="0.26" />
+      </g>
+      {/* Continuous inward electric pulse strokes along the exact same unified paths */}
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.55">
+        <path d="M-800 8 H944 L958 20 H1000" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" style={{ animationDuration: '3.2s', animationDelay: '0s' }} />
+        <path d="M-800 30 H1000" pathLength={100} stroke="#00f0ff" className="hud-wire-pulse" style={{ animationDuration: '2.6s', animationDelay: '-0.8s' }} />
+        <path d="M-800 52 H940 L954 40 H1000" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" style={{ animationDuration: '3.5s', animationDelay: '-1.5s' }} />
+        <path d="M-800 18 H916 L928 12 H968 L980 20" pathLength={100} stroke="#6ee7b7" className="hud-wire-pulse" style={{ animationDuration: '3.9s', animationDelay: '-0.4s' }} />
+        <path d="M-800 42 H912 L920 47 H962 L976 40" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" style={{ animationDuration: '3.7s', animationDelay: '-2.1s' }} />
+      </g>
+      {/* Traveling inward data packets gliding smoothly from left edge straight into the logo */}
+      <g filter="url(#circuitPacketGlowL)">
+        <circle r="2" fill="#e0f2fe">
+          <animateMotion dur="3.4s" repeatCount="indefinite" path="M100 8 H944 L958 20 H1000" />
+        </circle>
+        <circle r="2.2" fill="#67e8f9">
+          <animateMotion dur="2.8s" begin="-0.8s" repeatCount="indefinite" path="M100 30 H1000" />
+        </circle>
+        <circle r="1.9" fill="#e879f9">
+          <animateMotion dur="3.8s" begin="-1.5s" repeatCount="indefinite" path="M100 52 H940 L954 40 H1000" />
+        </circle>
+        <circle r="1.4" fill="#6ee7b7">
+          <animateMotion dur="4.2s" begin="-0.4s" repeatCount="indefinite" path="M100 18 H916 L928 12 H968 L980 20" />
+        </circle>
+        <circle r="1.4" fill="#c084fc">
+          <animateMotion dur="4s" begin="-1.9s" repeatCount="indefinite" path="M100 42 H912 L920 47 H962 L976 40" />
+        </circle>
+      </g>
+      {/* Live inline relay junction nodes */}
+      <circle cx="892" cy="8" r="2.5" fill="none" stroke="#67e8f9" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '2.8s', animationDelay: '1.2s', transformOrigin: '892px 8px' }} />
+      <circle cx="892" cy="8" r="2.3" fill="#061221" stroke="#67e8f9" strokeWidth="1.3" />
+      <circle cx="884" cy="30" r="2.8" fill="none" stroke="#22d3ee" strokeWidth="1.1" className="hud-node-ping" style={{ animationDuration: '2.3s', animationDelay: '0.7s', transformOrigin: '884px 30px' }} />
+      <circle cx="884" cy="30" r="2.6" fill="#22d3ee" className="hud-dot-pulse" />
+      <circle cx="900" cy="52" r="2.5" fill="none" stroke="#c084fc" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '3.2s', animationDelay: '1.5s', transformOrigin: '900px 52px' }} />
+      <circle cx="900" cy="52" r="2.3" fill="#061221" stroke="#a855f7" strokeWidth="1.3" />
+      <circle cx="928" cy="12" r="1.8" fill="#6ee7b7" className="hud-dot-pulse" style={{ animationDelay: '0.5s' }} />
+      <circle cx="920" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.1s' }} />
+    </svg>
 
     {/* Centerpiece glowing circular Mickey AI mascot coin */}
-    <div className="hud-emblem-breathe relative flex h-20 w-20 sm:h-24 sm:w-24 lg:h-28 lg:w-28 shrink-0 items-center justify-center mx-2 sm:mx-3">
+    <div className="hud-emblem-breathe relative flex h-20 w-20 sm:h-24 sm:w-24 lg:h-28 lg:w-28 shrink-0 items-center justify-center mx-1.5 sm:mx-2.5">
       <MickeyCoinIcon size="2xl" showOuterRing={true} spinMode="coin" alt="My Mickey AI" className="!h-full !w-full" />
     </div>
 
-    {/* Right Full-Width Live Circuit Wing (extends edge-to-edge past right viewport border) */}
-    <div data-overlay-circuit-right="true" className="flex flex-1 min-w-0 items-center">
-      {/* Inner precision 45-degree circuit junction feeding straight into the logo */}
-      <svg
-        viewBox="0 0 140 60"
-        className="h-10 sm:h-14 lg:h-16 w-[84px] sm:w-[130px] lg:w-[164px] shrink-0 overflow-visible opacity-95"
-        aria-hidden="true"
-      >
-        <defs>
-          <filter id="circuitPacketGlowR" x="-100%" y="-100%" width="300%" height="300%">
-            <feGaussianBlur stdDeviation="1.6" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        {/* Base traces seamlessly continuing from x=140 (y=8, 18, 30, 42, 52) into the logo at x=0 */}
-        <g fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M140 8 H56 L42 20 H0" strokeOpacity="0.45" />
-          <path d="M140 30 H0" strokeOpacity="0.6" />
-          <path d="M140 52 H60 L46 40 H0" strokeOpacity="0.42" />
-          <path d="M140 18 H84 L72 12 H32 L20 20" strokeOpacity="0.28" />
-          <path d="M140 42 H88 L80 47 H38 L24 40" strokeOpacity="0.28" />
-        </g>
-        {/* Animated inward electric pulse strokes */}
-        <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
-          <path d="M140 8 H56 L42 20 H0" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" style={{ animationDuration: '2.8s', animationDelay: '-0.9s' }} />
-          <path d="M140 30 H0" pathLength={100} stroke="#00f0ff" className="hud-wire-pulse" style={{ animationDuration: '2.3s', animationDelay: '-1.6s' }} />
-          <path d="M140 52 H60 L46 40 H0" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" style={{ animationDuration: '3.2s', animationDelay: '-0.5s' }} />
-          <path d="M140 18 H84 L72 12 H32 L20 20" pathLength={100} stroke="#6ee7b7" className="hud-wire-pulse" style={{ animationDuration: '3.6s', animationDelay: '-1.8s' }} />
-          <path d="M140 42 H88 L80 47 H38 L24 40" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" style={{ animationDuration: '3.4s', animationDelay: '-1.1s' }} />
-        </g>
-        {/* Traveling inward data packets */}
-        <g filter="url(#circuitPacketGlowR)">
-          <circle r="2" fill="#e0f2fe">
-            <animateMotion dur="2.8s" begin="-0.5s" repeatCount="indefinite" path="M140 8 H56 L42 20 H0" />
-          </circle>
-          <circle r="2.2" fill="#67e8f9">
-            <animateMotion dur="2.3s" begin="-1.3s" repeatCount="indefinite" path="M140 30 H0" />
-          </circle>
-          <circle r="1.9" fill="#e879f9">
-            <animateMotion dur="3.2s" begin="-0.2s" repeatCount="indefinite" path="M140 52 H60 L46 40 H0" />
-          </circle>
-          <circle r="1.4" fill="#6ee7b7">
-            <animateMotion dur="3.6s" begin="-1.4s" repeatCount="indefinite" path="M140 18 H84 L72 12 H32 L20 20" />
-          </circle>
-          <circle r="1.4" fill="#c084fc">
-            <animateMotion dur="3.4s" begin="-0.7s" repeatCount="indefinite" path="M140 42 H88 L80 47 H38 L24 40" />
-          </circle>
-        </g>
-        {/* Live inline relay junction nodes */}
-        <circle cx="108" cy="8" r="2.5" fill="none" stroke="#67e8f9" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '2.8s', animationDelay: '1.7s', transformOrigin: '108px 8px' }} />
-        <circle cx="108" cy="8" r="2.3" fill="#061221" stroke="#67e8f9" strokeWidth="1.3" />
-        <circle cx="116" cy="30" r="2.8" fill="none" stroke="#22d3ee" strokeWidth="1.1" className="hud-node-ping" style={{ animationDuration: '2.3s', animationDelay: '1.1s', transformOrigin: '116px 30px' }} />
-        <circle cx="116" cy="30" r="2.6" fill="#22d3ee" className="hud-dot-pulse" />
-        <circle cx="100" cy="52" r="2.5" fill="none" stroke="#c084fc" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '3.2s', animationDelay: '2.4s', transformOrigin: '100px 52px' }} />
-        <circle cx="100" cy="52" r="2.3" fill="#061221" stroke="#a855f7" strokeWidth="1.3" />
-        <circle cx="72" cy="12" r="1.8" fill="#6ee7b7" className="hud-dot-pulse" style={{ animationDelay: '0.8s' }} />
-        <circle cx="80" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.4s' }} />
-      </svg>
-
-      {/* Continuous edge-to-edge horizontal bus fed from beyond the right viewport border */}
-      <svg
-        viewBox="0 0 200 60"
-        preserveAspectRatio="none"
-        className="h-10 sm:h-14 lg:h-16 flex-1 min-w-[12px] overflow-visible opacity-95"
-        aria-hidden="true"
-      >
-        <g fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="butt" vectorEffect="non-scaling-stroke">
-          <path d="M204 8 H0" strokeOpacity="0.45" vectorEffect="non-scaling-stroke" />
-          <path d="M204 30 H0" strokeOpacity="0.6" vectorEffect="non-scaling-stroke" />
-          <path d="M204 52 H0" strokeOpacity="0.42" vectorEffect="non-scaling-stroke" />
-          <path d="M204 18 H0" stroke="#67e8f9" strokeOpacity="0.18" vectorEffect="non-scaling-stroke" />
-          <path d="M204 42 H0" stroke="#c084fc" strokeOpacity="0.18" vectorEffect="non-scaling-stroke" />
-        </g>
-        {/* Inward-traveling live signal pulses from hidden right edge toward logo */}
-        <g fill="none" strokeLinecap="round" strokeWidth="1.65" vectorEffect="non-scaling-stroke">
-          <path d="M204 8 H0" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" vectorEffect="non-scaling-stroke" style={{ animationDuration: '2.8s', animationDelay: '-0.5s' }} />
-          <path d="M204 30 H0" pathLength={100} stroke="#00f0ff" className="hud-wire-pulse" vectorEffect="non-scaling-stroke" style={{ animationDuration: '2.3s', animationDelay: '-1.3s' }} />
-          <path d="M204 52 H0" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" vectorEffect="non-scaling-stroke" style={{ animationDuration: '3.2s', animationDelay: '-0.2s' }} />
-          <path d="M204 18 H0" pathLength={100} stroke="#6ee7b7" className="hud-wire-pulse" vectorEffect="non-scaling-stroke" style={{ animationDuration: '3.6s', animationDelay: '-1.4s' }} />
-          <path d="M204 42 H0" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" vectorEffect="non-scaling-stroke" style={{ animationDuration: '3.4s', animationDelay: '-0.7s' }} />
-        </g>
-      </svg>
-    </div>
+    {/* Right Single Continuous Seamless Circuit Wing (xMinYMid slice pins x=0 flush to logo and extends past right viewport edge with zero seam) */}
+    <svg
+      data-overlay-circuit-right="true"
+      viewBox="0 0 1000 60"
+      preserveAspectRatio="xMinYMid slice"
+      className="h-10 sm:h-14 lg:h-16 flex-1 min-w-0 block overflow-hidden opacity-95"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id="circuitPacketGlowR" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation="1.6" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      {/* Single unbroken paths from far off-screen right (x=1800) through 45° bends straight into logo (x=0) */}
+      <g fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M1800 8 H56 L42 20 H0" strokeOpacity="0.45" />
+        <path d="M1800 30 H0" strokeOpacity="0.6" />
+        <path d="M1800 52 H60 L46 40 H0" strokeOpacity="0.42" />
+        <path d="M1800 18 H84 L72 12 H32 L20 20" stroke="#67e8f9" strokeOpacity="0.26" />
+        <path d="M1800 42 H88 L80 47 H38 L24 40" stroke="#c084fc" strokeOpacity="0.26" />
+      </g>
+      {/* Continuous inward electric pulse strokes along the exact same unified paths */}
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.55">
+        <path d="M1800 8 H56 L42 20 H0" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" style={{ animationDuration: '3.2s', animationDelay: '-0.5s' }} />
+        <path d="M1800 30 H0" pathLength={100} stroke="#00f0ff" className="hud-wire-pulse" style={{ animationDuration: '2.6s', animationDelay: '-1.3s' }} />
+        <path d="M1800 52 H60 L46 40 H0" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" style={{ animationDuration: '3.5s', animationDelay: '-0.2s' }} />
+        <path d="M1800 18 H84 L72 12 H32 L20 20" pathLength={100} stroke="#6ee7b7" className="hud-wire-pulse" style={{ animationDuration: '3.9s', animationDelay: '-1.4s' }} />
+        <path d="M1800 42 H88 L80 47 H38 L24 40" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" style={{ animationDuration: '3.7s', animationDelay: '-0.7s' }} />
+      </g>
+      {/* Traveling inward data packets gliding smoothly from right edge straight into the logo */}
+      <g filter="url(#circuitPacketGlowR)">
+        <circle r="2" fill="#e0f2fe">
+          <animateMotion dur="3.4s" begin="-0.5s" repeatCount="indefinite" path="M900 8 H56 L42 20 H0" />
+        </circle>
+        <circle r="2.2" fill="#67e8f9">
+          <animateMotion dur="2.8s" begin="-1.3s" repeatCount="indefinite" path="M900 30 H0" />
+        </circle>
+        <circle r="1.9" fill="#e879f9">
+          <animateMotion dur="3.8s" begin="-0.2s" repeatCount="indefinite" path="M900 52 H60 L46 40 H0" />
+        </circle>
+        <circle r="1.4" fill="#6ee7b7">
+          <animateMotion dur="4.2s" begin="-1.4s" repeatCount="indefinite" path="M900 18 H84 L72 12 H32 L20 20" />
+        </circle>
+        <circle r="1.4" fill="#c084fc">
+          <animateMotion dur="4s" begin="-0.7s" repeatCount="indefinite" path="M900 42 H88 L80 47 H38 L24 40" />
+        </circle>
+      </g>
+      {/* Live inline relay junction nodes */}
+      <circle cx="108" cy="8" r="2.5" fill="none" stroke="#67e8f9" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '2.8s', animationDelay: '1.7s', transformOrigin: '108px 8px' }} />
+      <circle cx="108" cy="8" r="2.3" fill="#061221" stroke="#67e8f9" strokeWidth="1.3" />
+      <circle cx="116" cy="30" r="2.8" fill="none" stroke="#22d3ee" strokeWidth="1.1" className="hud-node-ping" style={{ animationDuration: '2.3s', animationDelay: '1.1s', transformOrigin: '116px 30px' }} />
+      <circle cx="116" cy="30" r="2.6" fill="#22d3ee" className="hud-dot-pulse" />
+      <circle cx="100" cy="52" r="2.5" fill="none" stroke="#c084fc" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '3.2s', animationDelay: '2.4s', transformOrigin: '100px 52px' }} />
+      <circle cx="100" cy="52" r="2.3" fill="#061221" stroke="#a855f7" strokeWidth="1.3" />
+      <circle cx="72" cy="12" r="1.8" fill="#6ee7b7" className="hud-dot-pulse" style={{ animationDelay: '0.8s' }} />
+      <circle cx="80" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.4s' }} />
+    </svg>
   </div>
 );
 
@@ -1312,28 +1262,28 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         />
       </div>
 
-      {/* Full Edge-to-Edge Inner Glass Container (fills 100dvh with smooth internal scroll; no nested backdrop-blur to prevent Chromium compositor occlusion) */}
+      {/* Full Edge-to-Edge Inner Glass Container (fills 100dvh with smooth internal scroll; transparent so Mickey background shows crisply behind crystal-clear /home-matched glass blocks) */}
       <div
         data-overlay-glass="true"
-        className="relative z-10 flex h-full min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-none bg-black/20"
+        className="relative z-10 flex h-full min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-none bg-transparent"
       >
         <div className="flex min-h-full w-full flex-1 flex-col pt-3 pb-4 sm:pt-4 sm:pb-5 lg:pt-5 lg:pb-6">
         <h1 className="sr-only">MY MICKEY AI</h1>
 
-        {/* 1. Top Clear-Glass Logo Block (scrolls away cleanly above the sticky brand bridge) */}
+        {/* 1. Top Crystal-Clear Glass Logo Block (matches /home hero glass exactly; scrolls cleanly above sticky brand bridge) */}
         <div
           data-overlay-glass-logo-block="true"
           data-overlay-emblem-row="true"
-          className="relative z-10 shrink-0 w-full rounded-none border-x-0 border-y border-white/15 bg-white/[0.045] backdrop-blur-xl py-3.5 sm:py-4 px-0 shadow-[0_12px_34px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(0,240,255,0.14)] overflow-hidden flex items-center justify-center"
+          className="relative z-10 shrink-0 w-full rounded-none border-x-0 border-y border-white/10 bg-black/15 backdrop-blur-[2px] py-3.5 sm:py-4 px-0 shadow-[0_18px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden flex items-center justify-center"
         >
           {/* Top hairline electric wire */}
           <div
-            className="pointer-events-none absolute top-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/50 to-[#00ff88]/75"
+            className="pointer-events-none absolute top-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/85 via-violet-400/60 to-[#00ff88]/80"
             aria-hidden="true"
           />
-          {/* Crystal-clear frosted upper glass highlight */}
+          {/* Subtle static HUD radial aura matching /home hero */}
           <div
-            className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/[0.09] via-white/[0.02] to-transparent"
+            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-48 w-[34rem] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,240,255,0.10)_0%,rgba(167,139,250,0.05)_45%,transparent_75%)]"
             aria-hidden="true"
           />
           <div
@@ -1344,24 +1294,24 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           </div>
           {/* Bottom hairline accent */}
           <div
-            className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00ff88]/50 via-cyan-400/35 to-violet-400/50"
+            className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00ff88]/45 via-cyan-400/30 to-violet-400/45"
             aria-hidden="true"
           />
         </div>
 
-        {/* 2. Sticky Clear-Glass Brand Bridge (locks to top-0 while telemetry cards glide underneath) */}
+        {/* 2. Sticky Crystal-Clear Glass Brand Bridge (matches /home hero glass exactly; locks to top-0 while telemetry cards glide underneath) */}
         <header
           data-overlay-glass-brand-block="true"
-          className="sticky top-0 z-30 mt-2.5 sm:mt-3 shrink-0 w-full rounded-none border-x-0 border-y border-white/15 bg-white/[0.05] backdrop-blur-xl py-3 sm:py-3.5 px-3 sm:px-8 shadow-[0_14px_38px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.24),inset_0_-1px_0_rgba(0,255,136,0.16)] overflow-hidden flex items-center justify-center"
+          className="sticky top-0 z-30 mt-2.5 sm:mt-3 shrink-0 w-full rounded-none border-x-0 border-y border-white/10 bg-black/15 backdrop-blur-[2px] py-3 sm:py-3.5 px-3 sm:px-8 shadow-[0_18px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden flex items-center justify-center"
         >
           {/* Top hairline electric wire */}
           <div
-            className="pointer-events-none absolute top-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-cyan-300/50 to-[#00ff88]/75"
+            className="pointer-events-none absolute top-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/85 via-violet-400/60 to-[#00ff88]/80"
             aria-hidden="true"
           />
-          {/* Crystal-clear frosted upper glass highlight */}
+          {/* Subtle static HUD radial aura matching /home hero */}
           <div
-            className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/[0.1] via-white/[0.025] to-transparent"
+            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-48 w-[34rem] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,240,255,0.10)_0%,rgba(167,139,250,0.05)_45%,transparent_75%)]"
             aria-hidden="true"
           />
           <div className="relative z-10 w-full flex justify-center overflow-hidden py-0.5">
@@ -1381,7 +1331,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           </div>
           {/* Bottom hairline accent */}
           <div
-            className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00ff88]/55 via-cyan-400/40 to-violet-400/55"
+            className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-[#00ff88]/45 via-cyan-400/30 to-violet-400/45"
             aria-hidden="true"
           />
         </header>
