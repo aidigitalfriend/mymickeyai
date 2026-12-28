@@ -65,6 +65,7 @@ import {
   Loader2,
   Pencil,
   ChevronDown,
+  ChevronUp,
   Phone,
   Download,
   X,
@@ -1672,6 +1673,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   const [showPromptTemplates, setShowPromptTemplates] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [showMemoryPanel, setShowMemoryPanel] = useState(false);
+  const [mobileToolbarMenu, setMobileToolbarMenu] = useState<'left' | 'right' | null>(null);
+  const mobileToolbarRef = useRef<HTMLDivElement>(null);
 
   // Single-active-panel coordination across ChatBox inline panels & App drawers
   const closeAllInlinePanels = useCallback(() => {
@@ -1681,7 +1684,27 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     setShowStats(false);
     setShowMemoryPanel(false);
     setShowVoiceCall(false);
+    setMobileToolbarMenu(null);
   }, []);
+
+  // Close mobile toolbar popovers on outside tap or Escape
+  useEffect(() => {
+    if (!mobileToolbarMenu) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (mobileToolbarRef.current && !mobileToolbarRef.current.contains(e.target as Node)) {
+        setMobileToolbarMenu(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileToolbarMenu(null);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileToolbarMenu]);
 
   const toggleInlinePanel = useCallback(
     (panel: 'export' | 'shortcuts' | 'templates' | 'stats' | 'memory' | 'voiceCall') => {
@@ -3930,9 +3953,323 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         <div className="pointer-events-none absolute top-0 inset-x-0 h-[1px] overflow-hidden" aria-hidden="true">
           <span className="chat-hud-beam block h-full w-1/3 bg-gradient-to-r from-transparent via-[#00f0ff]/65 to-transparent" />
         </div>
+
+        {/* Mobile Fixed Toolbar (< 768px ONLY — zero horizontal scroll, rotating arrow triggers + upward popovers) */}
+        <div
+          ref={mobileToolbarRef}
+          data-mobile-composer-toolbar="true"
+          className="relative flex md:hidden items-center justify-between gap-2 w-full px-2.5 py-1.5"
+        >
+          {/* Left Trigger: Workspace Tools */}
+          <button
+            type="button"
+            data-mobile-toolbar-trigger="left"
+            onClick={() => {
+              setShowTokenInfo(false);
+              setMobileToolbarMenu((prev) => (prev === 'left' ? null : 'left'));
+            }}
+            aria-label="Workspace tools menu"
+            aria-expanded={mobileToolbarMenu === 'left'}
+            aria-haspopup="menu"
+            className={`relative flex-shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg border transition-all duration-200 ${
+              mobileToolbarMenu === 'left' || showExportMenu || showKeyboardShortcuts || showPromptTemplates || showStats || showMemoryPanel
+                ? 'border-[#00f0ff]/65 bg-[#041824] text-[#00f0ff] shadow-[0_0_14px_rgba(0,240,255,0.28)]'
+                : 'border-cyan-500/35 bg-[#040c16]/90 text-cyan-300/90 hover:border-cyan-400/60 hover:text-cyan-200 shadow-[0_0_10px_rgba(0,240,255,0.1)]'
+            }`}
+          >
+            <ChevronUp
+              size={15}
+              strokeWidth={2}
+              className={`transition-transform duration-200 ${mobileToolbarMenu === 'left' ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {/* Center: Always-Visible Token Value, Limit & Progress Line */}
+          <div
+            data-mobile-token-meter="true"
+            role="button"
+            tabIndex={0}
+            aria-label="Token usage breakdown"
+            onClick={() => {
+              setMobileToolbarMenu(null);
+              setShowTokenInfo((prev) => !prev);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setMobileToolbarMenu(null);
+                setShowTokenInfo((prev) => !prev);
+              }
+            }}
+            className="relative flex-1 min-w-0 flex flex-col justify-center gap-1 px-1.5 py-0.5 rounded-lg cursor-pointer select-none"
+          >
+            <div className="flex items-center justify-between gap-1.5 font-mono text-[10px] leading-none tabular-nums">
+              <span
+                className={`truncate tracking-[0.06em] ${
+                  tokenPercentage > 80
+                    ? 'text-red-400'
+                    : tokenPercentage > 50
+                      ? 'text-amber-300'
+                      : 'text-cyan-300/95'
+                }`}
+              >
+                {totalTokens.toLocaleString()} / {contextLimit.toLocaleString()} tok
+              </span>
+              <span
+                className={`flex-shrink-0 text-[9.5px] font-semibold tracking-[0.08em] ${
+                  tokenPercentage > 80
+                    ? 'text-red-400'
+                    : tokenPercentage > 50
+                      ? 'text-amber-300'
+                      : 'text-emerald-300/90'
+                }`}
+              >
+                {tokenPercentage.toFixed(0)}%
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-[#04080f] rounded-full overflow-hidden border border-slate-800/95">
+              <div
+                className={`relative overflow-hidden h-full transition-all duration-500 rounded-full ${
+                  tokenPercentage > 80
+                    ? 'bg-gradient-to-r from-red-600 to-red-400'
+                    : tokenPercentage > 50
+                      ? 'bg-gradient-to-r from-[#ffaa00] via-violet-500 to-[#00ff88]'
+                      : 'bg-gradient-to-r from-[#00f0ff] via-violet-500 to-[#00ff88]'
+                }`}
+                style={{ width: `${tokenPercentage}%` }}
+              >
+                <span
+                  className="chat-hud-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+                  aria-hidden="true"
+                />
+              </div>
+            </div>
+
+            {showTokenInfo && (
+              <div className="cyber-popover absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-56 p-3 bg-[#03060b]/98 backdrop-blur-md border border-slate-700/80 rounded-lg shadow-[0_16px_40px_rgba(0,0,0,0.92)] z-50 animate-in fade-in slide-in-from-bottom-2">
+                <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00f0ff]/75" aria-hidden="true" />
+                <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#00ff88]/75" aria-hidden="true" />
+                <div className="text-[#e2e8f0] font-mono text-[10px] uppercase tracking-[0.16em] mb-2 flex items-center gap-2">
+                  <Info size={12} className="text-[#00f0ff]" />
+                  Token_Breakdown
+                </div>
+                <div className="space-y-1.5 text-slate-400 font-mono text-[10.5px]">
+                  <div className="flex justify-between">
+                    <span>Conversation:</span>
+                    <span className="text-gray-200 tabular-nums">{conversationTokens.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Current input:</span>
+                    <span className="text-cyan-300 tabular-nums">{inputTokens.toLocaleString()}</span>
+                  </div>
+                  <div className="border-t border-slate-800 pt-1.5 mt-1.5 flex justify-between">
+                    <span>Context limit:</span>
+                    <span className="text-gray-200 tabular-nums">{contextLimit.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Usage:</span>
+                    <span className={`tabular-nums ${tokenPercentage > 80 ? 'text-red-400' : tokenPercentage > 50 ? 'text-amber-300' : 'text-emerald-300'}`}>
+                      {tokenPercentage.toFixed(1)}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right Trigger: Input Actions */}
+          <button
+            type="button"
+            data-mobile-toolbar-trigger="right"
+            onClick={() => {
+              setShowTokenInfo(false);
+              setMobileToolbarMenu((prev) => (prev === 'right' ? null : 'right'));
+            }}
+            aria-label="Input actions menu"
+            aria-expanded={mobileToolbarMenu === 'right'}
+            aria-haspopup="menu"
+            className={`relative flex-shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg border transition-all duration-200 ${
+              mobileToolbarMenu === 'right' || isRecordingSTT || showVoiceCall
+                ? 'border-[#00ff88]/65 bg-[#031910] text-[#00ff88] shadow-[0_0_14px_rgba(0,255,136,0.28)]'
+                : 'border-emerald-500/35 bg-[#04100d]/90 text-emerald-300/90 hover:border-emerald-400/60 hover:text-emerald-200 shadow-[0_0_10px_rgba(0,255,136,0.1)]'
+            }`}
+          >
+            <ChevronUp
+              size={15}
+              strokeWidth={2}
+              className={`transition-transform duration-200 ${mobileToolbarMenu === 'right' ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {/* Left Pop-Up Menu (Opens Upward — Workspace Tools) */}
+          {mobileToolbarMenu === 'left' && (
+            <div
+              role="menu"
+              aria-label="Workspace tools"
+              data-mobile-toolbar-menu="left"
+              className="absolute bottom-full left-2.5 mb-2 w-48 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-xl border border-cyan-400/35 bg-[#03060c]/96 backdrop-blur-md p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.94),0_0_24px_rgba(0,240,255,0.14)] z-50 origin-bottom-left animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-150"
+            >
+              <div className="px-2.5 py-1 text-[9px] font-mono font-bold uppercase tracking-[0.18em] text-cyan-300/80 border-b border-white/10 mb-1">
+                Workspace Tools
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMobileToolbarMenu(null);
+                  toggleInlinePanel('export');
+                }}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-mono text-[11px] transition-colors ${
+                  showExportMenu
+                    ? 'bg-cyan-950/55 text-[#00f0ff] border border-cyan-400/35'
+                    : 'text-slate-200 hover:bg-cyan-950/35 hover:text-[#00f0ff] border border-transparent'
+                }`}
+              >
+                <FileDown size={14} strokeWidth={1.75} className="text-cyan-300 shrink-0" />
+                <span>Export</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMobileToolbarMenu(null);
+                  toggleInlinePanel('shortcuts');
+                }}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-mono text-[11px] transition-colors ${
+                  showKeyboardShortcuts
+                    ? 'bg-cyan-950/55 text-[#00f0ff] border border-cyan-400/35'
+                    : 'text-slate-200 hover:bg-cyan-950/35 hover:text-[#00f0ff] border border-transparent'
+                }`}
+              >
+                <Keyboard size={14} strokeWidth={1.75} className="text-sky-300 shrink-0" />
+                <span>Shortcuts</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMobileToolbarMenu(null);
+                  toggleInlinePanel('templates');
+                }}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-mono text-[11px] transition-colors ${
+                  showPromptTemplates
+                    ? 'bg-violet-950/55 text-violet-300 border border-violet-400/35'
+                    : 'text-slate-200 hover:bg-violet-950/35 hover:text-violet-300 border border-transparent'
+                }`}
+              >
+                <Sparkles size={14} strokeWidth={1.75} className="text-violet-300 shrink-0" />
+                <span>Templates</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMobileToolbarMenu(null);
+                  toggleInlinePanel('stats');
+                }}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-mono text-[11px] transition-colors ${
+                  showStats
+                    ? 'bg-emerald-950/55 text-[#00ff88] border border-emerald-400/35'
+                    : 'text-slate-200 hover:bg-emerald-950/35 hover:text-[#00ff88] border border-transparent'
+                }`}
+              >
+                <BarChart3 size={14} strokeWidth={1.75} className="text-emerald-300 shrink-0" />
+                <span>Stats</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMobileToolbarMenu(null);
+                  toggleInlinePanel('memory');
+                }}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-mono text-[11px] transition-colors ${
+                  showMemoryPanel
+                    ? 'bg-fuchsia-950/55 text-fuchsia-300 border border-fuchsia-400/35'
+                    : 'text-slate-200 hover:bg-fuchsia-950/35 hover:text-fuchsia-300 border border-transparent'
+                }`}
+              >
+                <Brain size={14} strokeWidth={1.75} className="text-fuchsia-300 shrink-0" />
+                <span>Memory</span>
+              </button>
+            </div>
+          )}
+
+          {/* Right Pop-Up Menu (Opens Upward — Input Actions) */}
+          {mobileToolbarMenu === 'right' && (
+            <div
+              role="menu"
+              aria-label="Input actions"
+              data-mobile-toolbar-menu="right"
+              className="absolute bottom-full right-2.5 mb-2 w-48 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-xl border border-emerald-400/35 bg-[#03060c]/96 backdrop-blur-md p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.94),0_0_24px_rgba(0,255,136,0.14)] z-50 origin-bottom-right animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-150"
+            >
+              <div className="px-2.5 py-1 text-[9px] font-mono font-bold uppercase tracking-[0.18em] text-emerald-300/80 border-b border-white/10 mb-1">
+                Input Actions
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMobileToolbarMenu(null);
+                  if (agentSettings.agentId === 'ai-studio') {
+                    setLiveToast(true);
+                    setTimeout(() => setLiveToast(false), 3000);
+                  } else {
+                    toggleInlinePanel('voiceCall');
+                  }
+                }}
+                aria-disabled={agentSettings.agentId === 'ai-studio'}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-mono text-[11px] transition-colors ${
+                  agentSettings.agentId === 'ai-studio'
+                    ? 'text-slate-500 cursor-not-allowed border border-transparent'
+                    : showVoiceCall
+                      ? 'bg-rose-950/55 text-rose-300 border border-rose-400/35'
+                      : 'text-slate-200 hover:bg-rose-950/35 hover:text-rose-300 border border-transparent'
+                }`}
+              >
+                <Radio size={14} strokeWidth={1.75} className={`text-rose-300 shrink-0 ${showVoiceCall ? 'animate-pulse' : ''}`} />
+                <span>Live Call</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMobileToolbarMenu(null);
+                  onToggleSTT();
+                }}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-mono text-[11px] transition-colors ${
+                  isRecordingSTT
+                    ? 'bg-rose-950/55 text-rose-300 border border-rose-400/35'
+                    : 'text-slate-200 hover:bg-cyan-950/35 hover:text-[#00f0ff] border border-transparent'
+                }`}
+              >
+                {isRecordingSTT ? (
+                  <MicOff size={14} strokeWidth={1.75} className="text-rose-300 shrink-0" />
+                ) : (
+                  <Mic size={14} strokeWidth={1.75} className="text-sky-300 shrink-0" />
+                )}
+                <span>{isRecordingSTT ? 'Stop Mic' : 'Mic'}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMobileToolbarMenu(null);
+                  fileInputRef.current?.click();
+                }}
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-mono text-[11px] text-slate-200 hover:bg-teal-950/35 hover:text-teal-300 border border-transparent transition-colors"
+              >
+                <Paperclip size={14} strokeWidth={1.75} className="text-teal-300 shrink-0" />
+                <span>File Upload</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Toolbar (>= 768px — 100% Unchanged) */}
         <div
           ref={toolbarScrollRef}
-          className={`flex items-center gap-1.5 px-3 py-1.5 overflow-x-auto scrollbar-hide transition-colors duration-500 ${toolbarScrollHint ? 'bg-gradient-to-r from-purple-500/5 via-cyan-500/8 to-purple-500/5' : ''}`}
+          className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 overflow-x-auto scrollbar-hide transition-colors duration-500 ${toolbarScrollHint ? 'bg-gradient-to-r from-purple-500/5 via-cyan-500/8 to-purple-500/5' : ''}`}
           style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {/* Export Button */}
@@ -4097,14 +4434,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             <Radio size={13} strokeWidth={1.65} className={showVoiceCall ? 'animate-pulse' : ''} />
             <span>Live</span>
           </button>
-
-          {/* Live not available toast */}
-          {liveToast && (
-            <div className="cyber-popover absolute bottom-full mb-2 left-1/2 -translate-x-1/2 px-4 py-2 bg-[#03060b]/98 border border-rose-500/40 rounded-lg font-mono text-xs text-rose-300 whitespace-nowrap shadow-[0_12px_32px_rgba(0,0,0,0.9)] z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
-              Live conversation is not available in Studio
-            </div>
-          )}
         </div>
+
+        {/* Live not available toast (visible on both mobile & desktop) */}
+        {liveToast && (
+          <div className="cyber-popover absolute bottom-full mb-2 left-1/2 -translate-x-1/2 px-4 py-2 bg-[#03060b]/98 border border-rose-500/40 rounded-lg font-mono text-xs text-rose-300 whitespace-nowrap shadow-[0_12px_32px_rgba(0,0,0,0.9)] z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
+            Live conversation is not available in Studio
+          </div>
+        )}
       </div>
 
       {/* Staged Attachments Preview Tray (Directly Above Input Bar) */}
