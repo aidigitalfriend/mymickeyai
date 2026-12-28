@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
 import {
   ArrowUp,
   Clock3,
@@ -408,148 +409,274 @@ const AnalogClock: React.FC<{ date: Date | null }> = ({ date }) => {
   );
 };
 
-const MY_MICKEY_ASCII = [
+const MY_MICKEY_ASCII_LINES = [
   '███╗   ███╗██╗   ██╗    ███╗   ███╗██╗ ██████╗██╗  ██╗███████╗██╗   ██╗     █████╗ ██╗',
   '████╗ ████║╚██╗ ██╔╝    ████╗ ████║██║██╔════╝██║ ██╔╝██╔════╝╚██╗ ██╔╝    ██╔══██╗██║',
   '██╔████╔██║ ╚████╔╝     ██╔████╔██║██║██║     █████╔╝ █████╗   ╚████╔╝     ███████║██║',
   '██║╚██╔╝██║  ╚██╔╝      ██║╚██╔╝██║██║██║     ██╔═██╗ ██╔══╝    ╚██╔╝      ██╔══██║██║',
   '██║ ╚═╝ ██║   ██║       ██║ ╚═╝ ██║██║╚██████╗██║  ██╗███████╗   ██║       ██║  ██║██║',
   '╚═╝     ╚═╝   ╚═╝       ╚═╝     ╚═╝╚═╝ ╚═════╝╚═╝  ╚═╝╚══════╝   ╚═╝       ╚═╝  ╚═╝╚═╝',
-].join('\n');
+] as const;
+
+interface AsciiGlyphToken {
+  id: string;
+  isSpace?: boolean;
+  side?: 'left' | 'right';
+  gradientClass?: string;
+  art: string;
+}
+
+const ASCII_GLYPH_DEFS: Array<{
+  id: string;
+  start: number;
+  end: number;
+  isSpace?: boolean;
+  side?: 'left' | 'right';
+  gradientClass?: string;
+}> = [
+  { id: 'm1', start: 0, end: 11, side: 'left', gradientClass: 'from-[#00f0ff] to-[#22d3ee]' },
+  { id: 'y1', start: 11, end: 20, side: 'left', gradientClass: 'from-[#22d3ee] to-[#38bdf8]' },
+  { id: 'sp1', start: 20, end: 24, isSpace: true },
+  { id: 'm2', start: 24, end: 35, side: 'left', gradientClass: 'from-[#38bdf8] to-[#67e8f9]' },
+  { id: 'i1', start: 35, end: 38, side: 'left', gradientClass: 'from-[#67e8f9] to-[#a5f3fc]' },
+  { id: 'c', start: 38, end: 46, side: 'left', gradientClass: 'from-[#a5f3fc] via-[#e0f2fe] to-[#67e8f9]' },
+  { id: 'k', start: 46, end: 54, side: 'right', gradientClass: 'from-[#67e8f9] via-[#e0f2fe] to-[#a5f3fc]' },
+  { id: 'e', start: 54, end: 62, side: 'right', gradientClass: 'from-[#a5f3fc] to-[#6ee7b7]' },
+  { id: 'y2', start: 62, end: 71, side: 'right', gradientClass: 'from-[#6ee7b7] to-[#34d399]' },
+  { id: 'sp2', start: 71, end: 75, isSpace: true },
+  { id: 'a', start: 75, end: 83, side: 'right', gradientClass: 'from-[#34d399] to-[#10b981]' },
+  { id: 'i2', start: 83, end: 86, side: 'right', gradientClass: 'from-[#10b981] to-[#00ff88]' },
+];
+
+const MY_MICKEY_ASCII_TOKENS: AsciiGlyphToken[] = ASCII_GLYPH_DEFS.map((def) => ({
+  id: def.id,
+  isSpace: def.isSpace,
+  side: def.side,
+  gradientClass: def.gradientClass,
+  art: MY_MICKEY_ASCII_LINES.map((line) => line.slice(def.start, def.end)).join('\n'),
+}));
 
 const CyberMickeyEmblem: React.FC = () => (
   <div
     data-overlay-circuit-span="true"
     className="flex items-center justify-center gap-0 w-full"
   >
-    {/* Left Single Continuous Seamless Circuit Wing (xMaxYMid slice pins x=1000 flush to logo and extends past left viewport edge with zero seam) */}
-    <svg
-      data-overlay-circuit-left="true"
-      viewBox="0 0 1000 60"
-      preserveAspectRatio="xMaxYMid slice"
-      className="h-10 sm:h-14 lg:h-16 flex-1 min-w-0 block overflow-hidden opacity-95"
-      aria-hidden="true"
-    >
-      <defs>
-        <filter id="circuitPacketGlowL" x="-100%" y="-100%" width="300%" height="300%">
-          <feGaussianBlur stdDeviation="1.6" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      {/* Single unbroken paths from far off-screen left (x=-800) through 45° bends straight into logo (x=1000) */}
-      <g fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M-800 8 H944 L958 20 H1000" strokeOpacity="0.45" />
-        <path d="M-800 30 H1000" strokeOpacity="0.6" />
-        <path d="M-800 52 H940 L954 40 H1000" strokeOpacity="0.42" />
-        <path d="M-800 18 H916 L928 12 H968 L980 20" stroke="#67e8f9" strokeOpacity="0.26" />
-        <path d="M-800 42 H912 L920 47 H962 L976 40" stroke="#c084fc" strokeOpacity="0.26" />
-      </g>
-      {/* Continuous inward electric pulse strokes along the exact same unified paths */}
-      <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.55">
-        <path d="M-800 8 H944 L958 20 H1000" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" style={{ animationDuration: '3.2s', animationDelay: '0s' }} />
-        <path d="M-800 30 H1000" pathLength={100} stroke="#00f0ff" className="hud-wire-pulse" style={{ animationDuration: '2.6s', animationDelay: '-0.8s' }} />
-        <path d="M-800 52 H940 L954 40 H1000" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" style={{ animationDuration: '3.5s', animationDelay: '-1.5s' }} />
-        <path d="M-800 18 H916 L928 12 H968 L980 20" pathLength={100} stroke="#6ee7b7" className="hud-wire-pulse" style={{ animationDuration: '3.9s', animationDelay: '-0.4s' }} />
-        <path d="M-800 42 H912 L920 47 H962 L976 40" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" style={{ animationDuration: '3.7s', animationDelay: '-2.1s' }} />
-      </g>
-      {/* Traveling inward data packets gliding smoothly from left edge straight into the logo */}
-      <g filter="url(#circuitPacketGlowL)">
-        <circle r="2" fill="#e0f2fe">
-          <animateMotion dur="3.4s" repeatCount="indefinite" path="M100 8 H944 L958 20 H1000" />
-        </circle>
-        <circle r="2.2" fill="#67e8f9">
-          <animateMotion dur="2.8s" begin="-0.8s" repeatCount="indefinite" path="M100 30 H1000" />
-        </circle>
-        <circle r="1.9" fill="#e879f9">
-          <animateMotion dur="3.8s" begin="-1.5s" repeatCount="indefinite" path="M100 52 H940 L954 40 H1000" />
-        </circle>
-        <circle r="1.4" fill="#6ee7b7">
-          <animateMotion dur="4.2s" begin="-0.4s" repeatCount="indefinite" path="M100 18 H916 L928 12 H968 L980 20" />
-        </circle>
-        <circle r="1.4" fill="#c084fc">
-          <animateMotion dur="4s" begin="-1.9s" repeatCount="indefinite" path="M100 42 H912 L920 47 H962 L976 40" />
-        </circle>
-      </g>
-      {/* Live inline relay junction nodes */}
-      <circle cx="892" cy="8" r="2.5" fill="none" stroke="#67e8f9" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '2.8s', animationDelay: '1.2s', transformOrigin: '892px 8px' }} />
-      <circle cx="892" cy="8" r="2.3" fill="#061221" stroke="#67e8f9" strokeWidth="1.3" />
-      <circle cx="884" cy="30" r="2.8" fill="none" stroke="#22d3ee" strokeWidth="1.1" className="hud-node-ping" style={{ animationDuration: '2.3s', animationDelay: '0.7s', transformOrigin: '884px 30px' }} />
-      <circle cx="884" cy="30" r="2.6" fill="#22d3ee" className="hud-dot-pulse" />
-      <circle cx="900" cy="52" r="2.5" fill="none" stroke="#c084fc" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '3.2s', animationDelay: '1.5s', transformOrigin: '900px 52px' }} />
-      <circle cx="900" cy="52" r="2.3" fill="#061221" stroke="#a855f7" strokeWidth="1.3" />
-      <circle cx="928" cy="12" r="1.8" fill="#6ee7b7" className="hud-dot-pulse" style={{ animationDelay: '0.5s' }} />
-      <circle cx="920" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.1s' }} />
-    </svg>
+    {/* Left Single Continuous Seamless Circuit Wing (Unlit Base + Progressive Edge-to-Center Ignition Layer) */}
+    <div className="relative h-10 sm:h-14 lg:h-16 flex-1 min-w-0 overflow-hidden">
+      {/* Unlit dim wire bed (visible dimly before Phase 3 ignition) */}
+      <svg
+        viewBox="0 0 1000 60"
+        preserveAspectRatio="xMaxYMid slice"
+        className="h-full w-full block overflow-hidden opacity-20"
+        aria-hidden="true"
+      >
+        <g fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M-800 8 H944 L958 20 H1000" strokeOpacity="0.45" />
+          <path d="M-800 30 H1000" strokeOpacity="0.6" />
+          <path d="M-800 52 H940 L954 40 H1000" strokeOpacity="0.42" />
+          <path d="M-800 18 H916 L928 12 H968 L980 20" stroke="#67e8f9" strokeOpacity="0.26" />
+          <path d="M-800 42 H912 L920 47 H962 L976 40" stroke="#c084fc" strokeOpacity="0.26" />
+        </g>
+      </svg>
 
-    {/* Centerpiece glowing circular Mickey AI mascot coin */}
-    <div className="hud-emblem-breathe relative flex h-20 w-20 sm:h-24 sm:w-24 lg:h-28 lg:w-28 shrink-0 items-center justify-center mx-1.5 sm:mx-2.5">
-      <MickeyCoinIcon size="2xl" showOuterRing={true} spinMode="coin" alt="My Mickey AI" className="!h-full !w-full" />
+      {/* Lit / live wire layer — progressively revealed Left Edge -> Center Logo during Phase 3 */}
+      <div
+        data-boot-wire-lit-left="true"
+        className="absolute inset-0"
+      >
+        <svg
+          data-overlay-circuit-left="true"
+          viewBox="0 0 1000 60"
+          preserveAspectRatio="xMaxYMid slice"
+          className="h-full w-full block overflow-hidden opacity-95"
+          aria-hidden="true"
+        >
+          <defs>
+            <filter id="circuitPacketGlowL" x="-100%" y="-100%" width="300%" height="300%">
+              <feGaussianBlur stdDeviation="1.6" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          {/* Single unbroken paths from far off-screen left (x=-800) through 45° bends straight into logo (x=1000) */}
+          <g fill="none" stroke="#22d3ee" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M-800 8 H944 L958 20 H1000" strokeOpacity="0.52" />
+            <path d="M-800 30 H1000" strokeOpacity="0.7" />
+            <path d="M-800 52 H940 L954 40 H1000" strokeOpacity="0.48" />
+            <path d="M-800 18 H916 L928 12 H968 L980 20" stroke="#67e8f9" strokeOpacity="0.32" />
+            <path d="M-800 42 H912 L920 47 H962 L976 40" stroke="#c084fc" strokeOpacity="0.32" />
+          </g>
+          {/* Continuous inward electric pulse strokes */}
+          <g data-boot-wire-live="true" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.55">
+            <path d="M-800 8 H944 L958 20 H1000" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" style={{ animationDuration: '3.2s', animationDelay: '0s' }} />
+            <path d="M-800 30 H1000" pathLength={100} stroke="#00f0ff" className="hud-wire-pulse" style={{ animationDuration: '2.6s', animationDelay: '-0.8s' }} />
+            <path d="M-800 52 H940 L954 40 H1000" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" style={{ animationDuration: '3.5s', animationDelay: '-1.5s' }} />
+            <path d="M-800 18 H916 L928 12 H968 L980 20" pathLength={100} stroke="#6ee7b7" className="hud-wire-pulse" style={{ animationDuration: '3.9s', animationDelay: '-0.4s' }} />
+            <path d="M-800 42 H912 L920 47 H962 L976 40" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" style={{ animationDuration: '3.7s', animationDelay: '-2.1s' }} />
+          </g>
+          {/* Traveling inward data packets */}
+          <g data-boot-wire-live="true" filter="url(#circuitPacketGlowL)">
+            <circle r="2" fill="#e0f2fe">
+              <animateMotion dur="3.4s" repeatCount="indefinite" path="M100 8 H944 L958 20 H1000" />
+            </circle>
+            <circle r="2.2" fill="#67e8f9">
+              <animateMotion dur="2.8s" begin="-0.8s" repeatCount="indefinite" path="M100 30 H1000" />
+            </circle>
+            <circle r="1.9" fill="#e879f9">
+              <animateMotion dur="3.8s" begin="-1.5s" repeatCount="indefinite" path="M100 52 H940 L954 40 H1000" />
+            </circle>
+            <circle r="1.4" fill="#6ee7b7">
+              <animateMotion dur="4.2s" begin="-0.4s" repeatCount="indefinite" path="M100 18 H916 L928 12 H968 L980 20" />
+            </circle>
+            <circle r="1.4" fill="#c084fc">
+              <animateMotion dur="4s" begin="-1.9s" repeatCount="indefinite" path="M100 42 H912 L920 47 H962 L976 40" />
+            </circle>
+          </g>
+          {/* Live inline relay junction nodes */}
+          <circle cx="892" cy="8" r="2.5" fill="none" stroke="#67e8f9" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '2.8s', animationDelay: '1.2s', transformOrigin: '892px 8px' }} />
+          <circle cx="892" cy="8" r="2.3" fill="#061221" stroke="#67e8f9" strokeWidth="1.3" />
+          <circle cx="884" cy="30" r="2.8" fill="none" stroke="#22d3ee" strokeWidth="1.1" className="hud-node-ping" style={{ animationDuration: '2.3s', animationDelay: '0.7s', transformOrigin: '884px 30px' }} />
+          <circle cx="884" cy="30" r="2.6" fill="#22d3ee" className="hud-dot-pulse" />
+          <circle cx="900" cy="52" r="2.5" fill="none" stroke="#c084fc" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '3.2s', animationDelay: '1.5s', transformOrigin: '900px 52px' }} />
+          <circle cx="900" cy="52" r="2.3" fill="#061221" stroke="#a855f7" strokeWidth="1.3" />
+          <circle cx="928" cy="12" r="1.8" fill="#6ee7b7" className="hud-dot-pulse" style={{ animationDelay: '0.5s' }} />
+          <circle cx="920" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.1s' }} />
+        </svg>
+      </div>
+
+      {/* Leading electric energy surge front sweeping left edge -> logo border */}
+      <div
+        data-boot-wire-front-left="true"
+        className="pointer-events-none absolute inset-y-0 left-0 w-24 opacity-0"
+        style={{
+          background:
+            'linear-gradient(90deg, rgba(0,240,255,0) 0%, rgba(0,240,255,0.45) 70%, rgba(224,242,254,0.95) 95%, rgba(0,255,136,0) 100%)',
+        }}
+        aria-hidden="true"
+      />
     </div>
 
-    {/* Right Single Continuous Seamless Circuit Wing (xMinYMid slice pins x=0 flush to logo and extends past right viewport edge with zero seam) */}
-    <svg
-      data-overlay-circuit-right="true"
-      viewBox="0 0 1000 60"
-      preserveAspectRatio="xMinYMid slice"
-      className="h-10 sm:h-14 lg:h-16 flex-1 min-w-0 block overflow-hidden opacity-95"
-      aria-hidden="true"
+    {/* Centerpiece circular housing (dark/blank interior during Phases 0–3, ignites on Phase 4) */}
+    <div
+      data-boot-logo-shell="true"
+      className="relative flex h-20 w-20 sm:h-24 sm:w-24 lg:h-28 lg:w-28 shrink-0 items-center justify-center mx-1.5 sm:mx-2.5 rounded-full border border-white/10 bg-[#020408]/90 shadow-[inset_0_0_20px_rgba(0,0,0,0.9)]"
     >
-      <defs>
-        <filter id="circuitPacketGlowR" x="-100%" y="-100%" width="300%" height="300%">
-          <feGaussianBlur stdDeviation="1.6" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      {/* Single unbroken paths from far off-screen right (x=1800) through 45° bends straight into logo (x=0) */}
-      <g fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M1800 8 H56 L42 20 H0" strokeOpacity="0.45" />
-        <path d="M1800 30 H0" strokeOpacity="0.6" />
-        <path d="M1800 52 H60 L46 40 H0" strokeOpacity="0.42" />
-        <path d="M1800 18 H84 L72 12 H32 L20 20" stroke="#67e8f9" strokeOpacity="0.26" />
-        <path d="M1800 42 H88 L80 47 H38 L24 40" stroke="#c084fc" strokeOpacity="0.26" />
-      </g>
-      {/* Continuous inward electric pulse strokes along the exact same unified paths */}
-      <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.55">
-        <path d="M1800 8 H56 L42 20 H0" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" style={{ animationDuration: '3.2s', animationDelay: '-0.5s' }} />
-        <path d="M1800 30 H0" pathLength={100} stroke="#00f0ff" className="hud-wire-pulse" style={{ animationDuration: '2.6s', animationDelay: '-1.3s' }} />
-        <path d="M1800 52 H60 L46 40 H0" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" style={{ animationDuration: '3.5s', animationDelay: '-0.2s' }} />
-        <path d="M1800 18 H84 L72 12 H32 L20 20" pathLength={100} stroke="#6ee7b7" className="hud-wire-pulse" style={{ animationDuration: '3.9s', animationDelay: '-1.4s' }} />
-        <path d="M1800 42 H88 L80 47 H38 L24 40" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" style={{ animationDuration: '3.7s', animationDelay: '-0.7s' }} />
-      </g>
-      {/* Traveling inward data packets gliding smoothly from right edge straight into the logo */}
-      <g filter="url(#circuitPacketGlowR)">
-        <circle r="2" fill="#e0f2fe">
-          <animateMotion dur="3.4s" begin="-0.5s" repeatCount="indefinite" path="M900 8 H56 L42 20 H0" />
-        </circle>
-        <circle r="2.2" fill="#67e8f9">
-          <animateMotion dur="2.8s" begin="-1.3s" repeatCount="indefinite" path="M900 30 H0" />
-        </circle>
-        <circle r="1.9" fill="#e879f9">
-          <animateMotion dur="3.8s" begin="-0.2s" repeatCount="indefinite" path="M900 52 H60 L46 40 H0" />
-        </circle>
-        <circle r="1.4" fill="#6ee7b7">
-          <animateMotion dur="4.2s" begin="-1.4s" repeatCount="indefinite" path="M900 18 H84 L72 12 H32 L20 20" />
-        </circle>
-        <circle r="1.4" fill="#c084fc">
-          <animateMotion dur="4s" begin="-0.7s" repeatCount="indefinite" path="M900 42 H88 L80 47 H38 L24 40" />
-        </circle>
-      </g>
-      {/* Live inline relay junction nodes */}
-      <circle cx="108" cy="8" r="2.5" fill="none" stroke="#67e8f9" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '2.8s', animationDelay: '1.7s', transformOrigin: '108px 8px' }} />
-      <circle cx="108" cy="8" r="2.3" fill="#061221" stroke="#67e8f9" strokeWidth="1.3" />
-      <circle cx="116" cy="30" r="2.8" fill="none" stroke="#22d3ee" strokeWidth="1.1" className="hud-node-ping" style={{ animationDuration: '2.3s', animationDelay: '1.1s', transformOrigin: '116px 30px' }} />
-      <circle cx="116" cy="30" r="2.6" fill="#22d3ee" className="hud-dot-pulse" />
-      <circle cx="100" cy="52" r="2.5" fill="none" stroke="#c084fc" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '3.2s', animationDelay: '2.4s', transformOrigin: '100px 52px' }} />
-      <circle cx="100" cy="52" r="2.3" fill="#061221" stroke="#a855f7" strokeWidth="1.3" />
-      <circle cx="72" cy="12" r="1.8" fill="#6ee7b7" className="hud-dot-pulse" style={{ animationDelay: '0.8s' }} />
-      <circle cx="80" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.4s' }} />
-    </svg>
+      {/* Ignition ring flare */}
+      <span
+        data-boot-logo-flare="true"
+        className="pointer-events-none absolute -inset-2 rounded-full opacity-0"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(224,242,254,0.55) 0%, rgba(0,240,255,0.45) 45%, rgba(0,255,136,0.28) 68%, transparent 78%)',
+        }}
+        aria-hidden="true"
+      />
+      <div
+        data-boot-logo-avatar="true"
+        className="hud-emblem-breathe relative flex h-full w-full items-center justify-center"
+      >
+        <MickeyCoinIcon size="2xl" showOuterRing={true} spinMode="coin" alt="My Mickey AI" className="!h-full !w-full" />
+      </div>
+    </div>
+
+    {/* Right Single Continuous Seamless Circuit Wing (Unlit Base + Progressive Edge-to-Center Ignition Layer) */}
+    <div className="relative h-10 sm:h-14 lg:h-16 flex-1 min-w-0 overflow-hidden">
+      {/* Unlit dim wire bed (visible dimly before Phase 3 ignition) */}
+      <svg
+        viewBox="0 0 1000 60"
+        preserveAspectRatio="xMinYMid slice"
+        className="h-full w-full block overflow-hidden opacity-20"
+        aria-hidden="true"
+      >
+        <g fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M1800 8 H56 L42 20 H0" strokeOpacity="0.45" />
+          <path d="M1800 30 H0" strokeOpacity="0.6" />
+          <path d="M1800 52 H60 L46 40 H0" strokeOpacity="0.42" />
+          <path d="M1800 18 H84 L72 12 H32 L20 20" stroke="#67e8f9" strokeOpacity="0.26" />
+          <path d="M1800 42 H88 L80 47 H38 L24 40" stroke="#c084fc" strokeOpacity="0.26" />
+        </g>
+      </svg>
+
+      {/* Lit / live wire layer — progressively revealed Right Edge -> Center Logo during Phase 3 */}
+      <div
+        data-boot-wire-lit-right="true"
+        className="absolute inset-0"
+      >
+        <svg
+          data-overlay-circuit-right="true"
+          viewBox="0 0 1000 60"
+          preserveAspectRatio="xMinYMid slice"
+          className="h-full w-full block overflow-hidden opacity-95"
+          aria-hidden="true"
+        >
+          <defs>
+            <filter id="circuitPacketGlowR" x="-100%" y="-100%" width="300%" height="300%">
+              <feGaussianBlur stdDeviation="1.6" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          {/* Single unbroken paths from far off-screen right (x=1800) through 45° bends straight into logo (x=0) */}
+          <g fill="none" stroke="#22d3ee" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M1800 8 H56 L42 20 H0" strokeOpacity="0.52" />
+            <path d="M1800 30 H0" strokeOpacity="0.7" />
+            <path d="M1800 52 H60 L46 40 H0" strokeOpacity="0.48" />
+            <path d="M1800 18 H84 L72 12 H32 L20 20" stroke="#67e8f9" strokeOpacity="0.32" />
+            <path d="M1800 42 H88 L80 47 H38 L24 40" stroke="#c084fc" strokeOpacity="0.32" />
+          </g>
+          {/* Continuous inward electric pulse strokes */}
+          <g data-boot-wire-live="true" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.55">
+            <path d="M1800 8 H56 L42 20 H0" pathLength={100} stroke="#67e8f9" className="hud-wire-pulse" style={{ animationDuration: '3.2s', animationDelay: '-0.5s' }} />
+            <path d="M1800 30 H0" pathLength={100} stroke="#00f0ff" className="hud-wire-pulse" style={{ animationDuration: '2.6s', animationDelay: '-1.3s' }} />
+            <path d="M1800 52 H60 L46 40 H0" pathLength={100} stroke="#c084fc" className="hud-wire-pulse" style={{ animationDuration: '3.5s', animationDelay: '-0.2s' }} />
+            <path d="M1800 18 H84 L72 12 H32 L20 20" pathLength={100} stroke="#6ee7b7" className="hud-wire-pulse" style={{ animationDuration: '3.9s', animationDelay: '-1.4s' }} />
+            <path d="M1800 42 H88 L80 47 H38 L24 40" pathLength={100} stroke="#e879f9" className="hud-wire-pulse" style={{ animationDuration: '3.7s', animationDelay: '-0.7s' }} />
+          </g>
+          {/* Traveling inward data packets */}
+          <g data-boot-wire-live="true" filter="url(#circuitPacketGlowR)">
+            <circle r="2" fill="#e0f2fe">
+              <animateMotion dur="3.4s" begin="-0.5s" repeatCount="indefinite" path="M900 8 H56 L42 20 H0" />
+            </circle>
+            <circle r="2.2" fill="#67e8f9">
+              <animateMotion dur="2.8s" begin="-1.3s" repeatCount="indefinite" path="M900 30 H0" />
+            </circle>
+            <circle r="1.9" fill="#e879f9">
+              <animateMotion dur="3.8s" begin="-0.2s" repeatCount="indefinite" path="M900 52 H60 L46 40 H0" />
+            </circle>
+            <circle r="1.4" fill="#6ee7b7">
+              <animateMotion dur="4.2s" begin="-1.4s" repeatCount="indefinite" path="M900 18 H84 L72 12 H32 L20 20" />
+            </circle>
+            <circle r="1.4" fill="#c084fc">
+              <animateMotion dur="4s" begin="-0.7s" repeatCount="indefinite" path="M900 42 H88 L80 47 H38 L24 40" />
+            </circle>
+          </g>
+          {/* Live inline relay junction nodes */}
+          <circle cx="108" cy="8" r="2.5" fill="none" stroke="#67e8f9" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '2.8s', animationDelay: '1.7s', transformOrigin: '108px 8px' }} />
+          <circle cx="108" cy="8" r="2.3" fill="#061221" stroke="#67e8f9" strokeWidth="1.3" />
+          <circle cx="116" cy="30" r="2.8" fill="none" stroke="#22d3ee" strokeWidth="1.1" className="hud-node-ping" style={{ animationDuration: '2.3s', animationDelay: '1.1s', transformOrigin: '116px 30px' }} />
+          <circle cx="116" cy="30" r="2.6" fill="#22d3ee" className="hud-dot-pulse" />
+          <circle cx="100" cy="52" r="2.5" fill="none" stroke="#c084fc" strokeWidth="1" className="hud-node-ping" style={{ animationDuration: '3.2s', animationDelay: '2.4s', transformOrigin: '100px 52px' }} />
+          <circle cx="100" cy="52" r="2.3" fill="#061221" stroke="#a855f7" strokeWidth="1.3" />
+          <circle cx="72" cy="12" r="1.8" fill="#6ee7b7" className="hud-dot-pulse" style={{ animationDelay: '0.8s' }} />
+          <circle cx="80" cy="47" r="1.8" fill="#a855f7" className="hud-dot-pulse" style={{ animationDelay: '1.4s' }} />
+        </svg>
+      </div>
+
+      {/* Leading electric energy surge front sweeping right edge -> logo border */}
+      <div
+        data-boot-wire-front-right="true"
+        className="pointer-events-none absolute inset-y-0 right-0 w-24 opacity-0"
+        style={{
+          background:
+            'linear-gradient(270deg, rgba(0,240,255,0) 0%, rgba(0,240,255,0.45) 70%, rgba(224,242,254,0.95) 95%, rgba(0,255,136,0) 100%)',
+        }}
+        aria-hidden="true"
+      />
+    </div>
   </div>
 );
 
@@ -719,6 +846,10 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
   const [localDate, setLocalDate] = useState<Date | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [bootUnlocked, setBootUnlocked] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const logoBlockRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const handleRetry = useCallback(() => {
     setIsRefreshing(true);
@@ -875,9 +1006,332 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
     };
   }, [active, refreshTick]);
 
-  // Slow, sequential typewriter engine across all 9 overlay telemetry cards (zero layout shift + reduced-motion safe)
+  // Unified, strictly sequential 7-phase GSAP AI Power-Up Boot Sequence
   useEffect(() => {
-    if (!active || sections.length === 0) return;
+    if (!active) {
+      setBootUnlocked(false);
+      return;
+    }
+
+    const rootEl = rootRef.current;
+    if (!rootEl) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+
+    const ctx = gsap.context(() => {
+      const curtain = rootEl.querySelector('[data-boot-curtain="true"]');
+      const beamLeft = rootEl.querySelector<HTMLElement>('[data-boot-beam-left="true"]');
+      const beamRight = rootEl.querySelector<HTMLElement>('[data-boot-beam-right="true"]');
+      const sparkLeft = rootEl.querySelector<HTMLElement>('[data-boot-spark-left="true"]');
+      const sparkRight = rootEl.querySelector<HTMLElement>('[data-boot-spark-right="true"]');
+      const logoBlock = logoBlockRef.current;
+      const wireLitLeft = rootEl.querySelector('[data-boot-wire-lit-left="true"]');
+      const wireLitRight = rootEl.querySelector('[data-boot-wire-lit-right="true"]');
+      const wireFrontLeft = rootEl.querySelector('[data-boot-wire-front-left="true"]');
+      const wireFrontRight = rootEl.querySelector('[data-boot-wire-front-right="true"]');
+      const wireLive = rootEl.querySelectorAll('[data-boot-wire-live="true"]');
+      const logoAvatar = rootEl.querySelector('[data-boot-logo-avatar="true"]');
+      const logoFlare = rootEl.querySelector('[data-boot-logo-flare="true"]');
+      const brandBlock = rootEl.querySelector('[data-overlay-glass-brand-block="true"]');
+      const brandStrip = rootEl.querySelector('[data-overlay-ascii-header="true"]');
+      const impactFlash = rootEl.querySelector('[data-boot-impact-flash="true"]');
+      const telemetryCards = rootEl.querySelectorAll('[data-boot-telemetry-card="true"]');
+      const footerEl = rootEl.querySelector('[data-boot-footer="true"]');
+
+      const letterById = (id: string) =>
+        rootEl.querySelector<HTMLElement>(`[data-boot-letter="${id}"]`);
+
+      const leftIds = ['m1', 'y1', 'm2', 'i1', 'c'];
+      const rightIds = ['k', 'e', 'y2', 'a', 'i2'];
+      const leftLetters = leftIds.map(letterById).filter((el): el is HTMLElement => Boolean(el));
+      const rightLetters = rightIds.map(letterById).filter((el): el is HTMLElement => Boolean(el));
+
+      if (prefersReduced) {
+        gsap.set([beamLeft, beamRight, sparkLeft, sparkRight, wireFrontLeft, wireFrontRight, logoFlare, impactFlash, curtain], {
+          autoAlpha: 0,
+        });
+        gsap.set([logoBlock, brandBlock, logoAvatar, wireLive, telemetryCards, footerEl, ...leftLetters, ...rightLetters], {
+          autoAlpha: 1,
+          x: 0,
+          y: 0,
+          scale: 1,
+        });
+        gsap.set([wireLitLeft, wireLitRight], { clipPath: 'inset(0 0% 0 0)' });
+        setBootUnlocked(true);
+        return;
+      }
+
+      // Compute exact Logo Block horizontal circuit centerline for beam stop & spark intersection
+      let stopY = 92;
+      if (logoBlock) {
+        const rootRect = rootEl.getBoundingClientRect();
+        const logoRect = logoBlock.getBoundingClientRect();
+        if (logoRect.height > 0) {
+          stopY = Math.max(24, Math.round(logoRect.top - rootRect.top + logoRect.height / 2));
+        }
+      }
+      if (beamLeft) beamLeft.style.top = `${stopY}px`;
+      if (beamRight) beamRight.style.top = `${stopY}px`;
+      if (sparkLeft) sparkLeft.style.top = `${stopY}px`;
+      if (sparkRight) sparkRight.style.top = `${stopY}px`;
+
+      setBootUnlocked(false);
+
+      // ── Phase 0: Dark & Locked Start ──────────────────────────────────────
+      gsap.set(curtain, { autoAlpha: 1, yPercent: 0 });
+      gsap.set([beamLeft, beamRight], { scaleY: 0, transformOrigin: 'bottom center', autoAlpha: 1 });
+      gsap.set([sparkLeft, sparkRight], { autoAlpha: 0, scale: 0.25 });
+      gsap.set(logoBlock, { opacity: 0.35 });
+      gsap.set(wireLitLeft, { clipPath: 'inset(0 100% 0 0)' });
+      gsap.set(wireLitRight, { clipPath: 'inset(0 0 0 100%)' });
+      gsap.set(wireFrontLeft, { autoAlpha: 0, x: -96 });
+      gsap.set(wireFrontRight, { autoAlpha: 0, x: 96 });
+      gsap.set(wireLive, { autoAlpha: 0 });
+      gsap.set(logoAvatar, { autoAlpha: 0, scale: 0.86 });
+      gsap.set(logoFlare, { autoAlpha: 0, scale: 0.75 });
+      gsap.set(brandBlock, { autoAlpha: 0.1 });
+      gsap.set(impactFlash, { autoAlpha: 0, scaleX: 0.35 });
+      gsap.set(leftLetters, { x: '-58vw', autoAlpha: 0 });
+      gsap.set(rightLetters, { x: '58vw', autoAlpha: 0 });
+      gsap.set(telemetryCards, { autoAlpha: 0, y: 26 });
+      gsap.set(footerEl, { autoAlpha: 0, y: 18 });
+
+      const leftWingWidth = wireLitLeft?.getBoundingClientRect().width || 560;
+      const rightWingWidth = wireLitRight?.getBoundingClientRect().width || 560;
+
+      const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+
+      // ── Phase 1: Dual Edge Power Surge (Bottom -> Logo Block Level) ───────
+      tl.to([beamLeft, beamRight], {
+        scaleY: 1,
+        duration: 0.48,
+        ease: 'power3.in',
+      }, 0.08);
+
+      // ── Phase 2: Electric Spark at Logo Block Junction & Fade Side Beams ──
+      tl.addLabel('spark')
+        .to([sparkLeft, sparkRight], {
+          autoAlpha: 1,
+          scale: 1.35,
+          duration: 0.06,
+          ease: 'power4.out',
+        }, 'spark')
+        .to(logoBlock, { opacity: 1, duration: 0.14, ease: 'power2.out' }, 'spark')
+        .to([sparkLeft, sparkRight], {
+          autoAlpha: 0.35,
+          scale: 0.9,
+          duration: 0.05,
+        })
+        .to([sparkLeft, sparkRight], {
+          autoAlpha: 0.95,
+          scale: 1.18,
+          duration: 0.05,
+        })
+        .to([sparkLeft, sparkRight], {
+          autoAlpha: 0,
+          scale: 0.3,
+          duration: 0.14,
+          ease: 'power2.out',
+        })
+        .to([beamLeft, beamRight], {
+          autoAlpha: 0,
+          duration: 0.2,
+          ease: 'power2.out',
+        }, 'spark+=0.04');
+
+      // ── Phase 3: Circuit Wires Ignite (Outer Edges -> Center Logo) ────────
+      tl.addLabel('wires', 'spark+=0.18')
+        .to(wireLitLeft, {
+          clipPath: 'inset(0 0% 0 0)',
+          duration: 0.56,
+          ease: 'power2.inOut',
+        }, 'wires')
+        .to(wireLitRight, {
+          clipPath: 'inset(0 0 0 0%)',
+          duration: 0.56,
+          ease: 'power2.inOut',
+        }, 'wires')
+        .fromTo(
+          wireFrontLeft,
+          { autoAlpha: 0.95, x: -72 },
+          { x: leftWingWidth, autoAlpha: 0, duration: 0.56, ease: 'power2.inOut' },
+          'wires',
+        )
+        .fromTo(
+          wireFrontRight,
+          { autoAlpha: 0.95, x: 72 },
+          { x: -rightWingWidth, autoAlpha: 0, duration: 0.56, ease: 'power2.inOut' },
+          'wires',
+        )
+        .to(wireLive, {
+          autoAlpha: 1,
+          duration: 0.24,
+          ease: 'power2.out',
+        }, 'wires+=0.46');
+
+      // ── Phase 4: Logo Ignition (Avatar Flickers & Glows ON at Arrival) ────
+      tl.addLabel('logoOn', 'wires+=0.56')
+        .to(logoFlare, {
+          autoAlpha: 0.95,
+          scale: 1.24,
+          duration: 0.1,
+          ease: 'power3.out',
+        }, 'logoOn')
+        .to(logoAvatar, {
+          autoAlpha: 0.85,
+          scale: 1.03,
+          duration: 0.08,
+          ease: 'power2.out',
+        }, 'logoOn')
+        .to(logoAvatar, {
+          autoAlpha: 0.3,
+          duration: 0.05,
+        })
+        .to(logoAvatar, {
+          autoAlpha: 1,
+          scale: 1,
+          duration: 0.16,
+          ease: 'power2.out',
+        })
+        .to(logoFlare, {
+          autoAlpha: 0,
+          scale: 1.45,
+          duration: 0.28,
+          ease: 'power2.out',
+        }, 'logoOn+=0.12');
+
+      // ── Phase 5: Brand Block Lights Up & Darkness Curtain Sweeps Down ─────
+      tl.addLabel('brandLight', 'logoOn+=0.34')
+        .to(brandBlock, {
+          autoAlpha: 1,
+          duration: 0.26,
+          ease: 'power2.out',
+        }, 'brandLight')
+        .to(curtain, {
+          yPercent: 36,
+          duration: 0.34,
+          ease: 'power2.out',
+        }, 'brandLight');
+
+      // ── Phase 6: MY MICKEY AI Center-Out Dual-Side Collision (5 Pairs) ────
+      const pairs: Array<{ leftId: string; rightId: string; recoil: number; strongFlash?: boolean }> = [
+        { leftId: 'c', rightId: 'k', recoil: 8, strongFlash: true },
+        { leftId: 'i1', rightId: 'e', recoil: 6 },
+        { leftId: 'm2', rightId: 'y2', recoil: 5 },
+        { leftId: 'y1', rightId: 'a', recoil: 4.5 },
+        { leftId: 'm1', rightId: 'i2', recoil: 4, strongFlash: true },
+      ];
+
+      tl.addLabel('collide', 'brandLight+=0.30');
+
+      pairs.forEach((pair, idx) => {
+        const lEl = letterById(pair.leftId);
+        const rEl = letterById(pair.rightId);
+        const pairStart = `collide+=${(idx * 0.17).toFixed(2)}`;
+        const impactAt = `collide+=${(idx * 0.17 + 0.18).toFixed(2)}`;
+
+        if (lEl) {
+          tl.to(lEl, {
+            x: 0,
+            autoAlpha: 1,
+            duration: 0.18,
+            ease: 'power4.in',
+          }, pairStart)
+            .to(lEl, {
+              x: -pair.recoil,
+              duration: 0.05,
+              ease: 'power2.out',
+            }, impactAt)
+            .to(lEl, {
+              x: 0,
+              duration: 0.11,
+              ease: 'back.out(2.6)',
+            }, `${impactAt}+=0.05`);
+        }
+
+        if (rEl) {
+          tl.to(rEl, {
+            x: 0,
+            autoAlpha: 1,
+            duration: 0.18,
+            ease: 'power4.in',
+          }, pairStart)
+            .to(rEl, {
+              x: pair.recoil,
+              duration: 0.05,
+              ease: 'power2.out',
+            }, impactAt)
+            .to(rEl, {
+              x: 0,
+              duration: 0.11,
+              ease: 'back.out(2.6)',
+            }, `${impactAt}+=0.05`);
+        }
+
+        // Crisp impact flash & subtle horizontal recoil shake on collision
+        if (impactFlash) {
+          tl.fromTo(
+            impactFlash,
+            { autoAlpha: pair.strongFlash ? 0.95 : 0.45, scaleX: pair.strongFlash ? 0.45 : 0.65 },
+            {
+              autoAlpha: 0,
+              scaleX: pair.strongFlash ? 2.4 : 1.55,
+              duration: pair.strongFlash ? 0.2 : 0.14,
+              ease: 'power2.out',
+            },
+            impactAt,
+          );
+        }
+
+        if (brandStrip && pair.strongFlash) {
+          tl.to(brandStrip, { x: -3, duration: 0.03, ease: 'none' }, impactAt)
+            .to(brandStrip, { x: 3, duration: 0.03, ease: 'none' })
+            .to(brandStrip, { x: 0, duration: 0.06, ease: 'power2.out' });
+        }
+      });
+
+      // ── Phase 7: Strictly AFTER Final Pair Locks -> Unlock & Cascade Cards ─
+      const unlockStart = `collide+=${((pairs.length - 1) * 0.17 + 0.36).toFixed(2)}`;
+      tl.addLabel('unlock', unlockStart)
+        .to(curtain, {
+          yPercent: 105,
+          autoAlpha: 0,
+          duration: 0.38,
+          ease: 'power2.inOut',
+        }, 'unlock')
+        .call(() => {
+          setBootUnlocked(true);
+        }, [], 'unlock+=0.05')
+        .to(telemetryCards, {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.42,
+          stagger: 0.1,
+          ease: 'power3.out',
+        }, 'unlock+=0.10')
+        .to(footerEl, {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.34,
+          ease: 'power2.out',
+        }, 'unlock+=0.28');
+    }, rootRef);
+
+    return () => {
+      ctx.revert();
+    };
+  }, [active]);
+
+  // Slow, sequential typewriter engine across all 9 overlay telemetry cards (starts strictly after Phase 7 unlock)
+  useEffect(() => {
+    if (!active || !bootUnlocked || sections.length === 0) return;
 
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -922,7 +1376,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
 
     void runTypewriter();
     return () => { cancelled = true; };
-  }, [active, sections.length]);
+  }, [active, bootUnlocked, sections.length]);
 
   const language = diagnostics?.language.split(',')[0] || 'en';
   const timezone = diagnostics?.timezone || 'Detecting timezone…';
@@ -1001,9 +1455,13 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
 
   return (
     <div
+      ref={rootRef}
       data-overlay-root="true"
+      data-boot-unlocked={bootUnlocked ? 'true' : 'false'}
       className={`cyber-welcome cyber-welcome--intel fixed inset-0 w-screen h-[100dvh] rounded-none z-[150] flex flex-col overflow-hidden bg-[#020408] font-sans text-[#e2e8f0] transition-all duration-700 will-change-transform ${
-        active ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0 pointer-events-none'
+        active
+          ? `translate-y-0 opacity-100 ${bootUnlocked ? 'pointer-events-auto' : 'pointer-events-none select-none'}`
+          : '-translate-y-full opacity-0 pointer-events-none'
       }`}
       aria-hidden={!active}
     >
@@ -1105,30 +1563,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           0%, 49% { opacity: 1; }
           50%, 100% { opacity: 0.15; }
         }
-        @keyframes hudPerimeterLeft {
-          0% { transform: translate3d(0, 100vh, 0); opacity: 0; }
-          4% { opacity: 0.95; }
-          27% { opacity: 0.95; }
-          32% { transform: translate3d(0, -34vh, 0); opacity: 0; }
-          100% { transform: translate3d(0, -34vh, 0); opacity: 0; }
-        }
-        @keyframes hudPerimeterTop {
-          0%, 25% { transform: translate3d(-36vw, 0, 0); opacity: 0; }
-          30% { opacity: 1; }
-          70% { opacity: 1; }
-          75% { transform: translate3d(100vw, 0, 0); opacity: 0; }
-          100% { transform: translate3d(100vw, 0, 0); opacity: 0; }
-        }
-        @keyframes hudPerimeterRight {
-          0%, 68% { transform: translate3d(0, -34vh, 0); opacity: 0; }
-          73% { opacity: 0.95; }
-          96% { opacity: 0.95; }
-          100% { transform: translate3d(0, 100vh, 0); opacity: 0; }
-        }
         .hud-type-cursor { animation: hudTypeCursor 0.85s steps(1, end) infinite; }
-        .hud-perimeter-left { animation: hudPerimeterLeft 6s linear infinite; will-change: transform, opacity; }
-        .hud-perimeter-top { animation: hudPerimeterTop 6s linear infinite; will-change: transform, opacity; }
-        .hud-perimeter-right { animation: hudPerimeterRight 6s linear infinite; will-change: transform, opacity; }
 
         .hud-orb-float { animation: hudOrbFloat 11s ease-in-out infinite; }
         .hud-signal-bar { animation: hudSignalBar 2.4s ease-in-out infinite; }
@@ -1173,12 +1608,8 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           .hud-panel-beam,
           .hud-bar-shimmer,
           .hud-launch-sweep,
-          .hud-launch-aura,
-          .hud-perimeter-left,
-          .hud-perimeter-top,
-          .hud-perimeter-right {
+          .hud-launch-aura {
             animation: none !important;
-            opacity: 0 !important;
           }
         }
       `}</style>
@@ -1227,51 +1658,93 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         aria-hidden="true"
       />
 
-      {/* Full Edge-to-Edge Perimeter Track + Animated Signal Light (Left -> Top -> Right) */}
+      {/* Phase 0–7 Darkness Curtain (veils screen on boot, sweeps down in Phase 5, clears completely in Phase 7) */}
       <div
-        data-overlay-perimeter-beam="true"
-        className="pointer-events-none fixed inset-0 z-20 overflow-hidden rounded-none border-l border-t border-r border-cyan-400/15"
+        data-boot-curtain="true"
+        className="pointer-events-none fixed inset-0 z-20 bg-gradient-to-b from-[#020408]/95 via-[#020408]/92 to-[#020408]/96 will-change-transform"
+        aria-hidden="true"
+      />
+
+      {/* Phase 1–2 Dual Edge Vertical Power Surge Beams + Electric Spark Bursts (Bottom -> Logo Block Centerline) */}
+      <div
+        data-boot-power-layer="true"
+        className="pointer-events-none fixed inset-0 z-40 overflow-hidden"
         aria-hidden="true"
       >
-        {/* Left Edge Beam: Bottom-Left -> Top-Left */}
+        {/* Left Vertical Power Beam */}
         <span
-          className="hud-perimeter-left absolute top-0 left-0 w-[2px] h-[34vh]"
+          data-boot-beam-left="true"
+          className="absolute left-0 bottom-0 w-[2.5px] will-change-transform"
           style={{
+            top: '92px',
             background:
-              'linear-gradient(180deg, rgba(0,255,136,0.95) 0%, rgba(0,240,255,0.95) 45%, rgba(0,240,255,0) 100%)',
-            boxShadow: '0 0 10px rgba(0,240,255,0.75), 0 0 18px rgba(0,255,136,0.45)',
+              'linear-gradient(0deg, rgba(0,240,255,0.18) 0%, rgba(0,240,255,0.95) 68%, rgba(224,242,254,1) 100%)',
+            boxShadow: '0 0 12px rgba(0,240,255,0.85), 0 0 24px rgba(0,255,136,0.45)',
           }}
         />
-        {/* Top Edge Beam: Top-Left -> Top-Right */}
+        {/* Right Vertical Power Beam */}
         <span
-          className="hud-perimeter-top absolute top-0 left-0 h-[2px] w-[36vw]"
+          data-boot-beam-right="true"
+          className="absolute right-0 bottom-0 w-[2.5px] will-change-transform"
           style={{
+            top: '92px',
             background:
-              'linear-gradient(90deg, rgba(0,240,255,0) 0%, rgba(0,240,255,0.95) 55%, rgba(0,255,136,0.98) 100%)',
-            boxShadow: '0 0 10px rgba(0,240,255,0.75), 0 0 18px rgba(0,255,136,0.45)',
+              'linear-gradient(0deg, rgba(0,240,255,0.18) 0%, rgba(0,240,255,0.95) 68%, rgba(224,242,254,1) 100%)',
+            boxShadow: '0 0 12px rgba(0,240,255,0.85), 0 0 24px rgba(0,255,136,0.45)',
           }}
         />
-        {/* Right Edge Beam: Top-Right -> Bottom-Right */}
-        <span
-          className="hud-perimeter-right absolute top-0 right-0 w-[2px] h-[34vh]"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(0,240,255,0) 0%, rgba(0,240,255,0.95) 55%, rgba(0,255,136,0.95) 100%)',
-            boxShadow: '0 0 10px rgba(0,240,255,0.75), 0 0 18px rgba(0,255,136,0.45)',
-          }}
-        />
+
+        {/* Left Electric Arc / Spark Burst */}
+        <div
+          data-boot-spark-left="true"
+          className="absolute left-0 -translate-y-1/2 -translate-x-1/3 h-14 w-14 flex items-center justify-center opacity-0 will-change-transform"
+          style={{ top: '92px' }}
+        >
+          <span
+            className="absolute inset-0 rounded-full"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(165,243,252,0.9) 24%, rgba(0,240,255,0.55) 52%, transparent 74%)',
+            }}
+          />
+          <svg viewBox="0 0 40 40" className="relative h-12 w-12 overflow-visible" fill="none">
+            <path d="M8 20 L18 14 L15 20 L29 12 L22 21 L34 20 L21 25 L26 32 L16 24 L11 30 Z" fill="#e0f2fe" stroke="#00f0ff" strokeWidth="1" />
+          </svg>
+        </div>
+
+        {/* Right Electric Arc / Spark Burst */}
+        <div
+          data-boot-spark-right="true"
+          className="absolute right-0 -translate-y-1/2 translate-x-1/3 h-14 w-14 flex items-center justify-center opacity-0 will-change-transform"
+          style={{ top: '92px' }}
+        >
+          <span
+            className="absolute inset-0 rounded-full"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(165,243,252,0.9) 24%, rgba(0,240,255,0.55) 52%, transparent 74%)',
+            }}
+          />
+          <svg viewBox="0 0 40 40" className="relative h-12 w-12 overflow-visible -scale-x-100" fill="none">
+            <path d="M8 20 L18 14 L15 20 L29 12 L22 21 L34 20 L21 25 L26 32 L16 24 L11 30 Z" fill="#e0f2fe" stroke="#00f0ff" strokeWidth="1" />
+          </svg>
+        </div>
       </div>
 
-      {/* Full Edge-to-Edge Inner Glass Container (fills 100dvh with smooth internal scroll; transparent so Mickey background shows crisply behind crystal-clear /home-matched glass blocks) */}
+      {/* Full Edge-to-Edge Inner Glass Container (scroll locked during boot, unlocks cleanly in Phase 7) */}
       <div
+        ref={scrollContainerRef}
         data-overlay-glass="true"
-        className="relative z-10 flex h-full min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-none bg-transparent"
+        className={`relative z-30 flex h-full min-h-0 w-full flex-1 flex-col overflow-x-hidden rounded-none bg-transparent ${
+          bootUnlocked ? 'overflow-y-auto' : 'overflow-y-hidden'
+        }`}
       >
         <div className="flex min-h-full w-full flex-1 flex-col pt-3 pb-4 sm:pt-4 sm:pb-5 lg:pt-5 lg:pb-6">
         <h1 className="sr-only">MY MICKEY AI</h1>
 
         {/* 1. Top Crystal-Clear Glass Logo Block (matches /home hero glass exactly; scrolls cleanly above sticky brand bridge) */}
         <div
+          ref={logoBlockRef}
           data-overlay-glass-logo-block="true"
           data-overlay-emblem-row="true"
           className="relative z-10 shrink-0 w-full rounded-none border-x-0 border-y border-white/10 bg-black/15 backdrop-blur-[2px] py-3.5 sm:py-4 px-0 shadow-[0_18px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden flex items-center justify-center"
@@ -1299,7 +1772,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
           />
         </div>
 
-        {/* 2. Sticky Crystal-Clear Glass Brand Bridge (matches /home hero glass exactly; locks to top-0 while telemetry cards glide underneath) */}
+        {/* 2. Sticky Crystal-Clear Glass Brand Bridge (10-letter center-out dual-side collision; locks to top-0 while telemetry cards glide underneath) */}
         <header
           data-overlay-glass-brand-block="true"
           className="sticky top-0 z-30 mt-2.5 sm:mt-3 shrink-0 w-full rounded-none border-x-0 border-y border-white/10 bg-black/15 backdrop-blur-[2px] py-3 sm:py-3.5 px-3 sm:px-8 shadow-[0_18px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden flex items-center justify-center"
@@ -1314,11 +1787,21 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
             className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-48 w-[34rem] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,240,255,0.10)_0%,rgba(167,139,250,0.05)_45%,transparent_75%)]"
             aria-hidden="true"
           />
+          {/* Crisp Center Collision Impact Flash */}
+          <div
+            data-boot-impact-flash="true"
+            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-28 opacity-0 will-change-transform"
+            style={{
+              background:
+                'radial-gradient(ellipse at center, rgba(255,255,255,0.92) 0%, rgba(103,232,249,0.55) 38%, rgba(0,255,136,0.22) 62%, transparent 78%)',
+            }}
+            aria-hidden="true"
+          />
           <div className="relative z-10 w-full flex justify-center overflow-hidden py-0.5">
-            <pre
+            <div
               aria-hidden="true"
               data-overlay-ascii-header="true"
-              className="m-0 whitespace-pre font-mono font-bold tracking-normal leading-[1.05] text-left bg-gradient-to-r from-[#00f0ff] via-cyan-200 to-[#00ff88] bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(0,240,255,0.28)] select-none"
+              className="inline-flex items-start select-none"
               style={{
                 fontFamily:
                   "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
@@ -1326,8 +1809,25 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
                 fontVariantLigatures: 'none',
               }}
             >
-              {MY_MICKEY_ASCII}
-            </pre>
+              {MY_MICKEY_ASCII_TOKENS.map((token) =>
+                token.isSpace ? (
+                  <pre
+                    key={token.id}
+                    className="m-0 whitespace-pre font-mono font-bold tracking-normal leading-[1.05] text-left select-none"
+                  >
+                    {token.art}
+                  </pre>
+                ) : (
+                  <pre
+                    key={token.id}
+                    data-boot-letter={token.id}
+                    className={`m-0 whitespace-pre font-mono font-bold tracking-normal leading-[1.05] text-left bg-gradient-to-r ${token.gradientClass || 'from-[#00f0ff] to-[#00ff88]'} bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(0,240,255,0.28)] select-none will-change-transform`}
+                  >
+                    {token.art}
+                  </pre>
+                ),
+              )}
+            </div>
           </div>
           {/* Bottom hairline accent */}
           <div
@@ -1346,7 +1846,8 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
             return (
               <div
                 key={group.title}
-                className="relative mx-auto w-full rounded-2xl flex flex-col overflow-hidden border border-white/10 bg-black/15 backdrop-blur-[2px] shadow-[0_14px_42px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]"
+                data-boot-telemetry-card="true"
+                className="relative mx-auto w-full rounded-2xl flex flex-col overflow-hidden border border-white/10 bg-black/15 backdrop-blur-[2px] shadow-[0_14px_42px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)] will-change-transform"
               >
                 {/* Subtle animated top-border light sweep */}
                 <span
@@ -1675,7 +2176,7 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         </section>
 
         {/* ─── BOTTOM GLASS STATUS BAR & LAUNCH BUTTON ─── */}
-        <footer className="relative z-10 shrink-0 pt-1 px-3 sm:px-8 lg:px-10">
+        <footer data-boot-footer="true" className="relative z-10 shrink-0 pt-1 px-3 sm:px-8 lg:px-10 will-change-transform">
           {/* Sleek Smoked Obsidian Status Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-black/25 backdrop-blur-[2px] border border-white/10 px-4 py-2 shadow-[0_10px_24px_rgba(0,0,0,0.45)] text-[10px] tracking-[0.12em] font-mono">
             <div className="flex flex-wrap items-center gap-3">
@@ -1746,13 +2247,13 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
               type="button"
               onClick={onActivate}
               className={`group relative overflow-hidden rounded-xl bg-black/30 hover:bg-cyan-950/40 backdrop-blur-sm border border-[#00f0ff]/55 hover:border-[#00f0ff] px-8 sm:px-10 py-2.5 transition-all duration-300 ${
-                active && sections.length > 0
+                active && bootUnlocked && sections.length > 0
                   ? 'hud-launch-aura opacity-100 translate-y-0 scale-100'
                   : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
               }`}
               aria-label="Meet Mickey AI and open the workspace"
-              aria-hidden={!active || sections.length === 0}
-              tabIndex={active && sections.length > 0 ? 0 : -1}
+              aria-hidden={!active || !bootUnlocked || sections.length === 0}
+              tabIndex={active && bootUnlocked && sections.length > 0 ? 0 : -1}
             >
               {active && sections.length > 0 && (
                 <span
