@@ -263,7 +263,7 @@ export default function HomePage() {
                 aria-hidden="true"
               />
 
-              <div className="relative px-6 py-10 sm:px-10 sm:py-16 text-center max-w-5xl mx-auto space-y-6">
+              <div className="relative px-6 py-10 sm:px-8 sm:py-16 text-center max-w-6xl mx-auto space-y-6">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88]" aria-hidden="true" />
                   <span>PRIVATE HUD WORKSPACE · EDGE-NATIVE</span>
@@ -272,7 +272,7 @@ export default function HomePage() {
                 <GsapHeading
                   as="h1"
                   hero
-                  className="text-balance text-2xl sm:text-3xl lg:text-[2.1rem] xl:text-[2.25rem] font-bold tracking-[0.02em] leading-[1.22] text-[#e2f1ff]"
+                  className="text-balance text-2xl sm:text-3xl lg:text-[1.9rem] xl:text-[2.1rem] font-bold tracking-[0.015em] leading-[1.22] text-[#e2f1ff]"
                   segments={[
                     {
                       text: 'I talk to AI. It listens. It learns. It obeys.',
