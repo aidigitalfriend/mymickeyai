@@ -4,6 +4,7 @@ import HomeNavActions from './HomeNavActions';
 import HomeNewsletterBar from './HomeNewsletterBar';
 import HomeTechMarquee from './HomeTechMarquee';
 import HomeGsapOrchestrator from './motion/HomeGsapOrchestrator';
+import HeroGravityHeadline from './motion/HeroGravityHeadline';
 import { getRevealVariant, GsapGateWrap, GsapHeading, type GateAccent } from './motion/HomeMotionMarkup';
 import {
   ArrowRight,
@@ -269,22 +270,7 @@ export default function HomePage() {
                   <span>PRIVATE HUD WORKSPACE · EDGE-NATIVE</span>
                 </div>
 
-                <GsapHeading
-                  as="h1"
-                  hero
-                  className="text-balance text-2xl sm:text-3xl lg:text-[1.9rem] xl:text-[2.1rem] font-bold tracking-[0.015em] leading-[1.22] text-[#e2f1ff]"
-                  segments={[
-                    {
-                      text: 'I talk to AI. It listens. It learns. It obeys.',
-                      breakAfter: true,
-                    },
-                    {
-                      text: 'Sometimes I build. Sometimes I hack. Always I win.',
-                      className:
-                        'bg-gradient-to-r from-[#67e8f9] via-[#c4b5fd] to-[#6ee7b7] bg-clip-text text-transparent',
-                    },
-                  ]}
-                />
+                <HeroGravityHeadline className="text-balance text-2xl sm:text-3xl lg:text-[1.9rem] xl:text-[2.1rem] font-bold tracking-[0.015em] leading-[1.22] text-[#e2f1ff]" />
 
                 <p className="mx-auto max-w-2xl text-sm sm:text-base text-slate-300/90 leading-relaxed">
                   My Mickey AI unites real-time voice conversations, a persistent Unified Memory
