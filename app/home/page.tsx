@@ -250,13 +250,19 @@ export default function HomePage() {
               <div className="relative px-6 py-10 sm:px-8 sm:py-16 text-center max-w-6xl mx-auto space-y-6">
                 <HeroGravityHeadline />
 
-                <p className="mx-auto max-w-2xl text-sm sm:text-base text-slate-300/90 leading-relaxed">
+                <p
+                  data-gsap-hero-followup="true"
+                  className="mx-auto max-w-2xl text-sm sm:text-base text-slate-300/90 leading-relaxed"
+                >
                   My Mickey AI unites real-time voice conversations, a persistent Unified Memory
                   Vault, 64+ autonomous security, OSINT, market, and code utilities, and an
                   experimental AI Lab inside one fast obsidian HUD workspace.
                 </p>
 
-                <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3.5">
+                <div
+                  data-gsap-hero-followup="true"
+                  className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3.5"
+                >
                   <Link
                     href="/mint"
                     data-track="hero_launch_app"
