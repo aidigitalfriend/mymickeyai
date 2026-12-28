@@ -408,8 +408,17 @@ const AnalogClock: React.FC<{ date: Date | null }> = ({ date }) => {
   );
 };
 
+const MY_MICKEY_ASCII = [
+  '███╗   ███╗██╗   ██╗    ███╗   ███╗██╗ ██████╗██╗  ██╗███████╗██╗   ██╗     █████╗ ██╗',
+  '████╗ ████║╚██╗ ██╔╝    ████╗ ████║██║██╔════╝██║ ██╔╝██╔════╝╚██╗ ██╔╝    ██╔══██╗██║',
+  '██╔████╔██║ ╚████╔╝     ██╔████╔██║██║██║     █████╔╝ █████╗   ╚████╔╝     ███████║██║',
+  '██║╚██╔╝██║  ╚██╔╝      ██║╚██╔╝██║██║██║     ██╔═██╗ ██╔══╝    ╚██╔╝      ██╔══██║██║',
+  '██║ ╚═╝ ██║   ██║       ██║ ╚═╝ ██║██║╚██████╗██║  ██╗███████╗   ██║       ██║  ██║██║',
+  '╚═╝     ╚═╝   ╚═╝       ╚═╝     ╚═╝╚═╝ ╚═════╝╚═╝  ╚═╝╚══════╝   ╚═╝       ╚═╝  ╚═╝╚═╝',
+].join('\n');
+
 const CyberMickeyEmblem: React.FC = () => (
-  <div className="flex items-center justify-center gap-0 w-full max-w-[116px] sm:max-w-[260px] md:max-w-[340px] lg:max-w-[420px]">
+  <div className="flex items-center justify-center gap-0 w-full max-w-[240px] sm:max-w-[280px] md:max-w-[340px] lg:max-w-[420px]">
     {/* Left circuit traces */}
     <svg viewBox="0 0 140 60" className="h-7 sm:h-11 lg:h-12 flex-1 min-w-[20px] overflow-visible opacity-95" aria-hidden="true">
       <defs>
@@ -1246,79 +1255,33 @@ const Overlay: React.FC<OverlayProps> = ({ active, onActivate }) => {
         <div className="flex min-h-full w-full flex-1 flex-col justify-between px-3 py-4 sm:px-8 sm:py-5 lg:px-10 lg:py-6">
         {/* ─── TOP HERO HEADER ─── */}
         <header className="flex flex-col items-center shrink-0 w-full">
-          {/* Sleek Glowing Obsidian Title */}
-          <h1
-            className="hud-neon-flicker text-center text-3xl sm:text-5xl lg:text-[56px] font-bold tracking-[0.14em] leading-none bg-gradient-to-r from-[#00f0ff] via-sky-200 to-violet-400 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(0,240,255,0.3)] select-none"
-            style={{ fontFamily: "'Orbitron', ui-sans-serif, sans-serif" }}
-          >
-            MY MICKEY AI
-          </h1>
+          <h1 className="sr-only">MY MICKEY AI</h1>
+          <div className="w-full flex justify-center overflow-x-auto">
+            <pre
+              aria-hidden="true"
+              data-overlay-ascii-header="true"
+              className="m-0 whitespace-pre font-mono font-bold tracking-normal leading-[1.05] text-left bg-gradient-to-r from-[#00f0ff] via-cyan-200 to-[#00ff88] bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(0,240,255,0.28)] select-none"
+              style={{
+                fontFamily:
+                  "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                fontSize: 'clamp(5.5px, 1.48vw, 17px)',
+                fontVariantLigatures: 'none',
+              }}
+            >
+              {MY_MICKEY_ASCII}
+            </pre>
+          </div>
 
-          {/* 3-Column Header Grid: Locks Center Emblem Strictly to Horizontal Dead Center */}
+          {/* Centered Circular My Mickey AI logo + circuit lines */}
           <div
             data-overlay-emblem-row="true"
-            className="mt-3 sm:mt-2.5 grid grid-cols-3 items-center w-full gap-1.5 sm:gap-3 lg:gap-4"
+            className="mt-3 sm:mt-3.5 flex items-center justify-center w-full"
           >
-            {/* Left Column (justify-self-start): VISITOR INTELLIGENCE OVERLAY badge */}
-            <div className="justify-self-start min-w-0 max-w-full inline-flex items-center gap-1.5 sm:gap-2.5 rounded-xl bg-black/25 backdrop-blur-[2px] border border-white/15 px-2 py-1 sm:px-4 sm:py-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.45)]">
-              <span className="relative flex h-1.5 w-1.5 sm:h-2 sm:w-2 items-center justify-center shrink-0">
-                <span className="absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-65 animate-ping" />
-                <span className="relative inline-flex h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-violet-400 shadow-[0_0_6px_#a855f7]" />
-              </span>
-              <span className="text-[7.5px] sm:text-[10px] lg:text-[11px] font-medium tracking-[0.06em] sm:tracking-[0.14em] leading-tight text-[#e2e8f0] sm:whitespace-nowrap font-mono text-left">
-                VISITOR INTELLIGENCE OVERLAY
-              </span>
-              <svg viewBox="0 0 32 16" className="hidden sm:block h-3.5 w-6 text-[#00f0ff] shrink-0 overflow-visible" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-                <path d="M1 9 H7 L10 3 L14 14 L18 6 L21 10 L24 9 H31" strokeOpacity="0.22" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M1 9 H7 L10 3 L14 14 L18 6 L21 10 L24 9 H31" pathLength={100} className="hud-ekg-draw" stroke="#00f0ff" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </div>
-
-            {/* Center Column (justify-self-center): Circular My Mickey AI logo + circuit lines */}
             <div
               data-overlay-center-logo="true"
-              className="justify-self-center w-full flex items-center justify-center min-w-0"
+              className="w-full flex items-center justify-center min-w-0"
             >
               <CyberMickeyEmblem />
-            </div>
-
-            {/* Right Column (justify-self-end): LIVE badge */}
-            <div
-              className={`justify-self-end min-w-0 max-w-full inline-flex items-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-1 sm:px-4 sm:py-1.5 backdrop-blur-[2px] border justify-center transition-colors shadow-[0_10px_24px_rgba(0,0,0,0.45)] ${
-                isLiveBadge
-                  ? 'hud-status-pulse border-emerald-400/40 bg-emerald-950/25 text-emerald-300'
-                  : isLimitedBadge
-                  ? 'border-amber-400/40 bg-amber-950/25 text-amber-300'
-                  : 'border-cyan-400/40 bg-cyan-950/25 text-cyan-300'
-              }`}
-            >
-              <span className="relative flex h-1.5 w-1.5 sm:h-2 sm:w-2 items-center justify-center shrink-0">
-                <span
-                  className={`absolute inline-flex h-full w-full rounded-full opacity-70 animate-ping ${
-                    isLiveBadge ? 'bg-[#00ff88]' : isLimitedBadge ? 'bg-[#ffaa00]' : 'bg-[#00f0ff]'
-                  }`}
-                />
-                <span
-                  className={`relative inline-flex h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full ${
-                    isLiveBadge
-                      ? 'bg-[#00ff88] shadow-[0_0_6px_#00ff88]'
-                      : isLimitedBadge
-                      ? 'bg-[#ffaa00] shadow-[0_0_6px_#ffaa00]'
-                      : 'bg-[#00f0ff] shadow-[0_0_6px_#00f0ff]'
-                  }`}
-                />
-              </span>
-              <span className="text-[8.5px] sm:text-[10px] lg:text-[11px] font-semibold tracking-[0.12em] sm:tracking-[0.16em] whitespace-nowrap font-mono">
-                {sectionState}
-              </span>
-              <svg viewBox="0 0 20 16" className="hidden sm:block h-3.5 w-4 shrink-0 overflow-visible" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                <circle cx="10" cy="8" r="1.6" fill="currentColor" />
-                <circle cx="10" cy="8" r="2.2" fill="none" stroke="currentColor" strokeWidth="0.9" className="hud-node-ping" style={{ animationDuration: '2s', transformOrigin: '10px 8px' }} />
-                <path d="M6.5 4.8 A5 5 0 0 0 6.5 11.2" strokeLinecap="round" className="hud-radar-inner" />
-                <path d="M13.5 4.8 A5 5 0 0 1 13.5 11.2" strokeLinecap="round" className="hud-radar-inner" />
-                <path d="M3.8 2.6 A8.5 8.5 0 0 0 3.8 13.4" strokeLinecap="round" className="hud-radar-outer" />
-                <path d="M16.2 2.6 A8.5 8.5 0 0 1 16.2 13.4" strokeLinecap="round" className="hud-radar-outer" />
-              </svg>
             </div>
           </div>
         </header>
