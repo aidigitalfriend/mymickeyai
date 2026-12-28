@@ -236,33 +236,16 @@ export default function HomePage() {
         {/* Hero Section — normal document flow (NO sticky overlap with SYSTEM OVERVIEW) */}
         <section id="home" className="scroll-mt-24 relative z-[1] pt-12 pb-14 sm:pt-20 sm:pb-20 px-4 sm:px-6">
           <div data-gsap-hero-content="true" className="mx-auto max-w-6xl">
-            <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_18px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
-              {/* Top electric wire & HUD corner reticles */}
-              <div
-                className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/85 via-violet-400/60 to-[#00ff88]/80"
-                aria-hidden="true"
-              />
-              <span
-                className="pointer-events-none absolute top-[1px] left-0 h-4 w-4 border-t border-l border-cyan-400/80"
-                aria-hidden="true"
-              />
-              <span
-                className="pointer-events-none absolute top-[1px] right-0 h-4 w-4 border-t border-r border-violet-400/75"
-                aria-hidden="true"
-              />
-              <span
-                className="pointer-events-none absolute bottom-0 left-0 h-4 w-4 border-b border-l border-cyan-400/65"
-                aria-hidden="true"
-              />
-              <span
-                className="pointer-events-none absolute bottom-0 right-0 h-4 w-4 border-b border-r border-emerald-400/75"
-                aria-hidden="true"
-              />
-              {/* Subtle static HUD radial aura */}
-              <div
-                className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-72 w-[38rem] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,240,255,0.12)_0%,rgba(167,139,250,0.06)_45%,transparent_75%)]"
-                aria-hidden="true"
-              />
+            <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 shadow-[0_18px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.06)]">
+              {/* Clipped decorative HUD border wire, corner reticles & radial aura (lets Hero H1 drop freely from y:-140 above) */}
+              <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl" aria-hidden="true">
+                <div className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/85 via-violet-400/60 to-[#00ff88]/80" />
+                <span className="absolute top-[1px] left-0 h-4 w-4 border-t border-l border-cyan-400/80" />
+                <span className="absolute top-[1px] right-0 h-4 w-4 border-t border-r border-violet-400/75" />
+                <span className="absolute bottom-0 left-0 h-4 w-4 border-b border-l border-cyan-400/65" />
+                <span className="absolute bottom-0 right-0 h-4 w-4 border-b border-r border-emerald-400/75" />
+                <div className="absolute -top-24 left-1/2 -translate-x-1/2 h-72 w-[38rem] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,240,255,0.12)_0%,rgba(167,139,250,0.06)_45%,transparent_75%)]" />
+              </div>
 
               <div className="relative px-6 py-10 sm:px-8 sm:py-16 text-center max-w-6xl mx-auto space-y-6">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
