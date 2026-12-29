@@ -494,10 +494,10 @@ async function handleDnsFirewall(body: Record<string, unknown>): Promise<Respons
     return tkJson({ error: 'A valid domain name is required.' }, 400);
   }
 
-  const [stdA, cfSecA, quad9A, aaaa, mx, txt, ns, caa, soa] = await Promise.all([
+  const [stdA, cfSecA, googleA, aaaa, mx, txt, ns, caa, soa] = await Promise.all([
     queryDoh(domain, 'A', 'https://cloudflare-dns.com/dns-query'),
     queryDoh(domain, 'A', 'https://security.cloudflare-dns.com/dns-query'),
-    queryDoh(domain, 'A', 'https://dns.quad9.net:5053/dns-query'),
+    queryDoh(domain, 'A', 'https://dns.google/resolve'),
     queryDoh(domain, 'AAAA'),
     queryDoh(domain, 'MX'),
     queryDoh(domain, 'TXT'),
@@ -511,11 +511,10 @@ async function handleDnsFirewall(body: Record<string, unknown>): Promise<Respons
 
   const stdIps = extractData(stdA).filter((r) => r.type === 1).map((r) => r.data);
   const cfSecIps = extractData(cfSecA).filter((r) => r.type === 1).map((r) => r.data);
-  const quad9Ips = extractData(quad9A).filter((r) => r.type === 1).map((r) => r.data);
+  const googleIps = extractData(googleA).filter((r) => r.type === 1).map((r) => r.data);
 
   const blockedByCloudflareMalware =
-    stdIps.length > 0 && (cfSecIps.includes('0.0.0.0') || cfSecA?.Status === 3);
-  const blockedByQuad9 = stdIps.length > 0 && (quad9A?.Status === 3 || quad9Ips.length === 0);
+    stdIps.length > 0 && cfSecA !== null && (cfSecIps.includes('0.0.0.0') || cfSecA.Status === 3);
 
   return tkJson({
     status: 'LIVE',
@@ -523,7 +522,7 @@ async function handleDnsFirewall(body: Record<string, unknown>): Promise<Respons
     dnssecValidated: Boolean(stdA?.AD),
     rcode: stdA?.Status ?? -1,
     threatVerdict:
-      blockedByCloudflareMalware || blockedByQuad9
+      blockedByCloudflareMalware
         ? 'BLOCKED_BY_DNS_FIREWALL'
         : stdIps.length === 0
           ? 'NXDOMAIN_OR_NO_A'
@@ -536,13 +535,19 @@ async function handleDnsFirewall(body: Record<string, unknown>): Promise<Respons
       },
       {
         name: 'Cloudflare Malware Shield (1.1.1.2)',
-        status: blockedByCloudflareMalware ? 'BLOCKED' : cfSecIps.length > 0 ? 'ALLOWED' : 'NO_RECORD',
+        status: blockedByCloudflareMalware
+          ? 'BLOCKED'
+          : cfSecIps.length > 0
+            ? 'ALLOWED'
+            : cfSecA === null
+              ? 'UNREACHABLE'
+              : 'NO_RECORD',
         ips: cfSecIps,
       },
       {
-        name: 'Quad9 Threat Intelligence (9.9.9.9)',
-        status: blockedByQuad9 ? 'BLOCKED' : quad9Ips.length > 0 ? 'ALLOWED' : 'NO_RECORD',
-        ips: quad9Ips,
+        name: 'Google Public DNS (8.8.8.8)',
+        status: googleIps.length > 0 ? 'RESOLVED' : googleA === null ? 'UNREACHABLE' : 'NO_RECORD',
+        ips: googleIps,
       },
     ],
     records: {
