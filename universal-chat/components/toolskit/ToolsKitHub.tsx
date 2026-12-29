@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, X, Search, Activity, Zap } from 'lucide-react';
 import MickeyCoinIcon from '../MickeyCoinIcon';
-import { PanelCardReveal, usePanelCardReveals } from '../PanelCardReveal';
+import { PanelCardReveal } from '../PanelCardReveal';
 import analytics from '@/lib/analytics';
 import { TOOL_ACCENT_STYLES } from '../tools/toolTypes';
 import {
@@ -246,7 +246,6 @@ export const ToolsKitHub: React.FC<ToolsKitHubProps> = ({ onCloseAll }) => {
   const [toolVisible, setToolVisible] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
-  const gridRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -270,8 +269,6 @@ export const ToolsKitHub: React.FC<ToolsKitHubProps> = ({ onCloseAll }) => {
       );
     });
   }, [category, search]);
-
-  usePanelCardReveals(gridRef, [category, search, filteredTools.length]);
 
   const openTool = useCallback((id: ToolsKitId) => {
     const meta = TOOLSKIT_CATALOG.find((t) => t.id === id);
@@ -405,9 +402,9 @@ export const ToolsKitHub: React.FC<ToolsKitHubProps> = ({ onCloseAll }) => {
           </button>
         </div>
       ) : (
-        <div ref={gridRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredTools.map((tool, idx) => (
-            <PanelCardReveal key={tool.id} index={idx} accent={tool.accent} className="h-full">
+            <PanelCardReveal key={tool.id} index={idx} label={tool.name} accent={tool.accent} className="h-full">
               <CircularToolsKitGauge tool={tool} onSelect={openTool} />
             </PanelCardReveal>
           ))}

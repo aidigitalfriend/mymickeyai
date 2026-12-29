@@ -25,7 +25,7 @@ import {
 import { SettingsState, NeuralPresetConfig } from '../types';
 import { PROVIDER_CONFIG } from '../constants';
 import { AGENT_CATALOG_LIST, getAgentCatalog, normalizeAgentId } from '../../src/agents/catalog';
-import { PanelCardReveal, usePanelCardReveals } from './PanelCardReveal';
+import { PanelCardReveal } from './PanelCardReveal';
 
 const PERSONA_ICONS: Record<NeuralPresetConfig['icon'], React.ComponentType<{ size?: number; className?: string }>> = {
   heart: Heart,
@@ -126,8 +126,6 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
     error: null,
   });
   const abortRef = useRef<AbortController | null>(null);
-  const personasGridRef = useRef<HTMLDivElement | null>(null);
-  usePanelCardReveals(personasGridRef, [isOpen], isOpen);
 
   const activeProviderId = settings.provider === 'gemini' ? 'gemini' : 'openai';
   const activeProvider = ALLOWED_PROVIDERS.find((p) => p.id === activeProviderId) || ALLOWED_PROVIDERS[0];
@@ -615,7 +613,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
               );
             })()}
           </div>
-          <div ref={personasGridRef} className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {AGENT_CATALOG_LIST.map((preset, idx) => {
               const key = preset.id;
               const isActive = activePreset === key;
@@ -625,8 +623,10 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
                 <PanelCardReveal
                   key={key}
                   index={idx}
+                  label={preset.label}
                   accent={preset.accentColor}
                   roundedClass="rounded-xl"
+                  compact
                   className="h-full"
                 >
                 <button

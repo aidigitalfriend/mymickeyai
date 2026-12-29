@@ -27,7 +27,6 @@ import {
   type HelpViewId,
   type BugReportPayload,
 } from './HelpCenterViews';
-import { PanelCardReveal, usePanelCardReveals, type PanelRevealAccent } from './PanelCardReveal';
 
 interface HelpPanelProps {
   isOpen: boolean;
@@ -57,8 +56,6 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
   const previousUrlRef = useRef<string | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const [isMounted, setIsMounted] = useState(false);
-  const menuListRef = useRef<HTMLDivElement | null>(null);
-  usePanelCardReveals(menuListRef, [isOpen], isOpen);
 
   useEffect(() => {
     setIsMounted(true);
@@ -549,21 +546,15 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
 
         {/* CONTENT — All In-App Full-Screen Slide-In Menu */}
         <div data-panel-scroller="true" className="relative z-10 flex-grow overflow-y-auto custom-scrollbar p-4">
-          <div ref={menuListRef} className="space-y-3">
-            {menuItems.map((item, idx) => {
+          <div className="space-y-3">
+            {menuItems.map((item) => {
               const colors = getColorClasses(item.color);
               const Icon = item.icon;
-              const revealAccent: PanelRevealAccent =
-                item.color === 'red' ? 'red' :
-                item.color === 'green' ? 'emerald' :
-                item.color === 'purple' ? 'violet' :
-                item.color === 'amber' ? 'amber' :
-                'cyan';
 
               if (item.disabled) {
                 return (
-                  <PanelCardReveal key={item.id} index={idx} accent={revealAccent} roundedClass="rounded-xl">
                   <button
+                    key={item.id}
                     type="button"
                     disabled
                     aria-disabled="true"
@@ -586,13 +577,12 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
                       <p className="text-[10px] text-[#475569] mt-0.5 truncate">{item.description}</p>
                     </div>
                   </button>
-                  </PanelCardReveal>
                 );
               }
 
               return (
-                <PanelCardReveal key={item.id} index={idx} accent={revealAccent} roundedClass="rounded-xl">
                 <button
+                  key={item.id}
                   type="button"
                   onClick={() => openView(item.id as HelpViewId)}
                   className={`relative w-full flex items-center gap-3.5 p-3.5 rounded-xl bg-[#04080f] border ${colors.border} ${colors.glow} ${colors.hover} transition-all group text-left overflow-hidden`}
@@ -619,7 +609,6 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
                     <p className="text-[10px] text-[#64748b] mt-0.5 truncate">{item.description}</p>
                   </div>
                 </button>
-                </PanelCardReveal>
               );
             })}
           </div>

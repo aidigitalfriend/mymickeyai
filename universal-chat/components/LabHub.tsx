@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, X, Search, Activity, Zap } from 'lucide-react';
 import MickeyCoinIcon from './MickeyCoinIcon';
-import { PanelCardReveal, usePanelCardReveals } from './PanelCardReveal';
+import { PanelCardReveal } from './PanelCardReveal';
 import analytics from '@/lib/analytics';
 import {
   LAB_CATALOG,
@@ -150,7 +150,6 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
   const [labVisible, setLabVisible] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
-  const gridRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -172,8 +171,6 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
       );
     });
   }, [category, search]);
-
-  usePanelCardReveals(gridRef, [category, search, filteredLabs.length]);
 
   const openLab = useCallback((id: LabId) => {
     const meta = LAB_CATALOG.find((l) => l.id === id);
@@ -305,9 +302,9 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
           </button>
         </div>
       ) : (
-        <div ref={gridRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredLabs.map((lab, idx) => (
-            <PanelCardReveal key={lab.id} index={idx} accent={lab.accent} className="h-full">
+            <PanelCardReveal key={lab.id} index={idx} label={lab.name} accent={lab.accent} className="h-full">
               <CircularLabGauge lab={lab} onSelect={openLab} />
             </PanelCardReveal>
           ))}
