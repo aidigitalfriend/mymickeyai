@@ -688,10 +688,13 @@ async function handleCveLookup(env: ToolsKitEnv, body: Record<string, unknown>):
     const nvdUrl = isCveId
       ? `https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${encodeURIComponent(query.toUpperCase())}`
       : `https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=${encodeURIComponent(query)}&resultsPerPage=12`;
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'User-Agent': 'MyMickeyAI-ZeroDayDetect/2.0',
+    };
     if (nvdKey) headers['apiKey'] = nvdKey;
 
-    const res = await fetch(nvdUrl, { headers, signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(nvdUrl, { headers, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) {
       return tkJson({
         status: 'UNAVAILABLE',
@@ -984,6 +987,16 @@ async function handleIocIntel(env: ToolsKitEnv, body: Record<string, unknown>): 
             malicious: matches.length,
             detail: matches.length > 0 ? matches.map((m) => m.threatType).join(', ') : 'No phishing/malware matches',
           });
+        } else {
+          engines.push({
+            engine: 'Safe Browsing Phishing Shield',
+            status: 'ERROR',
+            verdict: 'API_ERROR',
+            detail:
+              r.status === 403
+                ? 'HTTP 403 — Enable Safe Browsing API & allow server requests on this Google Cloud key.'
+                : `Upstream returned HTTP ${r.status}`,
+          });
         }
       } catch {
         engines.push({ engine: 'Safe Browsing Phishing Shield', status: 'ERROR', detail: 'Lookup failed' });
@@ -1015,8 +1028,8 @@ async function handleIocIntel(env: ToolsKitEnv, body: Record<string, unknown>): 
           engines.push({
             engine: 'Threat Pulse Intelligence (OTX)',
             status: 'LIVE',
-            verdict: pulses > 3 ? 'SUSPICIOUS' : 'CLEAN',
-            suspicious: pulses,
+            verdict: pulses > 10 ? 'SUSPICIOUS' : 'CLEAN',
+            suspicious: pulses > 10 ? 1 : 0,
             detail: `Referenced in ${pulses} threat intelligence pulses`,
           });
         } else {
