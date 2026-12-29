@@ -9,6 +9,7 @@
  */
 
 import { SettingsState, ComposerMode, ResearchStage, SearchSource, GeneratedMedia, NeuralTool, VideoJobState, AgentToolEvent } from '../types';
+import { normalizeAgentId } from '../../src/agents/catalog';
 import {
   buildMemoryContextSummary,
   loadUnifiedMemory,
@@ -159,6 +160,11 @@ export const sendMessageStream = async (
   const mode = toolToComposerMode(settings.activeTool);
   const unifiedMemory = loadUnifiedMemory();
   const memoryContext = buildMemoryContextSummary(unifiedMemory);
+  const normalizedAgentId = normalizeAgentId(settings.agentId);
+  const userCustomPrompt =
+    normalizedAgentId === 'default' && settings.customPrompt.trim()
+      ? settings.customPrompt.trim()
+      : undefined;
   try {
     const response = await fetch(`${API_BASE}/studio/chat`, {
       method: 'POST',
@@ -173,11 +179,12 @@ export const sendMessageStream = async (
         conversationHistory,
         provider: settings.provider,
         model: settings.model,
-        systemPrompt: settings.customPrompt,
+        systemPrompt: userCustomPrompt,
         temperature: settings.temperature,
         maxTokens: settings.maxTokens,
         activeTool: settings.activeTool || 'none',
-        agentId: settings.agentId || undefined,
+        agentId: normalizedAgentId,
+        agentName: settings.agentName || undefined,
         projectFiles: projectFiles || undefined,
         sessionId: sessionId || undefined,
         userId: userId || undefined,
@@ -363,6 +370,11 @@ export const sendMessage = async (
       : imageData
         ? [imageData]
         : undefined;
+    const normalizedAgentId = normalizeAgentId(settings.agentId);
+    const userCustomPrompt =
+      normalizedAgentId === 'default' && settings.customPrompt.trim()
+        ? settings.customPrompt.trim()
+        : undefined;
     const response = await fetch(`${API_BASE}/studio/chat`, {
       method: 'POST',
       headers: {
@@ -374,13 +386,14 @@ export const sendMessage = async (
         conversationHistory,
         provider: settings.provider,           // gemini or openai
         model: settings.model,                 // User's selected model
-        systemPrompt: settings.customPrompt,   // Custom system instructions
+        systemPrompt: userCustomPrompt,        // User optional custom instructions (default mode only)
         imageData: imagesList?.[0],            // Legacy single-image field
         images: imagesList,                    // Multi-image vision support
         temperature: settings.temperature,     // User's temperature setting
         maxTokens: settings.maxTokens,         // User's max tokens setting
         activeTool: settings.activeTool || 'none', // Mode: none, web_search, deep_research, thinking, image_gen, video_generate
-        agentId: settings.agentId || undefined, // Agent ID for strict personality lookup
+        agentId: normalizedAgentId,            // Agent ID for strict personality lookup
+        agentName: settings.agentName || undefined,
         sessionId: sessionId || undefined,
         userId: userId || undefined,
       }),

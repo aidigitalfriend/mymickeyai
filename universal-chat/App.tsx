@@ -16,7 +16,7 @@ import Footer from './components/Footer';
 // Fix: Import WorkspaceMode which was missing and causing a reference error on line 312
 import { ChatSession, Message, SettingsState, NavItem, CanvasState, WorkspaceMode, VideoJobState, FileAttachment } from './types';
 import { DEFAULT_SETTINGS, NEURAL_PRESETS, PROVIDER_CONFIG } from './constants';
-import { getAgentConfig } from '../src/agents';
+import { getAgentCatalog, normalizeAgentId } from '../src/agents/catalog';
 import { sendMessage, sendMessageStream, pollVideoStatus, formatConversationHistory, ImageData, extractDocumentText, FileOperation, AgentUIEvent } from './services/chatService';
 import { sessionService } from './services/sessionService';
 import { sessionApiService } from './services/sessionApiService';
@@ -36,6 +36,20 @@ function generateConversationId(): string {
 }
 
 const SETTINGS_STORAGE_PREFIX = 'mickey_neural_settings_v1:';
+const LEGACY_DEFAULT_PROMPT_STUBS = new Set([
+  'You are a helpful assistant.',
+  'You are a helpful, sharp, and reliable AI assistant.',
+  'You are Mickey, a helpful, thoughtful AI assistant. Be clear, accurate, and kind.',
+]);
+
+function sanitizeClientCustomPrompt(agentId: string, rawPrompt?: string): string {
+  const normalized = normalizeAgentId(agentId);
+  // Built-in persona prompts are server-only and locked; never store or display them in client state.
+  if (normalized !== 'default') return '';
+  const trimmed = typeof rawPrompt === 'string' ? rawPrompt.trim() : '';
+  if (!trimmed || LEGACY_DEFAULT_PROMPT_STUBS.has(trimmed)) return '';
+  return rawPrompt!.slice(0, 32000);
+}
 
 function loadPersistedSettings(agentId: string): Partial<SettingsState> | null {
   if (typeof window === 'undefined') return null;
@@ -57,11 +71,15 @@ function loadPersistedSettings(agentId: string): Partial<SettingsState> | null {
     if (typeof parsed.temperature === 'number' && Number.isFinite(parsed.temperature)) {
       next.temperature = Math.min(2, Math.max(0, parsed.temperature));
     }
-    if (typeof parsed.customPrompt === 'string') {
-      next.customPrompt = parsed.customPrompt.slice(0, 32000);
-    }
+    const resolvedAgentId =
+      typeof parsed.agentId === 'string' && parsed.agentId.trim()
+        ? normalizeAgentId(parsed.agentId.trim().slice(0, 80))
+        : normalizeAgentId(agentId);
     if (typeof parsed.agentId === 'string' && parsed.agentId.trim()) {
-      next.agentId = parsed.agentId.trim().slice(0, 80);
+      next.agentId = resolvedAgentId;
+    }
+    if (typeof parsed.customPrompt === 'string') {
+      next.customPrompt = sanitizeClientCustomPrompt(resolvedAgentId, parsed.customPrompt);
     }
     if (typeof parsed.agentName === 'string' && parsed.agentName.trim()) {
       next.agentName = parsed.agentName.slice(0, 80);
@@ -75,13 +93,14 @@ function loadPersistedSettings(agentId: string): Partial<SettingsState> | null {
 function savePersistedSettings(agentId: string, settings: SettingsState): void {
   if (typeof window === 'undefined') return;
   try {
+    const normalizedAgentId = normalizeAgentId(settings.agentId);
     const payload = {
       provider: settings.provider === 'gemini' ? 'gemini' : 'openai',
       model: settings.model,
       temperature: Math.min(2, Math.max(0, Number.isFinite(settings.temperature) ? settings.temperature : 0.7)),
-      customPrompt: settings.customPrompt,
+      customPrompt: sanitizeClientCustomPrompt(normalizedAgentId, settings.customPrompt),
       agentName: settings.agentName,
-      agentId: settings.agentId,
+      agentId: normalizedAgentId,
     };
     window.localStorage.setItem(`${SETTINGS_STORAGE_PREFIX}${agentId}`, JSON.stringify(payload));
   } catch {
@@ -328,13 +347,18 @@ const App: React.FC<AppProps> = ({
   // Backend owns provider/model selection via AGENT_PROVIDERS in agent-strict-prompts.js
   // Frontend just sends agentId — backend resolves the rest
   const isStudio = initialAgentId === 'ai-studio';
+  const normalizedInitialAgentId = normalizeAgentId(initialAgentId);
+  const initialCatalogAgent = getAgentCatalog(normalizedInitialAgentId);
   const resolvedProvider = initialProvider === 'gemini' ? 'gemini' : 'openai';
   const resolvedModel = initialModel || (resolvedProvider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o-mini');
   const initialSettings: SettingsState = {
     ...DEFAULT_SETTINGS,
-    agentId: initialAgentId,
-    agentName: initialAgentName,
-    customPrompt: initialSystemPrompt || DEFAULT_SETTINGS.customPrompt,
+    agentId: normalizedInitialAgentId,
+    agentName: initialCatalogAgent?.label || initialAgentName || DEFAULT_SETTINGS.agentName,
+    customPrompt: sanitizeClientCustomPrompt(normalizedInitialAgentId, initialSystemPrompt),
+    ...(typeof (initialCatalogAgent?.temperature ?? initialCatalogAgent?.temp) === 'number'
+      ? { temperature: initialCatalogAgent?.temperature ?? initialCatalogAgent?.temp ?? DEFAULT_SETTINGS.temperature }
+      : {}),
     provider: resolvedProvider,
     model: resolvedModel
   };
@@ -2065,18 +2089,22 @@ const App: React.FC<AppProps> = ({
   };
 
   const handleApplyPreset = (type: string) => {
-    const agentConfig = getAgentConfig(type);
+    const agentConfig = getAgentCatalog(type);
     const preset = agentConfig || NEURAL_PRESETS[type];
     if (!preset) return;
     const nextTemperature = agentConfig?.temperature ?? preset.temp;
-    const nextAgentId = agentConfig?.id || type;
+    const nextAgentId = normalizeAgentId(agentConfig?.id || type);
     const nextAgentName = preset.label;
+    const isSwitchingToDefault = nextAgentId === 'default';
     updateActiveSettings({
       ...activeSession.settings,
       agentId: nextAgentId,
       agentName: nextAgentName,
-      // Full verbatim replacement — never merge or keep prior persona prompt
-      customPrompt: preset.prompt,
+      // Keep customPrompt strictly for user's own optional instructions in default mode;
+      // server-side strict prompts for default and all persona agents stay completely hidden.
+      customPrompt: isSwitchingToDefault
+        ? sanitizeClientCustomPrompt('default', activeSession.settings.customPrompt)
+        : '',
       ...(typeof nextTemperature === 'number' ? { temperature: nextTemperature } : {}),
       ...(agentConfig?.provider ? { provider: agentConfig.provider } : {}),
       ...(agentConfig?.model ? { model: agentConfig.model } : {}),

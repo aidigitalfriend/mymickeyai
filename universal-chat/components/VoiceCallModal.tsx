@@ -31,6 +31,7 @@ import {
   type AudioLevelSource,
 } from '../services/realtimeVoiceService';
 import { realtimeSessionService } from '../services/realtimeSessionService';
+import { normalizeAgentId } from '../../src/agents/catalog';
 
 interface TranscriptEntry {
   role: 'user' | 'agent';
@@ -43,6 +44,7 @@ interface VoiceCallModalProps {
   agentId?: string;
   agentName?: string;
   agentAvatar?: string;
+  customPrompt?: string;
   voice?: RealtimeVoiceName;
   onSaveTranscript?: (transcript: TranscriptEntry[]) => void;
 }
@@ -153,9 +155,10 @@ function getVoiceProfile(voiceId: RealtimeVoiceName): VoiceProfileOption {
 
 // Persona voice profile mapping (keys match src/agents/* IDs & aliases)
 const AGENT_VOICE_MAP: Record<string, RealtimeVoiceName> = {
+  default: 'shimmer',
   girlfriend: 'shimmer',
   'julie-girlfriend': 'shimmer',
-  'drama-queen': 'coral',
+  'lapa-queen': 'coral',
   'emma-emotional': 'shimmer',
   'mrs-boss': 'sage',
   'chef-biew': 'shimmer',
@@ -163,6 +166,7 @@ const AGENT_VOICE_MAP: Record<string, RealtimeVoiceName> = {
   'professor-astrology': 'sage',
   einstein: 'echo',
   'comedy-king': 'verse',
+  'ai-studio-assistant': 'verse',
   'fitness-guru': 'ballad',
   'tech-wizard': 'echo',
   lazy: 'ash',
@@ -234,12 +238,14 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
   isOpen,
   onClose,
   agentId,
-  agentName = 'Mickey AI',
+  agentName = 'My Mickey AI Assistant',
+  customPrompt,
   voice = 'shimmer',
   onSaveTranscript,
 }) => {
+  const normalizedAgentId = normalizeAgentId(agentId);
   const personaDefaultVoice: RealtimeVoiceName = (() => {
-    const mapped = agentId ? AGENT_VOICE_MAP[agentId] || voice : voice;
+    const mapped = AGENT_VOICE_MAP[normalizedAgentId] || voice;
     return VALID_VOICE_IDS.has(mapped) ? mapped : 'shimmer';
   })();
 
@@ -627,9 +633,15 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
     });
 
     const config: RealtimeVoiceConfig = {
-      agentId: agentId || 'default',
+      agentId: normalizedAgentId,
       agentName,
       voice: selectedVoice,
+      // Pass user's optional custom instructions ONLY in default mode;
+      // server always prepends hidden My Mickey AI strict prompt or locked persona prompt.
+      instructions:
+        normalizedAgentId === 'default' && customPrompt?.trim()
+          ? customPrompt.trim()
+          : undefined,
       turnDetection: {
         type: 'server_vad',
         threshold: 0.5,
@@ -640,7 +652,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
     };
 
     await realtimeVoiceService.connect(config);
-  }, [agentId, agentName, selectedVoice, applyAmplitudeRing, stopVoicePreview]);
+  }, [normalizedAgentId, agentName, customPrompt, selectedVoice, applyAmplitudeRing, stopVoicePreview]);
 
   const handleSelectVoice = useCallback(
     async (profile: VoiceProfileOption) => {

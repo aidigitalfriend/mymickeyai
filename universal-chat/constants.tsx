@@ -1,6 +1,6 @@
 
 import { SettingsState, NavItem } from './types';
-import { AGENT_PERSONAS, type AgentPersonaDefinition } from '../src/agents';
+import { AGENT_CATALOG_MAP, type AgentCatalogEntry } from '../src/agents/catalog';
 
 /**
  * PROVIDER_CONFIG - Display only; backend decides actual provider per agent
@@ -40,7 +40,7 @@ export const AGENT_VOICE_MAP: Record<string, { voiceId: string; name: string; ge
   'mrs-boss': { voiceId: 'MF3mGyEYCl7XYWbV9V6O', name: 'Elli', gender: 'female' },           // Professional, authoritative
   'julie-girlfriend': { voiceId: 'EXAVITQu4vr4xnSDxMaL', name: 'Sarah', gender: 'female' }, // Warm, romantic
   'emma-emotional': { voiceId: '21m00Tcm4TlvDq8ikWAM', name: 'Rachel', gender: 'female' },  // Empathetic, caring
-  'drama-queen': { voiceId: 'AZnzlk1XvdvUeBnXmlld', name: 'Domi', gender: 'female' },       // Dramatic, theatrical
+  'lapa-queen': { voiceId: 'AZnzlk1XvdvUeBnXmlld', name: 'Domi', gender: 'female' },       // Regal, dramatic, Queen of Queens
   'chef-biew': { voiceId: 'ThT5KcBeYPX3keUQqHPh', name: 'Dorothy', gender: 'female' },      // Warm, culinary
   'nid-gaming': { voiceId: 'jsCqWAovK2LkecY7zXl4', name: 'Freya', gender: 'female' },       // Energetic, gamer
 
@@ -50,6 +50,7 @@ export const AGENT_VOICE_MAP: Record<string, { voiceId: string; name: string; ge
   'travel-buddy': { voiceId: 'TxGEqnHWrfWFTfGW9XjX', name: 'Josh', gender: 'male' },        // Adventurous
   'fitness-guru': { voiceId: 'VR6AewLTigWG4xSOukaG', name: 'Arnold', gender: 'male' },      // Energetic, motivational
   'comedy-king': { voiceId: 'yoZ06aMxZJJ28mfd3POQ', name: 'Sam', gender: 'male' },          // Funny, witty
+  'ai-studio-assistant': { voiceId: 'yoZ06aMxZJJ28mfd3POQ', name: 'Sam', gender: 'male' },  // Creative studio architect
   'chess-player': { voiceId: 'pNInz6obpgDQGcFmaJgB', name: 'Adam', gender: 'male' },        // Strategic, calm
   'professor-astrology': { voiceId: 'ODq5zmih8GrVes37Dizd', name: 'Patrick', gender: 'male' }, // Mystical, wise
   'ben-sega': { voiceId: 'g5CIjZEefAph4nQFvHAz', name: 'Ethan', gender: 'male' },           // Retro, nostalgic
@@ -63,9 +64,9 @@ export const AGENT_VOICE_MAP: Record<string, { voiceId: string; name: string; ge
 };
 
 export const DEFAULT_SETTINGS: SettingsState = {
-  customPrompt: "You are a helpful assistant.",
-  agentName: "AI Assistant",
-  agentId: "default",
+  customPrompt: '',
+  agentName: 'My Mickey AI Assistant',
+  agentId: 'default',
   temperature: 0.7,
   maxTokens: 8192,
   provider: 'openai',
@@ -92,4 +93,4 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Canvas App', icon: '💻', tool: 'canvas_app', description: 'Build apps with code' }
 ];
 
-export const NEURAL_PRESETS: Record<string, AgentPersonaDefinition> = AGENT_PERSONAS;
+export const NEURAL_PRESETS: Record<string, AgentCatalogEntry> = AGENT_CATALOG_MAP;

@@ -1,44 +1,30 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Settings, Sliders, Cpu, RefreshCw, Zap, Activity, Heart, Moon, Compass, Crown, Radio, Sparkles, AlertCircle, Lock, ShieldCheck } from 'lucide-react';
+import {
+  Settings,
+  Sliders,
+  Cpu,
+  RefreshCw,
+  Zap,
+  Activity,
+  Heart,
+  Moon,
+  Compass,
+  Crown,
+  Radio,
+  Sparkles,
+  Wand2,
+  Swords,
+  Atom,
+  Flame,
+  Trophy,
+  Gem,
+  AlertCircle,
+  Lock,
+  ShieldCheck,
+} from 'lucide-react';
 import { SettingsState, NeuralPresetConfig } from '../types';
 import { PROVIDER_CONFIG } from '../constants';
-import { AGENTS, getAgentConfig } from '../../src/agents';
-
-interface PersonaPublicProfile {
-  description: string;
-  tone: string;
-}
-
-const PERSONA_PUBLIC_PROFILES: Record<string, PersonaPublicProfile> = {
-  'comedy-king': {
-    description: 'High-energy comedic storyteller blending sharp wit, playful callbacks, and theatrical punchlines.',
-    tone: 'Theatrical Wit',
-  },
-  girlfriend: {
-    description: 'Warm, affectionate conversational partner focused on attentive listening and playful chemistry.',
-    tone: 'Warm & Affectionate',
-  },
-  lazy: {
-    description: 'Ultra-concise, low-effort straight shooter delivering compressed answers with zero filler.',
-    tone: 'Dry & Minimal',
-  },
-  'travel-buddy': {
-    description: 'Upbeat trip planner for itineraries, hidden local gems, routes, and spontaneous adventures.',
-    tone: 'Adventurous',
-  },
-  jockey: {
-    description: 'Quick-witted banter specialist serving unfiltered humor, sharp roasts, and punchy takes.',
-    tone: 'Playful Roast',
-  },
-  'emma-emotional': {
-    description: 'Calm, empathetic companion offering grounded support and thoughtful emotional clarity.',
-    tone: 'Empathetic',
-  },
-  'mrs-boss': {
-    description: 'Decisive, high-standards strategist focused on crisp execution, accountability, and results.',
-    tone: 'Executive Drive',
-  },
-};
+import { AGENT_CATALOG_LIST, getAgentCatalog, normalizeAgentId } from '../../src/agents/catalog';
 
 const PERSONA_ICONS: Record<NeuralPresetConfig['icon'], React.ComponentType<{ size?: number; className?: string }>> = {
   heart: Heart,
@@ -47,6 +33,13 @@ const PERSONA_ICONS: Record<NeuralPresetConfig['icon'], React.ComponentType<{ si
   crown: Crown,
   radio: Radio,
   sparkles: Sparkles,
+  wand: Wand2,
+  swords: Swords,
+  cpu: Cpu,
+  atom: Atom,
+  flame: Flame,
+  trophy: Trophy,
+  gem: Gem,
 };
 
 const PERSONA_ACCENT_STYLES: Record<
@@ -139,21 +132,13 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
     ? settings.model
     : activeProvider.defaultModel;
 
-  // Determine which preset is currently active (preferring matching agentId + exact verbatim prompt)
-  const activePreset =
-    Object.entries(AGENTS).find(
-      ([key, p]) => (p.id === settings.agentId || key === settings.agentId) && p.prompt === settings.customPrompt
-    )?.[0] ??
-    Object.entries(AGENTS).find(
-      ([, p]) => p.prompt === settings.customPrompt
-    )?.[0];
+  // Determine active agent cleanly by normalized agentId (never comparing against hidden prompt text)
+  const normalizedActiveId = normalizeAgentId(settings.agentId);
+  const activeAgentEntry = getAgentCatalog(normalizedActiveId);
+  const activePreset = activeAgentEntry?.id ?? 'default';
 
   // Built-in non-default personas are always locked in the UI so internal prompts never leak
-  const lockedPersona =
-    (settings.agentId && settings.agentId !== 'default' && settings.agentId !== 'ai-studio'
-      ? getAgentConfig(settings.agentId)
-      : undefined) ??
-    (activePreset && activePreset !== 'default' ? getAgentConfig(activePreset) : undefined);
+  const lockedPersona = activePreset !== 'default' ? activeAgentEntry : undefined;
 
   const isDefaultPersona = !lockedPersona || lockedPersona.id === 'default';
 
@@ -556,23 +541,22 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
           </div>
 
           {isDefaultPersona ? (
-            <div className="relative">
+            <div className="relative space-y-1.5">
               <textarea
                 value={settings.customPrompt}
                 onChange={(e) => onChange({ ...settings, customPrompt: e.target.value })}
                 rows={5}
                 className="w-full bg-[#03060c] border border-slate-800/90 rounded-xl p-3 text-[#e2e8f0] placeholder-[#475569] focus:border-[#00f0ff]/60 focus:outline-none focus:ring-1 focus:ring-[#00f0ff]/20 resize-none text-[10px] leading-relaxed transition-all"
-                placeholder="Input system instructions..."
+                placeholder="Add optional personal instructions for My Mickey AI (tone, formatting, role, or goals)..."
               />
+              <p className="text-[8.5px] text-[#64748b] leading-snug px-0.5">
+                My Mickey AI core identity runs privately underneath. Your custom instructions apply on top.
+              </p>
             </div>
           ) : (() => {
             const persona = lockedPersona!;
             const PersonaIcon = PERSONA_ICONS[persona.icon];
             const accent = PERSONA_ACCENT_STYLES[persona.accentColor];
-            const publicProfile = PERSONA_PUBLIC_PROFILES[persona.id] ?? {
-              description: persona.tagline,
-              tone: persona.badgeLabel,
-            };
             return (
               <div className="relative min-h-[116px] rounded-xl bg-[#03060c]/95 backdrop-blur-md border border-slate-800/90 p-3.5 space-y-2.5 shadow-[inset_0_1px_0_rgba(148,163,184,0.06)] overflow-hidden">
                 <span className={`pointer-events-none absolute top-0 left-0 w-2 h-2 border-t border-l ${accent.corner}`} aria-hidden="true" />
@@ -593,12 +577,12 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
                 </div>
 
                 <p className="text-[9.5px] text-[#94a3b8] leading-relaxed line-clamp-2">
-                  {publicProfile.description}
+                  {persona.description}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-800/90 bg-[#040a14] text-[8px] uppercase tracking-[0.12em] text-cyan-300">
-                    Tone: {publicProfile.tone}
+                    Tone: {persona.tone}
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-800/90 bg-[#040a14] text-[8px] uppercase tracking-[0.12em] text-amber-300 tabular-nums">
                     Temp: {settings.temperature}
@@ -613,12 +597,12 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
           })()}
         </div>
 
-        {/* Agent Persona Modes (Quick Presets loaded from src/agents/) */}
+        {/* Agent Persona Modes (Quick Presets loaded from client-safe src/agents/catalog) */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[#ffaa00] font-bold uppercase text-[9px] tracking-[0.2em]">| Persona Modes</h3>
             {(() => {
-              const current = activePreset ? getAgentConfig(activePreset) : null;
+              const current = getAgentCatalog(activePreset);
               const style = current ? PERSONA_ACCENT_STYLES[current.accentColor] : null;
               return (
                 <span className={`inline-flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-[0.14em] px-1.5 py-0.5 rounded bg-[#03060c] border border-slate-800/90 ${style ? style.text : 'text-[#64748b]'}`}>
@@ -629,7 +613,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
             })()}
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {Object.entries(AGENTS).map(([key, preset]) => {
+            {AGENT_CATALOG_LIST.map((preset) => {
+              const key = preset.id;
               const isActive = activePreset === key;
               const Icon = PERSONA_ICONS[preset.icon];
               const accent = PERSONA_ACCENT_STYLES[preset.accentColor];

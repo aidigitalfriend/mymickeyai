@@ -77,12 +77,25 @@ export interface GeneratedMedia {
 
 export interface NeuralPresetConfig {
   label: string;
-  icon: 'heart' | 'moon' | 'compass' | 'crown' | 'radio' | 'sparkles';
+  icon:
+    | 'heart'
+    | 'moon'
+    | 'compass'
+    | 'crown'
+    | 'radio'
+    | 'sparkles'
+    | 'wand'
+    | 'swords'
+    | 'cpu'
+    | 'atom'
+    | 'flame'
+    | 'trophy'
+    | 'gem';
   accentColor: 'pink' | 'slate' | 'emerald' | 'amber' | 'violet' | 'cyan';
   temp: number;
   tagline: string;
   badgeLabel: string;
-  prompt: string;
+  prompt?: string;
 }
 
 export interface Message {

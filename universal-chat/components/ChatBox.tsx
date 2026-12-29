@@ -121,6 +121,13 @@ import {
   Moon,
   Compass,
   Plus,
+  Wand2,
+  Swords,
+  Cpu,
+  Atom,
+  Flame,
+  Trophy,
+  Gem,
   type LucideIcon
 } from 'lucide-react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
@@ -132,7 +139,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/cjs/styles/prism';
 import { Message, NeuralTool, SettingsState, WorkspaceMode, FileAttachment, PendingAttachment } from '../types';
 import { AGENT_VOICE_MAP } from '../constants';
-import { getAgentConfig } from '../../src/agents';
+import { getAgentCatalog, normalizeAgentId } from '../../src/agents/catalog';
 import VoiceCallModal from './VoiceCallModal';
 
 // ============================================================================
@@ -3168,7 +3175,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   <span className="text-[#64748b]">PACKET{messages.length !== 1 ? 'S' : ''}</span>
                 </span>
                 {(() => {
-                  const persona = getAgentConfig(agentSettings.agentId || '');
+                  const persona = getAgentCatalog(agentSettings.agentId || '');
                   const iconKey = persona?.icon || 'sparkles';
                   const PersonaIcon =
                     iconKey === 'crown' ? Crown :
@@ -3176,6 +3183,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     iconKey === 'moon' ? Moon :
                     iconKey === 'compass' ? Compass :
                     iconKey === 'radio' ? Radio :
+                    iconKey === 'wand' ? Wand2 :
+                    iconKey === 'swords' ? Swords :
+                    iconKey === 'cpu' ? Cpu :
+                    iconKey === 'atom' ? Atom :
+                    iconKey === 'flame' ? Flame :
+                    iconKey === 'trophy' ? Trophy :
+                    iconKey === 'gem' ? Gem :
                     Sparkles;
                   const accentClass =
                     persona?.accentColor === 'amber' ? 'border-amber-400/40 bg-[#140e02] text-amber-300' :
@@ -3184,7 +3198,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     persona?.accentColor === 'violet' ? 'border-violet-400/40 bg-[#0c0614] text-violet-300' :
                     persona?.accentColor === 'slate' ? 'border-slate-500/40 bg-[#0a0f18] text-slate-300' :
                     'border-[#00f0ff]/35 bg-[#031018] text-[#00f0ff]';
-                  const label = persona?.label || agentSettings.agentName || 'Default';
+                  const label = persona?.label || agentSettings.agentName || 'My Mickey AI Assistant';
                   return (
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[9.5px] font-semibold tracking-wider truncate max-w-[160px] ${accentClass}`}
@@ -4721,8 +4735,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       <VoiceCallModal
         isOpen={showVoiceCall}
         onClose={() => setShowVoiceCall(false)}
-        agentId={agentSettings.agentId}
-        agentName={agentSettings.agentName || 'AI Assistant'}
+        agentId={normalizeAgentId(agentSettings.agentId)}
+        agentName={agentSettings.agentName || 'My Mickey AI Assistant'}
+        customPrompt={
+          normalizeAgentId(agentSettings.agentId) === 'default'
+            ? agentSettings.customPrompt
+            : undefined
+        }
         onSaveTranscript={(callTranscript) => {
           // Inject voice call transcript as a summary message into chat
           if (callTranscript.length > 0) {

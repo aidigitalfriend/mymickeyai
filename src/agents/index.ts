@@ -1,4 +1,5 @@
 import type { AgentPersonaDefinition } from './default';
+import { normalizeAgentId } from './catalog';
 import defaultAgent from './default';
 import comedyKingAgent from './comedy-king';
 import girlfriendAgent from './girlfriend';
@@ -7,12 +8,21 @@ import travelBuddyAgent from './travel-buddy';
 import jockeyAgent from './jockey';
 import emmaEmotionalAgent from './emma-emotional';
 import mrsBossAgent from './mrs-boss';
+import aiStudioAssistantAgent from './ai-studio-assistant';
+import knightLogicAgent from './knight-logic';
+import techWizardAgent from './tech-wizard';
+import einsteinAgent from './einstein';
+import bishopBurgerAgent from './bishop-burger';
+import chessPlayerAgent from './chess-player';
+import lapaQueenAgent from './lapa-queen';
 
 export type { AgentPersonaDefinition };
 
 /**
- * Central registry map (`AGENTS`) linking each preset ID to its own dedicated module.
- * Drop full strict prompts directly inside `src/agents/<agent-id>.ts` with zero UI edits.
+ * Server-side central registry map (`AGENTS`) linking each unique preset ID
+ * to its dedicated module and strict system prompt.
+ * Client UI components must import metadata from `./catalog` instead so
+ * built-in strict prompts are never bundled into browser JavaScript.
  */
 export const AGENTS: Record<string, AgentPersonaDefinition> = {
   default: defaultAgent,
@@ -23,20 +33,21 @@ export const AGENTS: Record<string, AgentPersonaDefinition> = {
   jockey: jockeyAgent,
   'emma-emotional': emmaEmotionalAgent,
   'mrs-boss': mrsBossAgent,
+  'ai-studio-assistant': aiStudioAssistantAgent,
+  'knight-logic': knightLogicAgent,
+  'tech-wizard': techWizardAgent,
+  einstein: einsteinAgent,
+  'bishop-burger': bishopBurgerAgent,
+  'chess-player': chessPlayerAgent,
+  'lapa-queen': lapaQueenAgent,
 };
 
 export const AGENT_PERSONAS: Record<string, AgentPersonaDefinition> = AGENTS;
 export const AGENT_PERSONA_LIST: AgentPersonaDefinition[] = Object.values(AGENTS);
 
 export function getAgentConfig(id: string): AgentPersonaDefinition | undefined {
-  if (AGENTS[id]) return AGENTS[id];
-  if (id === 'king') return comedyKingAgent;
-  if (id === 'travel_buddy') return travelBuddyAgent;
-  if (id === 'julie-girlfriend') return girlfriendAgent;
-  if (id === 'lazy-pawn') return lazyAgent;
-  if (id === 'rook-jokey') return jockeyAgent;
-  if (id === 'emma') return emmaEmotionalAgent;
-  if (id === 'boss') return mrsBossAgent;
+  const normalized = normalizeAgentId(id);
+  if (AGENTS[normalized]) return AGENTS[normalized];
   return undefined;
 }
 
