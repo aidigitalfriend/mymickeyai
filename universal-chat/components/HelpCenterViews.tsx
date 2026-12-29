@@ -235,7 +235,7 @@ export const HelpOverlayShell: React.FC<HelpOverlayShellProps> = ({
       </header>
 
       {/* Scrollable Main Area */}
-      <main className="relative z-10 flex-1 overflow-y-auto custom-scrollbar">
+      <main data-panel-scroller="true" className="relative z-10 flex-1 overflow-y-auto custom-scrollbar">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">{children}</div>
       </main>
 

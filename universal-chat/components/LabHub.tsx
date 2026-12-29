@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, X, Search, Activity, Zap } from 'lucide-react';
 import MickeyCoinIcon from './MickeyCoinIcon';
+import { PanelCardReveal, usePanelCardReveals } from './PanelCardReveal';
 import analytics from '@/lib/analytics';
 import {
   LAB_CATALOG,
@@ -57,7 +58,7 @@ const CircularLabGauge: React.FC<{ lab: LabMeta; onSelect: (id: LabId) => void }
       data-track={`lab_card_${lab.id}`}
       data-track-label={lab.name}
       onClick={() => onSelect(lab.id)}
-      className="group relative flex flex-col items-center text-center gap-3.5 p-5 rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 hover:border-white/25 hover:bg-white/[0.04] transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00f0ff]"
+      className="group relative w-full h-full flex flex-col items-center text-center gap-3.5 p-5 rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 hover:border-white/25 hover:bg-white/[0.04] transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00f0ff]"
     >
       {/* Corner brackets */}
       <span className={`pointer-events-none absolute top-0 left-0 w-2.5 h-2.5 border-t border-l ${style.corner} opacity-65 group-hover:opacity-100 transition-opacity`} />
@@ -149,6 +150,7 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
   const [labVisible, setLabVisible] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -170,6 +172,8 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
       );
     });
   }, [category, search]);
+
+  usePanelCardReveals(gridRef, [category, search, filteredLabs.length]);
 
   const openLab = useCallback((id: LabId) => {
     const meta = LAB_CATALOG.find((l) => l.id === id);
@@ -301,9 +305,11 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredLabs.map((lab) => (
-            <CircularLabGauge key={lab.id} lab={lab} onSelect={openLab} />
+        <div ref={gridRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredLabs.map((lab, idx) => (
+            <PanelCardReveal key={lab.id} index={idx} accent={lab.accent} className="h-full">
+              <CircularLabGauge lab={lab} onSelect={openLab} />
+            </PanelCardReveal>
           ))}
         </div>
       )}

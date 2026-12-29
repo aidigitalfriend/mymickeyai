@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, X, Search, Activity, Zap } from 'lucide-react';
 import MickeyCoinIcon from '../MickeyCoinIcon';
+import { PanelCardReveal, usePanelCardReveals } from '../PanelCardReveal';
 import analytics from '@/lib/analytics';
 import { TOOL_ACCENT_STYLES } from '../tools/toolTypes';
 import {
@@ -147,7 +148,7 @@ const CircularToolsKitGauge: React.FC<{ tool: ToolsKitMeta; onSelect: (id: Tools
       data-track={`toolskit_card_${tool.id}`}
       data-track-label={tool.name}
       onClick={() => onSelect(tool.id)}
-      className="group relative flex flex-col items-center text-center gap-3.5 p-5 rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 hover:border-white/25 hover:bg-white/[0.04] transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00f0ff]"
+      className="group relative w-full h-full flex flex-col items-center text-center gap-3.5 p-5 rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 hover:border-white/25 hover:bg-white/[0.04] transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00f0ff]"
     >
       {/* Subtle corner brackets */}
       <span
@@ -245,6 +246,7 @@ export const ToolsKitHub: React.FC<ToolsKitHubProps> = ({ onCloseAll }) => {
   const [toolVisible, setToolVisible] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -268,6 +270,8 @@ export const ToolsKitHub: React.FC<ToolsKitHubProps> = ({ onCloseAll }) => {
       );
     });
   }, [category, search]);
+
+  usePanelCardReveals(gridRef, [category, search, filteredTools.length]);
 
   const openTool = useCallback((id: ToolsKitId) => {
     const meta = TOOLSKIT_CATALOG.find((t) => t.id === id);
@@ -401,9 +405,11 @@ export const ToolsKitHub: React.FC<ToolsKitHubProps> = ({ onCloseAll }) => {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredTools.map((tool) => (
-            <CircularToolsKitGauge key={tool.id} tool={tool} onSelect={openTool} />
+        <div ref={gridRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredTools.map((tool, idx) => (
+            <PanelCardReveal key={tool.id} index={idx} accent={tool.accent} className="h-full">
+              <CircularToolsKitGauge tool={tool} onSelect={openTool} />
+            </PanelCardReveal>
           ))}
         </div>
       )}

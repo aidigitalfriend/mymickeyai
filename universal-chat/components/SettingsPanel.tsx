@@ -25,6 +25,7 @@ import {
 import { SettingsState, NeuralPresetConfig } from '../types';
 import { PROVIDER_CONFIG } from '../constants';
 import { AGENT_CATALOG_LIST, getAgentCatalog, normalizeAgentId } from '../../src/agents/catalog';
+import { PanelCardReveal, usePanelCardReveals } from './PanelCardReveal';
 
 const PERSONA_ICONS: Record<NeuralPresetConfig['icon'], React.ComponentType<{ size?: number; className?: string }>> = {
   heart: Heart,
@@ -125,6 +126,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
     error: null,
   });
   const abortRef = useRef<AbortController | null>(null);
+  const personasGridRef = useRef<HTMLDivElement | null>(null);
+  usePanelCardReveals(personasGridRef, [isOpen], isOpen);
 
   const activeProviderId = settings.provider === 'gemini' ? 'gemini' : 'openai';
   const activeProvider = ALLOWED_PROVIDERS.find((p) => p.id === activeProviderId) || ALLOWED_PROVIDERS[0];
@@ -395,7 +398,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
       </div>
 
       {/* SCROLLABLE CONTENT */}
-      <div className="relative z-10 flex-grow overflow-y-auto custom-scrollbar p-4 space-y-5 text-xs font-mono">
+      <div data-panel-scroller="true" className="relative z-10 flex-grow overflow-y-auto custom-scrollbar p-4 space-y-5 text-xs font-mono">
         {/* Runtime Status HUD Card (real /api/health probe) */}
         <div className="relative p-4 bg-[#04080f] border border-slate-800/90 rounded-xl shadow-[inset_0_1px_0_rgba(148,163,184,0.06)] space-y-3 overflow-hidden">
           <div
@@ -612,20 +615,26 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
               );
             })()}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            {AGENT_CATALOG_LIST.map((preset) => {
+          <div ref={personasGridRef} className="grid grid-cols-2 gap-2">
+            {AGENT_CATALOG_LIST.map((preset, idx) => {
               const key = preset.id;
               const isActive = activePreset === key;
               const Icon = PERSONA_ICONS[preset.icon];
               const accent = PERSONA_ACCENT_STYLES[preset.accentColor];
               return (
-                <button
+                <PanelCardReveal
                   key={key}
+                  index={idx}
+                  accent={preset.accentColor}
+                  roundedClass="rounded-xl"
+                  className="h-full"
+                >
+                <button
                   type="button"
                   onClick={() => onApplyPreset(key)}
                   aria-pressed={isActive}
                   title={preset.tagline}
-                  className={`group relative flex flex-col items-start text-left gap-1.5 p-2.5 rounded-xl border transition-all overflow-hidden active:scale-[0.98] ${
+                  className={`group relative w-full h-full flex flex-col items-start text-left gap-1.5 p-2.5 rounded-xl border transition-all overflow-hidden active:scale-[0.98] ${
                     isActive ? accent.active : accent.idle
                   }`}
                 >
@@ -654,6 +663,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
                     </div>
                   </div>
                 </button>
+                </PanelCardReveal>
               );
             })}
           </div>

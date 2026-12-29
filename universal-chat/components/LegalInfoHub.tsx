@@ -25,6 +25,7 @@ import {
   Server,
 } from 'lucide-react';
 import MickeyCoinIcon from './MickeyCoinIcon';
+import { PanelCardReveal, usePanelCardReveals } from './PanelCardReveal';
 
 export type LegalViewId = 'privacy' | 'terms' | 'about' | 'payments';
 
@@ -777,6 +778,8 @@ const LegalInfoHub: React.FC<LegalInfoHubProps> = ({ isOpen, onClose }) => {
   const [detailVisible, setDetailVisible] = useState(false);
   const previousUrlRef = useRef<string | null>(null);
   const closeDetailTimerRef = useRef<number | null>(null);
+  const hubGridRef = useRef<HTMLDivElement | null>(null);
+  usePanelCardReveals(hubGridRef, [isOpen], isOpen);
 
   useEffect(() => {
     setIsMounted(true);
@@ -1004,9 +1007,11 @@ const LegalInfoHub: React.FC<LegalInfoHubProps> = ({ isOpen, onClose }) => {
 
         {/* Center 4 Rotating Electronic Gauge Buttons */}
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-8 py-8 sm:py-10">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-5 sm:gap-6 justify-items-center">
-            {HUB_ITEMS.map((item) => (
-              <GaugeActionButton key={item.id} item={item} onSelect={openSubView} />
+          <div ref={hubGridRef} className="grid grid-cols-2 md:grid-cols-4 gap-5 sm:gap-6 justify-items-center">
+            {HUB_ITEMS.map((item, idx) => (
+              <PanelCardReveal key={item.id} index={idx} accent={item.accent} className="w-full h-full flex items-center justify-center">
+                <GaugeActionButton item={item} onSelect={openSubView} />
+              </PanelCardReveal>
             ))}
           </div>
 

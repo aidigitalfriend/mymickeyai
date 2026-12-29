@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, X, Search, Activity, Zap } from 'lucide-react';
 import MickeyCoinIcon from './MickeyCoinIcon';
+import { PanelCardReveal, usePanelCardReveals } from './PanelCardReveal';
 import analytics from '@/lib/analytics';
 import { TOOLS_CATALOG, TOOL_ACCENT_STYLES, type ToolCategory, type ToolId, type ToolMeta } from './tools/toolTypes';
 import {
@@ -80,7 +81,7 @@ const CircularToolGauge: React.FC<{ tool: ToolMeta; onSelect: (id: ToolId) => vo
       data-track={`tool_card_${tool.id}`}
       data-track-label={tool.name}
       onClick={() => onSelect(tool.id)}
-      className="group relative flex flex-col items-center text-center gap-3.5 p-5 rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 hover:border-white/25 hover:bg-white/[0.04] transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00f0ff]"
+      className="group relative w-full h-full flex flex-col items-center text-center gap-3.5 p-5 rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 hover:border-white/25 hover:bg-white/[0.04] transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00f0ff]"
     >
       {/* Subtle corner brackets */}
       <span className={`pointer-events-none absolute top-0 left-0 w-2.5 h-2.5 border-t border-l ${style.corner} opacity-65 group-hover:opacity-100 transition-opacity`} />
@@ -176,6 +177,7 @@ export const ToolsHub: React.FC<ToolsHubProps> = ({ onCloseAll }) => {
   const [toolVisible, setToolVisible] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -197,6 +199,8 @@ export const ToolsHub: React.FC<ToolsHubProps> = ({ onCloseAll }) => {
       );
     });
   }, [category, search]);
+
+  usePanelCardReveals(gridRef, [category, search, filteredTools.length]);
 
   const openTool = useCallback((id: ToolId) => {
     const meta = TOOLS_CATALOG.find((t) => t.id === id);
@@ -328,9 +332,11 @@ export const ToolsHub: React.FC<ToolsHubProps> = ({ onCloseAll }) => {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredTools.map((tool) => (
-            <CircularToolGauge key={tool.id} tool={tool} onSelect={openTool} />
+        <div ref={gridRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredTools.map((tool, idx) => (
+            <PanelCardReveal key={tool.id} index={idx} accent={tool.accent} className="h-full">
+              <CircularToolGauge tool={tool} onSelect={openTool} />
+            </PanelCardReveal>
           ))}
         </div>
       )}
