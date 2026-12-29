@@ -18,7 +18,7 @@ const INPUT_CLS =
 const BTN_CLS =
   'inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-950/45 border border-cyan-400/50 text-xs font-bold uppercase tracking-[0.14em] text-cyan-200 hover:bg-cyan-900/50 disabled:opacity-50 transition-all';
 
-// Reusable Interactive Compliance Checklist Framework (powers GDPR, HIPAA, SOC 2, ISO 27001)
+// Reusable Interactive Compliance Checklist Framework with Live Domain Technical Evidence
 const ComplianceChecklist: React.FC<{
   title: string;
   accent: 'cyan' | 'emerald' | 'violet' | 'amber';
@@ -28,14 +28,42 @@ const ComplianceChecklist: React.FC<{
   const [checked, setChecked] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(items.map((it) => [it.id, Boolean(it.defaultDone)])),
   );
+  const [domain, setDomain] = useState('mymickey.ai');
+  const [probing, setProbing] = useState(false);
+  const [liveProof, setLiveProof] = useState<string>('');
+
+  const pullLiveEvidence = async () => {
+    setProbing(true);
+    const [web, ssl] = await Promise.all([
+      toolskitPost<{ httpStatus?: number; grade?: string; headerScore?: number; privacy?: { hasPrivacyLink?: boolean; trackers?: string[] } }>('/api/toolskit/web-audit', { target: domain, includeExtras: false }),
+      toolskitPost<{ httpsReachable?: boolean; hstsPreloadReady?: boolean }>('/api/toolskit/ssl-monitor', { domain }),
+    ]);
+    setProbing(false);
+    const parts: string[] = [];
+    if (web.ok) {
+      parts.push(`HTTP=${web.data.httpStatus} HeaderGrade=${web.data.grade}(${web.data.headerScore}/100) PrivacyLink=${Boolean(web.data.privacy?.hasPrivacyLink)} Trackers=${web.data.privacy?.trackers?.length ?? 0}`);
+    }
+    if (ssl.ok) {
+      parts.push(`HTTPS=${Boolean(ssl.data.httpsReachable)} HSTSPreload=${Boolean(ssl.data.hstsPreloadReady)}`);
+    }
+    setLiveProof(parts.join(' | ') || 'Live evidence check failed.');
+  };
+
   const doneCount = items.filter((it) => checked[it.id]).length;
   const pct = Math.round((doneCount / items.length) * 100);
-  const exportMd = `# ${title} — Readiness Report\n\nScore: ${pct}% (${doneCount}/${items.length} controls verified)\nGenerated: ${new Date().toISOString()}\n\n${items
+  const exportMd = `# ${title} — Readiness Report\n\nScore: ${pct}% (${doneCount}/${items.length} controls verified)\nGenerated: ${new Date().toISOString()}\n${liveProof ? `Live Technical Evidence (${domain}): ${liveProof}\n` : ''}\n${items
     .map((it) => `- [${checked[it.id] ? 'x' : ' '}] **${it.id} (${it.domain})**: ${it.control}`)
     .join('\n')}`;
 
   return (
     <HudCard title={title} accent={accent} right={<CopyExportBar text={exportMd} filename={filename} mime="text/markdown" />}>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <input className={INPUT_CLS} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="Verify live technical evidence for domain..." />
+        <button type="button" disabled={probing} onClick={pullLiveEvidence} className={BTN_CLS}>
+          {probing ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Pull Live Evidence
+        </button>
+      </div>
+      {liveProof && <InfoBanner ok message={`Live Technical Evidence (${domain}): ${liveProof}`} />}
       <div className="grid grid-cols-3 gap-3">
         <MetricTile label="Readiness" value={`${pct}%`} tone={pct >= 80 ? 'emerald' : pct >= 50 ? 'amber' : 'red'} />
         <MetricTile label="Verified" value={`${doneCount}/${items.length}`} tone="cyan" />
@@ -89,7 +117,7 @@ export const DLPAdvancedModule: React.FC = () => {
   );
 };
 
-// 42. IoTSentinel (Host Exposure via Shodan / Live Port Recon)
+// 42. IoTSentinel (Live Shodan Host API + Shodan InternetDB Exposed Device Recon)
 export const IoTSentinelModule: React.FC = () => {
   const [ip, setIp] = useState('1.1.1.1');
   const [loading, setLoading] = useState(false);
@@ -99,7 +127,7 @@ export const IoTSentinelModule: React.FC = () => {
   const scan = async () => {
     setError('');
     setLoading(true);
-    const res = await toolskitPost<Record<string, unknown>>('/api/tools/shodan', { target: ip.trim() });
+    const res = await toolskitPost<Record<string, unknown>>('/api/toolskit/shodan', { target: ip.trim() });
     setLoading(false);
     if (!res.ok) { setError(res.error); return; }
     setData(res.data);
@@ -107,17 +135,23 @@ export const IoTSentinelModule: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <HudCard title="IoTSentinel — Exposed Device & Banner Recon" accent="red">
+      <HudCard title="IoTSentinel — Live Exposed Device, Ports & CVE Recon" accent="red">
         <div className="flex flex-col sm:flex-row gap-2">
           <input className={INPUT_CLS} value={ip} onChange={(e) => setIp(e.target.value)} placeholder="Public device IP or hostname..." />
           <button type="button" disabled={loading} onClick={scan} className={BTN_CLS}>
-            {loading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Inspect Host
+            {loading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Inspect Host Live
           </button>
         </div>
         {error && <ErrorBanner message={error} />}
       </HudCard>
       {data && (
-        <HudCard title="IoT Exposure Dossier" accent="amber" right={<CopyExportBar text={JSON.stringify(data, null, 2)} filename={`iot-recon-${ip}.json`} mime="application/json" />}>
+        <HudCard title={`IoT Exposure Dossier — ${String(data.ip || ip)}`} accent="amber" right={<CopyExportBar text={JSON.stringify(data, null, 2)} filename={`iot-recon-${ip}.json`} mime="application/json" />}>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <MetricTile label="Open Ports" value={((data.ports as number[]) || []).length} tone="amber" />
+            <MetricTile label="Known CVEs" value={((data.vulns as string[]) || []).length} tone={((data.vulns as string[]) || []).length > 0 ? 'red' : 'emerald'} />
+            <MetricTile label="Hostnames" value={((data.hostnames as string[]) || []).length} tone="cyan" />
+            <MetricTile label="Org / ISP" value={String(data.org || 'Indexed').slice(0, 18)} tone="violet" />
+          </div>
           <pre className="text-[11px] text-zinc-200 overflow-x-auto max-h-72">{JSON.stringify(data, null, 2)}</pre>
         </HudCard>
       )}

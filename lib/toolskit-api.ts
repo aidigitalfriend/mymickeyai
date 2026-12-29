@@ -720,7 +720,8 @@ async function handleCveLookup(env: ToolsKitEnv, body: Record<string, unknown>):
     });
     return tkJson({
       status: 'LIVE',
-      source: nvdKey ? 'NVD NIST 2.0 (Authenticated)' : 'NVD NIST 2.0 (Public)',
+      source: nvdKey ? 'NVD NIST 2.0 (Authenticated)' : 'NVD NIST 2.0 (Public — NVD_API_KEY not configured)',
+      nvdKeyConfigured: Boolean(nvdKey),
       totalResults: data.totalResults || results.length,
       results,
     });
@@ -991,34 +992,47 @@ async function handleIocIntel(env: ToolsKitEnv, body: Record<string, unknown>): 
       engines.push({
         engine: 'Safe Browsing Phishing Shield',
         status: 'KEY_OPTIONAL',
-        detail: 'Add API key for real-time phishing & social engineering feeds.',
+        verdict: 'KEY_NOT_CONFIGURED',
+        detail: 'Key not configured (GOOGLE_SAFE_BROWSING_API_KEY) — add for real-time Safe Browsing feeds.',
         envKey: 'GOOGLE_SAFE_BROWSING_API_KEY',
       });
     }
   }
 
-  // 5) AlienVault OTX if key configured
-  if (otxKey && (isHash || isIp || VALID_DOMAIN_RE.test(host))) {
-    try {
-      const otxType = isHash ? 'file' : isIp ? 'IPv4' : 'domain';
-      const otxTarget = isHash || isIp ? value : host;
-      const r = await fetch(
-        `https://otx.alienvault.com/api/v1/indicators/${otxType}/${encodeURIComponent(otxTarget)}/general`,
-        { headers: { 'X-OTX-API-KEY': otxKey }, signal: AbortSignal.timeout(8000) },
-      );
-      if (r.ok) {
-        const d = (await r.json()) as { pulse_info?: { count?: number } };
-        const pulses = Number(d.pulse_info?.count || 0);
-        engines.push({
-          engine: 'Threat Pulse Intelligence',
-          status: 'LIVE',
-          verdict: pulses > 3 ? 'SUSPICIOUS' : 'CLEAN',
-          suspicious: pulses,
-          detail: `Referenced in ${pulses} threat intelligence pulses`,
-        });
+  // 5) AlienVault OTX if key configured (honest KEY_NOT_CONFIGURED if unset)
+  if (isHash || isIp || VALID_DOMAIN_RE.test(host)) {
+    if (otxKey) {
+      try {
+        const otxType = isHash ? 'file' : isIp ? 'IPv4' : 'domain';
+        const otxTarget = isHash || isIp ? value : host;
+        const r = await fetch(
+          `https://otx.alienvault.com/api/v1/indicators/${otxType}/${encodeURIComponent(otxTarget)}/general`,
+          { headers: { 'X-OTX-API-KEY': otxKey }, signal: AbortSignal.timeout(8000) },
+        );
+        if (r.ok) {
+          const d = (await r.json()) as { pulse_info?: { count?: number } };
+          const pulses = Number(d.pulse_info?.count || 0);
+          engines.push({
+            engine: 'Threat Pulse Intelligence (OTX)',
+            status: 'LIVE',
+            verdict: pulses > 3 ? 'SUSPICIOUS' : 'CLEAN',
+            suspicious: pulses,
+            detail: `Referenced in ${pulses} threat intelligence pulses`,
+          });
+        } else {
+          engines.push({ engine: 'Threat Pulse Intelligence (OTX)', status: 'ERROR', detail: `HTTP ${r.status}` });
+        }
+      } catch {
+        engines.push({ engine: 'Threat Pulse Intelligence (OTX)', status: 'ERROR', detail: 'Lookup timed out' });
       }
-    } catch {
-      // Ignore optional OTX failures
+    } else {
+      engines.push({
+        engine: 'Threat Pulse Intelligence (OTX)',
+        status: 'KEY_OPTIONAL',
+        verdict: 'KEY_NOT_CONFIGURED',
+        detail: 'Key not configured (OTX_API_KEY) — add to enable threat pulse feeds.',
+        envKey: 'OTX_API_KEY',
+      });
     }
   }
 
@@ -1145,6 +1159,274 @@ async function handleAiAnalyze(env: ToolsKitEnv, body: Record<string, unknown>):
   );
 }
 
+// 10. LIVE IP / VPN / PROXY / ASN INTELLIGENCE (IPGeolocation + IPinfo + AbuseIPDB)
+async function handleIpIntel(env: ToolsKitEnv, body: Record<string, unknown>): Promise<Response> {
+  let ip = typeof body.ip === 'string' ? body.ip.trim().slice(0, 64) : '';
+  if (!ip) return tkJson({ error: 'A valid public IP address or hostname is required.' }, 400);
+
+  // If user passed a domain, resolve A record first via live DoH
+  if (!VALID_IPV4_RE.test(ip) && !ip.includes(':') && VALID_DOMAIN_RE.test(cleanHost(ip))) {
+    const doh = await queryDoh(cleanHost(ip), 'A');
+    const resolved = (doh?.Answer || []).find((a) => a.type === 1 && a.data && isPublicIp(a.data))?.data;
+    if (!resolved) return tkJson({ error: `Could not resolve public IPv4 for "${ip}".` }, 404);
+    ip = resolved;
+  }
+
+  if (!isPublicIp(ip)) return tkJson({ error: 'Only valid public IPv4/IPv6 addresses can be analyzed.' }, 400);
+
+  const ipGeoKey = getSecret(env, 'IPGEOLOCATION_API_KEY');
+  const ipinfoToken = getSecret(env, 'IPINFO_TOKEN');
+  const abuseKey = getSecret(env, 'ABUSEIPDB_API_KEY');
+
+  const [geoRes, ipinfoRes, abuseRes] = await Promise.all([
+    ipGeoKey
+      ? fetch(
+          `https://api.ipgeolocation.io/ipgeo?apiKey=${encodeURIComponent(ipGeoKey)}&ip=${encodeURIComponent(ip)}&include=security`,
+          { signal: AbortSignal.timeout(8000) },
+        )
+          .then(async (r) => (r.ok ? ((await r.json()) as Record<string, any>) : null))
+          .catch(() => null)
+      : Promise.resolve(null),
+    ipinfoToken
+      ? fetch(`https://ipinfo.io/${encodeURIComponent(ip)}?token=${encodeURIComponent(ipinfoToken)}`, {
+          signal: AbortSignal.timeout(8000),
+        })
+          .then(async (r) => (r.ok ? ((await r.json()) as Record<string, any>) : null))
+          .catch(() => null)
+      : Promise.resolve(null),
+    abuseKey && VALID_IPV4_RE.test(ip)
+      ? fetch(
+          `https://api.abuseipdb.com/api/v2/check?ipAddress=${encodeURIComponent(ip)}&maxAgeInDays=90`,
+          { headers: { Key: abuseKey, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) },
+        )
+          .then(async (r) => (r.ok ? ((await r.json()) as { data?: Record<string, any> }) : null))
+          .catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  let fallbackGeo: Record<string, any> | null = null;
+  if (!geoRes && !ipinfoRes) {
+    fallbackGeo = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, { signal: AbortSignal.timeout(8000) })
+      .then(async (r) => (r.ok ? ((await r.json()) as Record<string, any>) : null))
+      .catch(() => null);
+  }
+
+  const sec = geoRes?.security || {};
+  const abuse = abuseRes?.data || null;
+  return tkJson({
+    status: 'LIVE',
+    ip,
+    country: geoRes?.country_name || ipinfoRes?.country || fallbackGeo?.country || 'Unknown',
+    region: geoRes?.state_prov || ipinfoRes?.region || fallbackGeo?.region || 'Unknown',
+    city: geoRes?.city || ipinfoRes?.city || fallbackGeo?.city || 'Unknown',
+    isp: geoRes?.isp || ipinfoRes?.org || fallbackGeo?.connection?.isp || 'Unknown',
+    org: geoRes?.organization || ipinfoRes?.org || fallbackGeo?.connection?.org || 'Unknown',
+    asn: geoRes?.asn || (typeof ipinfoRes?.org === 'string' ? ipinfoRes.org.split(' ')[0] : null) || fallbackGeo?.connection?.asn || 'Unknown',
+    timezone: geoRes?.time_zone?.name || ipinfoRes?.timezone || fallbackGeo?.timezone?.id || 'Unknown',
+    privacyFlags: {
+      isVpn: Boolean(sec.is_vpn),
+      isProxy: Boolean(sec.is_proxy),
+      isTor: Boolean(sec.is_tor || abuse?.isTor),
+      isCloudOrHosting: Boolean(sec.is_cloud_provider || /hosting|cloud|datacenter|amazon|google|cloudflare|digitalocean|hetzner/i.test(String(geoRes?.isp || ipinfoRes?.org || ''))),
+      threatScore: Number(sec.threat_score || abuse?.abuseConfidenceScore || 0),
+    },
+    abuseReputation: abuse
+      ? {
+          confidenceScore: Number(abuse.abuseConfidenceScore || 0),
+          totalReports: Number(abuse.totalReports || 0),
+          usageType: String(abuse.usageType || 'Unknown'),
+          isWhitelisted: Boolean(abuse.isWhitelisted),
+        }
+      : null,
+    checkedAt: new Date().toISOString(),
+  });
+}
+
+// 11. LIVE SHODAN / INTERNETDB HOST & IOT EXPOSURE RECON
+async function handleShodanRecon(env: ToolsKitEnv, body: Record<string, unknown>): Promise<Response> {
+  const rawTarget = String(body.target || body.ip || '').trim();
+  if (!rawTarget) return tkJson({ error: 'A valid public IP or domain is required.' }, 400);
+
+  let ip = rawTarget;
+  if (!VALID_IPV4_RE.test(ip)) {
+    const host = cleanHost(rawTarget);
+    if (!VALID_DOMAIN_RE.test(host)) return tkJson({ error: 'Enter a valid public IPv4 address or domain.' }, 400);
+    const doh = await queryDoh(host, 'A');
+    const resolved = (doh?.Answer || []).find((a) => a.type === 1 && a.data && isPublicIp(a.data))?.data;
+    if (!resolved) return tkJson({ error: `Unable to resolve public IPv4 for "${host}".` }, 404);
+    ip = resolved;
+  }
+  if (!isPublicIp(ip)) return tkJson({ error: 'Private or reserved IP addresses are blocked.' }, 400);
+
+  const shodanKey = getSecret(env, 'SHODAN_API_KEY');
+  const [shodanFull, internetDb] = await Promise.all([
+    shodanKey
+      ? fetch(`https://api.shodan.io/shodan/host/${encodeURIComponent(ip)}?key=${encodeURIComponent(shodanKey)}`, {
+          signal: AbortSignal.timeout(9000),
+        })
+          .then(async (r) => (r.ok ? ((await r.json()) as Record<string, any>) : null))
+          .catch(() => null)
+      : Promise.resolve(null),
+    fetch(`https://internetdb.shodan.io/${encodeURIComponent(ip)}`, { signal: AbortSignal.timeout(8000) })
+      .then(async (r) => (r.ok ? ((await r.json()) as Record<string, any>) : null))
+      .catch(() => null),
+  ]);
+
+  if (!shodanFull && !internetDb) {
+    return tkJson({
+      status: 'LIVE',
+      ip,
+      ports: [],
+      vulns: [],
+      hostnames: [],
+      cpes: [],
+      tags: [],
+      note: 'No exposed ports or banners indexed for this IP.',
+    });
+  }
+
+  const ports: number[] = Array.isArray(shodanFull?.ports)
+    ? shodanFull.ports
+    : Array.isArray(internetDb?.ports)
+      ? internetDb.ports
+      : [];
+  const vulns: string[] = Array.isArray(shodanFull?.vulns)
+    ? shodanFull.vulns
+    : Array.isArray(internetDb?.vulns)
+      ? internetDb.vulns
+      : [];
+  const services = Array.isArray(shodanFull?.data)
+    ? shodanFull.data.slice(0, 12).map((d: Record<string, any>) => ({
+        port: Number(d.port || 0),
+        transport: String(d.transport || 'tcp'),
+        product: String(d.product || d._shodan?.module || 'service'),
+        version: String(d.version || ''),
+        bannerPreview: String(d.data || '').slice(0, 180),
+      }))
+    : [];
+
+  return tkJson({
+    status: 'LIVE',
+    source: shodanFull ? 'Shodan Full Host API' : 'Shodan InternetDB (Live Public Index)',
+    ip,
+    org: String(shodanFull?.org || 'Unknown'),
+    isp: String(shodanFull?.isp || 'Unknown'),
+    asn: String(shodanFull?.asn || 'Unknown'),
+    country: String(shodanFull?.country_name || 'Unknown'),
+    os: shodanFull?.os || null,
+    ports,
+    vulns,
+    cpes: Array.isArray(internetDb?.cpes) ? internetDb.cpes : [],
+    hostnames: Array.isArray(shodanFull?.hostnames) ? shodanFull.hostnames : Array.isArray(internetDb?.hostnames) ? internetDb.hostnames : [],
+    tags: Array.isArray(shodanFull?.tags) ? shodanFull.tags : Array.isArray(internetDb?.tags) ? internetDb.tags : [],
+    services,
+    checkedAt: new Date().toISOString(),
+  });
+}
+
+// 12. LIVE BREACH CHECK (HIBP API with Honest KEY_NOT_CONFIGURED Status)
+async function handleBreachCheck(env: ToolsKitEnv, body: Record<string, unknown>): Promise<Response> {
+  const query = String(body.query || body.email || '').trim().toLowerCase();
+  if (!query) return tkJson({ error: 'Enter an email address or domain to check.' }, 400);
+
+  const hibpKey = getSecret(env, 'HIBP_API_KEY');
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query);
+  const domain = isEmail ? query.split('@')[1] : cleanHost(query);
+
+  if (!hibpKey) {
+    const emailAuthRes = VALID_DOMAIN_RE.test(domain) ? await handleEmailAuth({ domain }) : null;
+    const domainPosture = emailAuthRes && emailAuthRes.ok ? await emailAuthRes.json() : null;
+    return tkJson({
+      status: 'KEY_NOT_CONFIGURED',
+      query,
+      missingKey: 'HIBP_API_KEY',
+      message: 'Key not configured (HIBP_API_KEY) — add HIBP_API_KEY to query authenticated Have I Been Pwned breach records. Password k-anonymity leak checks below work live with zero key.',
+      domainPosture,
+      checkedAt: new Date().toISOString(),
+    });
+  }
+
+  try {
+    const endpoint = isEmail
+      ? `https://haveibeenpwned.com/api/v3/breachedaccount/${encodeURIComponent(query)}?truncateResponse=false`
+      : `https://haveibeenpwned.com/api/v3/breaches?domain=${encodeURIComponent(domain)}`;
+    const r = await fetch(endpoint, {
+      headers: {
+        'hibp-api-key': hibpKey,
+        'user-agent': 'MyMickeyAI-DarkWebMonitor/2.0',
+      },
+      signal: AbortSignal.timeout(9000),
+    });
+    if (r.status === 404) {
+      return tkJson({ status: 'LIVE', query, breached: false, breachCount: 0, breaches: [], checkedAt: new Date().toISOString() });
+    }
+    if (!r.ok) {
+      return tkJson({ status: 'UNAVAILABLE', error: `Breach provider returned HTTP ${r.status}.` }, 502);
+    }
+    const breaches = (await r.json()) as Array<Record<string, unknown>>;
+    return tkJson({
+      status: 'LIVE',
+      query,
+      breached: breaches.length > 0,
+      breachCount: breaches.length,
+      breaches: breaches.slice(0, 20).map((b) => ({
+        name: String(b.Name || ''),
+        domain: String(b.Domain || ''),
+        breachDate: String(b.BreachDate || ''),
+        pwnCount: Number(b.PwnCount || 0),
+        dataClasses: Array.isArray(b.DataClasses) ? b.DataClasses : [],
+      })),
+      checkedAt: new Date().toISOString(),
+    });
+  } catch {
+    return tkJson({ status: 'UNAVAILABLE', error: 'Breach lookup timed out.' }, 502);
+  }
+}
+
+// 13. LIVE RDAP + DNS FORENSICS
+async function handleNetForensics(env: ToolsKitEnv, body: Record<string, unknown>): Promise<Response> {
+  const domain = cleanHost(body.domain || body.target || '');
+  if (!VALID_DOMAIN_RE.test(domain)) return tkJson({ error: 'A valid domain name is required.' }, 400);
+
+  const [dnsRes, rdapData] = await Promise.all([
+    handleDnsFirewall({ domain }).then((r) => r.json() as Promise<Record<string, any>>),
+    fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {
+      headers: { Accept: 'application/rdap+json, application/json' },
+      signal: AbortSignal.timeout(7000),
+    })
+      .then(async (r) => (r.ok ? ((await r.json()) as Record<string, any>) : null))
+      .catch(() => null),
+  ]);
+
+  const firstIp = dnsRes?.records?.A?.[0]?.data;
+  const ipIntel = firstIp && isPublicIp(firstIp)
+    ? await handleIpIntel(env, { ip: firstIp }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    : null;
+
+  const events = Array.isArray(rdapData?.events)
+    ? rdapData.events.map((e: Record<string, unknown>) => ({ action: String(e.eventAction || ''), date: String(e.eventDate || '') }))
+    : [];
+
+  return tkJson({
+    status: 'LIVE',
+    domain,
+    dnssecValidated: dnsRes?.dnssecValidated ?? false,
+    threatVerdict: dnsRes?.threatVerdict || 'CLEAN',
+    rcode: dnsRes?.rcode ?? 0,
+    records: dnsRes?.records || {},
+    rdap: rdapData
+      ? {
+          handle: rdapData.handle || null,
+          status: Array.isArray(rdapData.status) ? rdapData.status : [],
+          events,
+          nameservers: Array.isArray(rdapData.nameservers) ? rdapData.nameservers.map((n: { ldhName?: string }) => n.ldhName).filter(Boolean) : [],
+        }
+      : null,
+    ipIntel,
+    checkedAt: new Date().toISOString(),
+  });
+}
+
 export async function handleToolsKitApi(
   path: string,
   request: Request,
@@ -1172,6 +1454,18 @@ export async function handleToolsKitApi(
   }
   if (path === '/api/toolskit/ioc-intel' && request.method === 'POST') {
     return handleIocIntel(env, await readBody(request));
+  }
+  if (path === '/api/toolskit/ip-intel' && request.method === 'POST') {
+    return handleIpIntel(env, await readBody(request));
+  }
+  if (path === '/api/toolskit/shodan' && request.method === 'POST') {
+    return handleShodanRecon(env, await readBody(request));
+  }
+  if (path === '/api/toolskit/breach-check' && request.method === 'POST') {
+    return handleBreachCheck(env, await readBody(request));
+  }
+  if (path === '/api/toolskit/net-forensics' && request.method === 'POST') {
+    return handleNetForensics(env, await readBody(request));
   }
   if (path === '/api/toolskit/audit-trail' && request.method === 'GET') {
     return handleAuditTrail(env);

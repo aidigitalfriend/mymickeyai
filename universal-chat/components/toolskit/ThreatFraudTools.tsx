@@ -24,17 +24,39 @@ const BTN_CLS =
 
 // 01. FraudGuard
 export const FraudGuardModule: React.FC = () => {
-  const [tab, setTab] = useState<'transaction' | 'email' | 'password' | 'phone'>('transaction');
+  const [tab, setTab] = useState<'transaction' | 'ip-url' | 'email' | 'password' | 'phone'>('transaction');
   const [amount, setAmount] = useState('1490');
   const [countryMatch, setCountryMatch] = useState(true);
   const [velocity, setVelocity] = useState('2');
   const [newDevice, setNewDevice] = useState(false);
+  const [ipOrUrl, setIpOrUrl] = useState('1.1.1.1');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('+14155550199');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState('');
+
+  const runIpOrUrlCheck = async () => {
+    setError('');
+    if (!ipOrUrl.trim()) { setError('Enter an IP address, domain, or URL.'); return; }
+    setLoading(true);
+    const isIpOrHost = !/^https?:\/\//i.test(ipOrUrl.trim());
+    const [ioc, ipIntel] = await Promise.all([
+      toolskitPost<Record<string, unknown>>('/api/toolskit/ioc-intel', { value: ipOrUrl.trim() }),
+      isIpOrHost ? toolskitPost<Record<string, unknown>>('/api/toolskit/ip-intel', { ip: ipOrUrl.trim() }) : Promise.resolve(null),
+    ]);
+    setLoading(false);
+    if (!ioc.ok && (!ipIntel || !ipIntel.ok)) {
+      setError(!ioc.ok ? ioc.error : 'Live lookup failed.');
+      return;
+    }
+    setResult({
+      kind: 'ip-url',
+      ioc: ioc.ok ? ioc.data : null,
+      ipIntel: ipIntel && ipIntel.ok ? ipIntel.data : null,
+    });
+  };
 
   const runTransactionScore = () => {
     const amt = Math.max(0, parseFloat(amount) || 0);
@@ -113,7 +135,7 @@ export const FraudGuardModule: React.FC = () => {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        {(['transaction', 'email', 'password', 'phone'] as const).map((t) => (
+        {(['transaction', 'ip-url', 'email', 'password', 'phone'] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -149,6 +171,15 @@ export const FraudGuardModule: React.FC = () => {
             <div className="sm:col-span-2">
               <button type="button" onClick={runTransactionScore} className={BTN_CLS}>Evaluate Transaction Risk</button>
             </div>
+          </div>
+        )}
+
+        {tab === 'ip-url' && (
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input className={INPUT_CLS} value={ipOrUrl} onChange={(e) => setIpOrUrl(e.target.value)} placeholder="Public IP, domain, or https://url..." />
+            <button type="button" disabled={loading} onClick={runIpOrUrlCheck} className={BTN_CLS}>
+              {loading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Run Live Threat Check
+            </button>
           </div>
         )}
 
@@ -214,8 +245,8 @@ export const FraudGuardModule: React.FC = () => {
               <MetricTile label="Leak Count" value={Number(result.breachCount || 0).toLocaleString()} tone={Number(result.breachCount) > 0 ? 'red' : 'cyan'} />
             </div>
           )}
-          {(result.kind === 'email' || result.kind === 'phone') && (
-            <pre className="text-[11px] text-zinc-200 overflow-x-auto">{JSON.stringify(result, null, 2)}</pre>
+          {(result.kind === 'email' || result.kind === 'phone' || result.kind === 'ip-url') && (
+            <pre className="text-[11px] text-zinc-200 overflow-x-auto max-h-80">{JSON.stringify(result, null, 2)}</pre>
           )}
         </HudCard>
       )}
@@ -236,7 +267,7 @@ export const DarkWebMonitorModule: React.FC = () => {
     setError('');
     if (!target.trim()) { setError('Enter an email address or domain to check.'); return; }
     setLoading(true);
-    const res = await toolskitPost<Record<string, unknown>>('/api/tools/breach-check', { query: target.trim() });
+    const res = await toolskitPost<Record<string, unknown>>('/api/toolskit/breach-check', { query: target.trim() });
     setLoading(false);
     if (!res.ok) { setError(res.error); return; }
     setBreachData(res.data);
@@ -289,10 +320,13 @@ export const DarkWebMonitorModule: React.FC = () => {
 
       {breachData && (
         <HudCard
-          title="Live Breach Intelligence Report"
-          accent="violet"
+          title={breachData.status === 'KEY_NOT_CONFIGURED' ? 'Breach Feed Status — Key Not Configured' : 'Live Breach Intelligence Report'}
+          accent={breachData.status === 'KEY_NOT_CONFIGURED' ? 'amber' : 'violet'}
           right={<CopyExportBar text={JSON.stringify(breachData, null, 2)} filename="darkweb-monitor-report.json" mime="application/json" />}
         >
+          {breachData.status === 'KEY_NOT_CONFIGURED' && (
+            <InfoBanner message={String(breachData.message || 'HIBP_API_KEY is not configured.')} />
+          )}
           <pre className="text-[11px] text-zinc-200 overflow-x-auto max-h-96">{JSON.stringify(breachData, null, 2)}</pre>
         </HudCard>
       )}
@@ -579,6 +613,19 @@ export const PhishNetAIModule: React.FC = () => {
               <div key={i} className="flex items-center gap-2"><AlertTriangle size={12} className="text-amber-300 shrink-0" /> {s}</div>
             ))}
           </div>
+          {Array.isArray((verdict.ioc as Record<string, unknown> | null)?.engines) && (
+            <div className="space-y-1.5 pt-2 border-t border-white/10">
+              {((verdict.ioc as Record<string, unknown>).engines as Array<Record<string, unknown>>).map((eng, idx) => (
+                <div key={idx} className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-black/25 border border-white/10 text-xs">
+                  <div>
+                    <div className="font-bold text-white">{String(eng.engine || '')}</div>
+                    <div className="text-[11px] text-zinc-400">{String(eng.detail || '')}</div>
+                  </div>
+                  <SeverityBadge level={String(eng.verdict || eng.status || 'INFO')} />
+                </div>
+              ))}
+            </div>
+          )}
         </HudCard>
       )}
     </div>

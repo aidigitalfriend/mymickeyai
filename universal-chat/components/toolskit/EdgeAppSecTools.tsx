@@ -18,18 +18,21 @@ const INPUT_CLS =
 const BTN_CLS =
   'inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-950/45 border border-cyan-400/50 text-xs font-bold uppercase tracking-[0.14em] text-cyan-200 hover:bg-cyan-900/50 disabled:opacity-50 transition-all';
 
-// 21. WAFManager
+// 21. WAFManager (Dynamic OWASP CRS Tester + Dynamic Rule Compiler)
 export const WAFManagerModule: React.FC = () => {
   const [payload, setPayload] = useState("/api/search?q=' UNION SELECT username,password FROM users--");
   const sigs = [
-    { id: 'CRS-942100', name: 'SQL Injection', re: /(?:union\s+select|'\s*or\s*1=1|sleep\(|benchmark\(|--\s*$)/i },
-    { id: 'CRS-941100', name: 'Cross-Site Scripting (XSS)', re: /<script|javascript:|onerror\s*=|onload\s*=/i },
-    { id: 'CRS-930100', name: 'Path Traversal / LFI', re: /\.\.\/|\.\.\\|\/etc\/passwd|\/proc\/self/i },
-    { id: 'CRS-932100', name: 'Remote Command Execution', re: /;\s*(?:cat|ls|wget|curl|sh|bash|nc)\b|\$\([^)]+\)/i },
-    { id: 'CRS-931100', name: 'SSRF Metadata Probe', re: /169\.254\.169\.254|metadata\.google\.internal|127\.0\.0\.1/i },
+    { id: 'CRS-942100', name: 'SQL Injection', expr: '(http.request.uri.query contains "UNION SELECT" or http.request.uri.query contains "OR 1=1")', re: /(?:union\s+select|'\s*or\s*1=1|sleep\(|benchmark\(|--\s*$)/i },
+    { id: 'CRS-941100', name: 'Cross-Site Scripting (XSS)', expr: '(http.request.uri.query contains "<script" or http.request.uri.query contains "onerror=")', re: /<script|javascript:|onerror\s*=|onload\s*=/i },
+    { id: 'CRS-930100', name: 'Path Traversal / LFI', expr: '(http.request.uri.path contains "../" or http.request.uri.path contains "/etc/passwd")', re: /\.\.\/|\.\.\\|\/etc\/passwd|\/proc\/self/i },
+    { id: 'CRS-932100', name: 'Remote Command Execution', expr: '(http.request.uri.query matches ";\\s*(cat|ls|wget|curl|sh|bash)")', re: /;\s*(?:cat|ls|wget|curl|sh|bash|nc)\b|\$\([^)]+\)/i },
+    { id: 'CRS-931100', name: 'SSRF Metadata Probe', expr: '(http.request.uri.query contains "169.254.169.254" or http.request.uri.query contains "127.0.0.1")', re: /169\.254\.169\.254|metadata\.google\.internal|127\.0\.0\.1/i },
   ];
   const matched = sigs.filter((s) => s.re.test(payload));
-  const cfRule = `(http.request.uri.query contains "UNION SELECT") or (http.request.uri.path contains "../") or (http.request.uri.query contains "<script")`;
+  const escapedSnippet = payload.trim().slice(0, 60).replace(/"/g, '\\"');
+  const cfRule = matched.length > 0
+    ? matched.map((m) => m.expr).join(' or ')
+    : `(http.request.uri contains "${escapedSnippet}")`;
 
   return (
     <div className="space-y-4">
@@ -391,22 +394,52 @@ export const BehaviorAnalyticsModule: React.FC = () => {
   );
 };
 
-// 30. PolicyEngine (CSP Auditor & Hardened Header Builder)
+// 30. PolicyEngine (Live Domain CSP Fetcher + Directive Auditor)
 export const PolicyEngineModule: React.FC = () => {
+  const [domain, setDomain] = useState('https://mymickey.ai/home');
+  const [fetching, setFetching] = useState(false);
   const [csp, setCsp] = useState("default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.example.com; object-src 'none'; frame-ancestors 'none'");
+  const [fetchNote, setFetchNote] = useState('');
+
+  const fetchLiveCsp = async () => {
+    setFetching(true);
+    setFetchNote('');
+    const res = await toolskitPost<{ headers?: Record<string, string> }>('/api/toolskit/web-audit', { target: domain, includeExtras: false });
+    setFetching(false);
+    if (!res.ok) { setFetchNote(res.error); return; }
+    const hdr = res.data.headers?.['content-security-policy'];
+    if (hdr) {
+      setCsp(hdr);
+      setFetchNote('Loaded live Content-Security-Policy header from target.');
+    } else {
+      setCsp('');
+      setFetchNote('Target returned NO Content-Security-Policy header.');
+    }
+  };
+
   const issues: string[] = [];
-  if (csp.includes("'unsafe-inline'")) issues.push("HIGH: 'unsafe-inline' weakens XSS protection — prefer cryptographic nonces or hashes.");
-  if (csp.includes("'unsafe-eval'")) issues.push("HIGH: 'unsafe-eval' permits dynamic code execution.");
-  if (/\s\*(?:;|$)/.test(csp)) issues.push('HIGH: Wildcard "*" source allows arbitrary third-party origins.');
-  if (!csp.includes('frame-ancestors')) issues.push('MEDIUM: Missing frame-ancestors directive (clickjacking defense).');
-  if (!csp.includes('object-src')) issues.push("LOW: Add object-src 'none' to block legacy plugin embeds.");
+  if (!csp.trim()) issues.push('CRITICAL: No Content-Security-Policy header present.');
+  else {
+    if (csp.includes("'unsafe-inline'")) issues.push("HIGH: 'unsafe-inline' weakens XSS protection — prefer cryptographic nonces or hashes.");
+    if (csp.includes("'unsafe-eval'")) issues.push("HIGH: 'unsafe-eval' permits dynamic code execution.");
+    if (/\s\*(?:;|$)/.test(csp)) issues.push('HIGH: Wildcard "*" source allows arbitrary third-party origins.');
+    if (!csp.includes('frame-ancestors')) issues.push('MEDIUM: Missing frame-ancestors directive (clickjacking defense).');
+    if (!csp.includes('object-src')) issues.push("LOW: Add object-src 'none' to block legacy plugin embeds.");
+  }
 
   const hardened = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests";
 
   return (
     <div className="space-y-4">
-      <HudCard title="PolicyEngine — Content-Security-Policy (CSP) Auditor" accent="cyan">
-        <textarea className={`${INPUT_CLS} min-h-[84px] font-mono`} value={csp} onChange={(e) => setCsp(e.target.value)} />
+      <HudCard title="PolicyEngine — Live Content-Security-Policy (CSP) Auditor" accent="cyan">
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input className={INPUT_CLS} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="https://example.com" />
+          <button type="button" disabled={fetching} onClick={fetchLiveCsp} className={BTN_CLS}>
+            {fetching ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Fetch Live Header
+          </button>
+        </div>
+        {fetchNote && <InfoBanner message={fetchNote} />}
+        <textarea className={`${INPUT_CLS} min-h-[84px] font-mono`} value={csp} onChange={(e) => setCsp(e.target.value)} placeholder="Paste or fetch a Content-Security-Policy header..." />
         {issues.length === 0 ? <InfoBanner ok message="CSP policy passes strict baseline directives." /> : issues.map((m, i) => <ErrorBanner key={i} message={m} />)}
       </HudCard>
       <HudCard title="Recommended Strict CSP Template" accent="emerald" right={<CopyExportBar text={hardened} filename="strict-csp-header.txt" />}>

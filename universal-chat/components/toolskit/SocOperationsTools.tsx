@@ -103,15 +103,22 @@ export const IncidentResponseModule: React.FC = () => {
           ))}
         </div>
       </HudCard>
+      <AiAdvisorBox
+        toolName="IncidentResponse"
+        buttonLabel="Generate Live NIST 800-61 Containment Plan"
+        contextPrompt={`Generate an immediate NIST SP 800-61 containment, eradication, and recovery runbook for this ${severity} incident: "${title}". Recent timeline: ${timeline.map((t) => t.note).join('; ')}`}
+      />
     </div>
   );
 };
 
-// 12. XDRPlatform (Real-Time Log Threat & IOC Extractor)
+// 12. XDRPlatform (Real-Time Log Threat & Live IOC Enrichment)
 export const XDRPlatformModule: React.FC = () => {
   const [logs, setLogs] = useState(
     `203.0.113.19 - - [29/Dec/2026:12:01:02 +0000] "GET /login?user=admin' OR 1=1-- HTTP/1.1" 403 512\n203.0.113.19 - - [29/Dec/2026:12:01:04 +0000] "GET /../../etc/passwd HTTP/1.1" 400 280\n198.51.100.77 - - [29/Dec/2026:12:02:10 +0000] "POST /api/auth/login HTTP/1.1" 401 94`,
   );
+  const [enriching, setEnriching] = useState(false);
+  const [ipVerdicts, setIpVerdicts] = useState<Record<string, Record<string, unknown>>>({});
   const lines = logs.split(/\r?\n/).filter(Boolean);
   const ips = Array.from(new Set(logs.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g) || []));
   const detections = lines.flatMap((line, i) => {
@@ -123,20 +130,49 @@ export const XDRPlatformModule: React.FC = () => {
     return hits;
   });
 
+  const enrichIps = async () => {
+    if (ips.length === 0) return;
+    setEnriching(true);
+    const out: Record<string, Record<string, unknown>> = {};
+    await Promise.all(
+      ips.slice(0, 5).map(async (ip) => {
+        const res = await toolskitPost<Record<string, unknown>>('/api/toolskit/ioc-intel', { value: ip });
+        out[ip] = res.ok ? res.data : { verdict: 'ERROR', detail: res.error };
+      }),
+    );
+    setIpVerdicts(out);
+    setEnriching(false);
+  };
+
   return (
     <div className="space-y-4">
-      <HudCard title="XDRPlatform — Multi-Source Security Log Analyzer" accent="violet">
+      <HudCard title="XDRPlatform — Multi-Source Security Log Analyzer & Live IOC Correlator" accent="violet">
         <textarea className={`${INPUT_CLS} min-h-[130px] font-mono`} value={logs} onChange={(e) => setLogs(e.target.value)} placeholder="Paste Apache, Nginx, CloudTrail, or Syslog lines..." />
         <div className="grid grid-cols-3 gap-3">
           <MetricTile label="Events Parsed" value={lines.length} tone="cyan" />
           <MetricTile label="Threat Detections" value={detections.length} tone={detections.length > 0 ? 'red' : 'emerald'} />
           <MetricTile label="Unique IPs Extracted" value={ips.length} tone="amber" />
         </div>
+        {ips.length > 0 && (
+          <button type="button" disabled={enriching} onClick={enrichIps} className={BTN_CLS}>
+            {enriching ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Enrich Extracted IPs Live (VT / AbuseIPDB)
+          </button>
+        )}
+        {Object.keys(ipVerdicts).length > 0 && (
+          <div className="space-y-1.5">
+            {Object.entries(ipVerdicts).map(([ip, v]) => (
+              <div key={ip} className="flex items-center justify-between p-2.5 rounded-lg bg-black/30 border border-white/10 text-xs">
+                <span className="font-mono text-cyan-300">{ip} · Risk {String(v.riskScore ?? 0)}/100</span>
+                <SeverityBadge level={String(v.verdict || 'CLEAN')} />
+              </div>
+            ))}
+          </div>
+        )}
       </HudCard>
       <HudCard
         title="Correlated XDR Alerts"
         accent="red"
-        right={<CopyExportBar text={JSON.stringify({ ips, detections }, null, 2)} filename="xdr-alerts.json" mime="application/json" />}
+        right={<CopyExportBar text={JSON.stringify({ ips, detections, ipVerdicts }, null, 2)} filename="xdr-alerts.json" mime="application/json" />}
       >
         {detections.length === 0 ? (
           <InfoBanner ok message="No attack signatures detected in pasted logs." />
@@ -158,10 +194,10 @@ export const XDRPlatformModule: React.FC = () => {
   );
 };
 
-// 13. IdentityForge (JWT Decoder + IAM Wildcard Auditor)
+// 13. IdentityForge (JWT Decoder + Real JSON IAM Policy Auditor)
 export const IdentityForgeModule: React.FC = () => {
   const [jwt, setJwt] = useState('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyXzEyMyIsInJvbGUiOiJhZG1pbiIsImV4cCI6MTk5OTk5OTk5OX0.signature');
-  const [iamPolicy, setIamPolicy] = useState('{\n  "Statement": [{ "Effect": "Allow", "Action": "*", "Resource": "*" }]\n}');
+  const [iamPolicy, setIamPolicy] = useState('{\n  "Version": "2012-10-17",\n  "Statement": [{ "Effect": "Allow", "Action": "*", "Resource": "*" }]\n}');
 
   const decodeJwt = () => {
     const parts = jwt.trim().split('.');
@@ -174,6 +210,7 @@ export const IdentityForgeModule: React.FC = () => {
       if (String(header.alg || '').toLowerCase() === 'none') warnings.push('CRITICAL: alg=none unsigned token!');
       if (!payload.exp) warnings.push('WARNING: Missing exp (expiration) claim.');
       else if (Number(payload.exp) * 1000 < Date.now()) warnings.push('EXPIRED: Token exp timestamp is in the past.');
+      if (payload.nbf && Number(payload.nbf) * 1000 > Date.now()) warnings.push('NOTICE: Token nbf (not before) is in the future.');
       if (payload.role === 'admin' || payload.admin === true) warnings.push('Elevated privilege claim detected in token.');
       return { header, payload, warnings };
     } catch {
@@ -181,10 +218,36 @@ export const IdentityForgeModule: React.FC = () => {
     }
   };
 
+  const auditIamJson = (): { parseError?: string; issues: string[]; statementCount: number } => {
+    try {
+      const parsed = JSON.parse(iamPolicy) as { Statement?: Array<Record<string, unknown>> | Record<string, unknown> };
+      const stmts = Array.isArray(parsed.Statement) ? parsed.Statement : parsed.Statement ? [parsed.Statement] : [];
+      const issues: string[] = [];
+      stmts.forEach((st, idx) => {
+        const effect = String(st.Effect || '');
+        const actions = Array.isArray(st.Action) ? st.Action.map(String) : st.Action ? [String(st.Action)] : [];
+        const resources = Array.isArray(st.Resource) ? st.Resource.map(String) : st.Resource ? [String(st.Resource)] : [];
+        if (effect === 'Allow' && actions.some((a) => a === '*' || a.endsWith(':*'))) {
+          issues.push(`Statement #${idx + 1} [CRITICAL]: Wildcard Action (${actions.join(', ')}) grants overly broad API privileges.`);
+        }
+        if (effect === 'Allow' && resources.includes('*')) {
+          issues.push(`Statement #${idx + 1} [HIGH]: Wildcard Resource "*" violates least-privilege boundaries.`);
+        }
+        if (effect === 'Allow' && st.NotAction) {
+          issues.push(`Statement #${idx + 1} [HIGH]: Allow + NotAction grants implicit access to all unlisted services.`);
+        }
+        if (effect === 'Allow' && (st.Principal === '*' || JSON.stringify(st.Principal || '').includes('"*"'))) {
+          issues.push(`Statement #${idx + 1} [CRITICAL]: Wildcard Principal "*" exposes resource publicly.`);
+        }
+      });
+      return { issues, statementCount: stmts.length };
+    } catch {
+      return { parseError: 'Invalid IAM JSON — fix JSON syntax to run structural policy audit.', issues: [], statementCount: 0 };
+    }
+  };
+
   const decoded = decodeJwt();
-  const iamIssues: string[] = [];
-  if (/"Action"\s*:\s*"\*"/i.test(iamPolicy)) iamIssues.push('CRITICAL: Wildcard Action "*" grants unrestricted API privileges.');
-  if (/"Resource"\s*:\s*"\*"/i.test(iamPolicy)) iamIssues.push('HIGH: Wildcard Resource "*" violates least-privilege boundaries.');
+  const iamAudit = auditIamJson();
 
   return (
     <div className="space-y-4">
@@ -203,12 +266,14 @@ export const IdentityForgeModule: React.FC = () => {
         )}
       </HudCard>
 
-      <HudCard title="IAM Policy Least-Privilege Auditor" accent="amber">
-        <textarea className={`${INPUT_CLS} min-h-[90px] font-mono`} value={iamPolicy} onChange={(e) => setIamPolicy(e.target.value)} />
-        {iamIssues.length === 0 ? (
-          <InfoBanner ok message="No wildcard IAM privilege violations detected." />
+      <HudCard title={`IAM Policy Structural Auditor (${iamAudit.statementCount} statements)`} accent="amber">
+        <textarea className={`${INPUT_CLS} min-h-[100px] font-mono`} value={iamPolicy} onChange={(e) => setIamPolicy(e.target.value)} />
+        {iamAudit.parseError ? (
+          <ErrorBanner message={iamAudit.parseError} />
+        ) : iamAudit.issues.length === 0 ? (
+          <InfoBanner ok message="No wildcard IAM privilege violations detected across parsed statements." />
         ) : (
-          iamIssues.map((msg, i) => <ErrorBanner key={i} message={msg} />)
+          iamAudit.issues.map((msg, i) => <ErrorBanner key={i} message={msg} />)
         )}
       </HudCard>
     </div>
@@ -276,18 +341,32 @@ export const SecretVaultModule: React.FC = () => {
   };
 
   const computeSha = async () => {
-    setHashOut(await shaHex('SHA-256', plaintext));
+    setHashOut(`SHA-256: ${await shaHex('SHA-256', plaintext)}`);
+  };
+
+  const computeHmac = async () => {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(passphrase || 'key'),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(plaintext));
+    const hex = Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    setHashOut(`HMAC-SHA256: ${hex}`);
   };
 
   return (
     <div className="space-y-4">
-      <HudCard title="SecretVault — Web Crypto AES-256-GCM Studio (PBKDF2 120k)" accent="emerald">
+      <HudCard title="SecretVault — Web Crypto AES-256-GCM & HMAC Studio (PBKDF2 120k)" accent="emerald">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input className={INPUT_CLS} type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder="Vault passphrase..." />
+          <input className={INPUT_CLS} type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder="Vault passphrase / HMAC secret..." />
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={encryptText} className={BTN_CLS}><Lock size={12} /> Encrypt</button>
             <button type="button" onClick={decryptText} className={BTN_CLS}>Decrypt</button>
             <button type="button" onClick={computeSha} className={BTN_CLS}>SHA-256</button>
+            <button type="button" onClick={computeHmac} className={BTN_CLS}>HMAC</button>
             <button type="button" onClick={generateSecret} className={BTN_CLS}><KeyRound size={12} /> 256-bit Key</button>
           </div>
         </div>
@@ -295,7 +374,7 @@ export const SecretVaultModule: React.FC = () => {
         <textarea className={`${INPUT_CLS} min-h-[75px] font-mono`} value={ciphertext} onChange={(e) => setCiphertext(e.target.value)} placeholder="Base64 AES-256-GCM ciphertext..." />
         {error && <ErrorBanner message={error} />}
         {decrypted && <InfoBanner ok message={`Decrypted: ${decrypted}`} />}
-        {hashOut && <InfoBanner message={`SHA-256: ${hashOut}`} />}
+        {hashOut && <InfoBanner message={hashOut} />}
         {generatedKey && (
           <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-black/30 border border-emerald-400/30 text-[11px] text-emerald-200 font-mono">
             <span className="truncate">{generatedKey}</span>
@@ -340,7 +419,7 @@ export const PrivilegeGuardModule: React.FC = () => {
   );
 };
 
-// 16. NetworkForensics (Full DoH DNS + DNSSEC Dump)
+// 16. NetworkForensics (Full Live DoH + RDAP + Resolved IP ASN)
 export const NetworkForensicsModule: React.FC = () => {
   const [domain, setDomain] = useState('mymickey.ai');
   const [loading, setLoading] = useState(false);
@@ -350,7 +429,7 @@ export const NetworkForensicsModule: React.FC = () => {
   const inspect = async () => {
     setError('');
     setLoading(true);
-    const res = await toolskitPost<Record<string, unknown>>('/api/toolskit/dns-firewall', { domain });
+    const res = await toolskitPost<Record<string, unknown>>('/api/toolskit/net-forensics', { domain });
     setLoading(false);
     if (!res.ok) { setError(res.error); return; }
     setData(res.data);
@@ -358,38 +437,41 @@ export const NetworkForensicsModule: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <HudCard title="NetworkForensics — Full Live DoH Record & DNSSEC Inspector" accent="cyan">
+      <HudCard title="NetworkForensics — Live DoH + RDAP + ASN Dossier" accent="cyan">
         <div className="flex flex-col sm:flex-row gap-2">
           <input className={INPUT_CLS} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="domain.com" />
           <button type="button" disabled={loading} onClick={inspect} className={BTN_CLS}>
-            {loading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Dump DNS Records
+            {loading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Run Network Forensics
           </button>
         </div>
         {error && <ErrorBanner message={error} />}
       </HudCard>
       {data && (
         <HudCard
-          title={`Forensic DNS Snapshot — ${String(data.domain || '')}`}
+          title={`Forensic Snapshot — ${String(data.domain || '')}`}
           accent="cyan"
           right={<CopyExportBar text={JSON.stringify(data, null, 2)} filename={`netforensics-${domain}.json`} mime="application/json" />}
         >
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <MetricTile label="DNSSEC" value={data.dnssecValidated ? 'VALIDATED' : 'UNSIGNED'} tone={data.dnssecValidated ? 'emerald' : 'amber'} />
             <MetricTile label="DNS Verdict" value={String(data.threatVerdict || 'CLEAN')} tone={data.threatVerdict === 'CLEAN' ? 'emerald' : 'red'} />
-            <MetricTile label="RCODE" value={Number(data.rcode ?? 0)} tone="cyan" />
+            <MetricTile label="Resolved ISP" value={String((data.ipIntel as Record<string, unknown> | null)?.isp || 'N/A').slice(0, 20)} tone="violet" />
           </div>
-          <pre className="text-[11px] text-zinc-200 overflow-x-auto max-h-96">{JSON.stringify(data.records, null, 2)}</pre>
+          <pre className="text-[11px] text-zinc-200 overflow-x-auto max-h-96">{JSON.stringify({ records: data.records, rdap: data.rdap, ipIntel: data.ipIntel }, null, 2)}</pre>
         </HudCard>
       )}
     </div>
   );
 };
 
-// 17. AuditTrailPro (Live D1 Audit Trail + SHA-256 Chain Verifier)
+// 17. AuditTrailPro (Live D1 Audit Trail + SHA-256 Log Tamper Verifier)
 export const AuditTrailProModule: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [trail, setTrail] = useState<{ securityEvents?: Array<Record<string, unknown>>; usageEvents?: Array<Record<string, unknown>>; source?: string } | null>(null);
   const [error, setError] = useState('');
+  const [logSample, setLogSample] = useState('');
+  const [expectedHash, setExpectedHash] = useState('');
+  const [computedHash, setComputedHash] = useState('');
 
   const load = async () => {
     setError('');
@@ -401,6 +483,15 @@ export const AuditTrailProModule: React.FC = () => {
   };
 
   useEffect(() => { load(); }, []);
+
+  const verifyLogIntegrity = async () => {
+    if (!logSample) return;
+    setComputedHash(await shaHex('SHA-256', logSample));
+  };
+
+  const hashMatches = computedHash && expectedHash.trim()
+    ? computedHash.toLowerCase() === expectedHash.trim().toLowerCase()
+    : null;
 
   return (
     <div className="space-y-4">
@@ -433,45 +524,107 @@ export const AuditTrailProModule: React.FC = () => {
           </div>
         )}
       </HudCard>
+
+      <HudCard title="SHA-256 Audit Log Integrity Verifier" accent="cyan">
+        <textarea className={`${INPUT_CLS} min-h-[75px] font-mono`} value={logSample} onChange={(e) => setLogSample(e.target.value)} placeholder="Paste exported JSONL / CSV audit log to hash or verify..." />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input className={INPUT_CLS} value={expectedHash} onChange={(e) => setExpectedHash(e.target.value)} placeholder="(Optional) Expected SHA-256 hex digest..." />
+          <button type="button" onClick={verifyLogIntegrity} className={BTN_CLS}>Compute SHA-256</button>
+        </div>
+        {computedHash && (
+          <InfoBanner
+            ok={hashMatches !== false}
+            message={
+              hashMatches === true
+                ? `VERIFIED — Digest matches exactly: ${computedHash}`
+                : hashMatches === false
+                  ? `TAMPER ALERT — Computed ${computedHash} does NOT match expected digest!`
+                  : `SHA-256 Digest: ${computedHash}`
+            }
+          />
+        )}
+      </HudCard>
     </div>
   );
 };
 
-// 18. ThreatModel (Interactive STRIDE Studio)
+// 18. ThreatModel (Dynamic STRIDE + DREAD Calculator + Live AI Threat Modeling)
 export const ThreatModelModule: React.FC = () => {
   const [component, setComponent] = useState('Public REST API & Cloudflare Worker');
   const [trustBoundary, setTrustBoundary] = useState('Internet → Edge Worker → D1 Database');
-  const strideRows = [
-    { letter: 'S', name: 'Spoofing', risk: 'Stolen session cookies or forged OAuth callbacks', control: 'HttpOnly Secure cookies, OAuth state CSRF nonce, TOTP 2FA' },
-    { letter: 'T', name: 'Tampering', risk: 'Modified webhook payloads or SQL injection', control: 'Stripe HMAC signature verification, parameterized D1 `.bind()`' },
-    { letter: 'R', name: 'Repudiation', risk: 'Unlogged admin/auth actions', control: 'Immutable D1 security_logs & usage_logs with timestamps' },
-    { letter: 'I', name: 'Info Disclosure', risk: 'Leaked system prompts, PII, or stack traces', control: 'Server-only prompt registry, white-labeled errors, HSTS' },
-    { letter: 'D', name: 'Denial of Service', risk: 'API flooding or unbounded payload processing', control: 'Edge rate limiting, request size caps, fetch timeouts' },
-    { letter: 'E', name: 'Elevation of Privilege', risk: 'IDOR or bypassing subscription/role checks', control: 'Server-side session lookup & strict role enforcement' },
-  ];
-  const md = `# STRIDE Threat Model: ${component}\nBoundary: ${trustBoundary}\n\n${strideRows.map((r) => `## ${r.letter} — ${r.name}\n- **Threat:** ${r.risk}\n- **Mitigation:** ${r.control}`).join('\n\n')}`;
+  const [newCategory, setNewCategory] = useState<'Spoofing' | 'Tampering' | 'Repudiation' | 'Info Disclosure' | 'Denial of Service' | 'Elevation of Privilege'>('Spoofing');
+  const [newThreat, setNewThreat] = useState('');
+  const [newMitigation, setNewMitigation] = useState('');
+  const [dread, setDread] = useState({ d: 8, r: 6, e: 5, a: 8, disc: 6 });
+  const [entries, setEntries] = useState<Array<{ id: string; category: string; threat: string; mitigation: string; dreadScore: number }>>([]);
+
+  const liveDread = Number(((dread.d + dread.r + dread.e + dread.a + dread.disc) / 5).toFixed(1));
+  const addEntry = () => {
+    if (!newThreat.trim()) return;
+    setEntries((prev) => [
+      ...prev,
+      {
+        id: `T-${prev.length + 1}`,
+        category: newCategory,
+        threat: newThreat.trim(),
+        mitigation: newMitigation.trim() || 'Define mitigation control',
+        dreadScore: liveDread,
+      },
+    ]);
+    setNewThreat('');
+    setNewMitigation('');
+  };
+
+  const md = `# STRIDE Threat Model: ${component}\nBoundary: ${trustBoundary}\n\n${entries
+    .map((e) => `## ${e.id} [${e.category}] — DREAD ${e.dreadScore}/10\n- **Threat:** ${e.threat}\n- **Mitigation:** ${e.mitigation}`)
+    .join('\n\n')}`;
 
   return (
     <div className="space-y-4">
-      <HudCard title="ThreatModel — Interactive STRIDE Architecture Matrix" accent="violet" right={<CopyExportBar text={md} filename="stride-threat-model.md" />}>
+      <HudCard
+        title="ThreatModel — Dynamic STRIDE & DREAD Builder"
+        accent="violet"
+        right={entries.length > 0 ? <CopyExportBar text={md} filename="stride-threat-model.md" /> : undefined}
+      >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <input className={INPUT_CLS} value={component} onChange={(e) => setComponent(e.target.value)} placeholder="System component..." />
-          <input className={INPUT_CLS} value={trustBoundary} onChange={(e) => setTrustBoundary(e.target.value)} placeholder="Trust boundary..." />
+          <input className={INPUT_CLS} value={component} onChange={(e) => setComponent(e.target.value)} placeholder="Target system component..." />
+          <input className={INPUT_CLS} value={trustBoundary} onChange={(e) => setTrustBoundary(e.target.value)} placeholder="Trust boundary / data flow..." />
         </div>
-        <div className="space-y-2">
-          {strideRows.map((r) => (
-            <div key={r.letter} className="p-3 rounded-lg bg-black/30 border border-white/10 text-xs space-y-1">
-              <div className="font-bold text-purple-300">[{r.letter}] {r.name}</div>
-              <div className="text-zinc-300"><span className="text-zinc-500">Threat:</span> {r.risk}</div>
-              <div className="text-emerald-300"><span className="text-zinc-500">Control:</span> {r.control}</div>
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-white/10">
+          <select className={INPUT_CLS} value={newCategory} onChange={(e) => setNewCategory(e.target.value as typeof newCategory)}>
+            <option>Spoofing</option><option>Tampering</option><option>Repudiation</option><option>Info Disclosure</option><option>Denial of Service</option><option>Elevation of Privilege</option>
+          </select>
+          <input className={INPUT_CLS} value={newThreat} onChange={(e) => setNewThreat(e.target.value)} placeholder="Describe threat scenario..." />
+          <input className={INPUT_CLS} value={newMitigation} onChange={(e) => setNewMitigation(e.target.value)} placeholder="Mitigation control..." />
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-[10px] text-zinc-400">
+          {(['d', 'r', 'e', 'a', 'disc'] as const).map((k) => (
+            <label key={k} className="space-y-0.5">
+              <span className="uppercase">{k === 'disc' ? 'Discover' : k}: {dread[k]}</span>
+              <input type="range" min={1} max={10} value={dread[k]} onChange={(e) => setDread((p) => ({ ...p, [k]: Number(e.target.value) }))} className="w-full" />
+            </label>
           ))}
+          <button type="button" onClick={addEntry} className={BTN_CLS}><Plus size={12} /> Add ({liveDread})</button>
         </div>
+        {entries.length > 0 && (
+          <div className="space-y-2">
+            {entries.map((e) => (
+              <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-black/30 border border-white/10 text-xs">
+                <div>
+                  <span className="font-bold text-purple-300 mr-2">{e.id} [{e.category}]</span>
+                  <span className="text-white">{e.threat}</span>
+                  <div className="text-[11px] text-emerald-300">Control: {e.mitigation}</div>
+                </div>
+                <SeverityBadge level={e.dreadScore >= 7.5 ? `CRITICAL ${e.dreadScore}` : e.dreadScore >= 5 ? `HIGH ${e.dreadScore}` : `MED ${e.dreadScore}`} />
+              </div>
+            ))}
+          </div>
+        )}
       </HudCard>
       <AiAdvisorBox
         toolName="ThreatModel"
-        buttonLabel="Generate Custom STRIDE + MITRE ATT&CK Deep Dive"
-        contextPrompt={`Build a concise STRIDE threat model with MITRE ATT&CK technique IDs for component "${component}" crossing trust boundary "${trustBoundary}".`}
+        buttonLabel="Generate Live AI STRIDE + MITRE ATT&CK Analysis"
+        contextPrompt={`Generate a tailored STRIDE threat model with MITRE ATT&CK technique IDs and prioritized mitigations for component "${component}" crossing trust boundary "${trustBoundary}".`}
       />
     </div>
   );

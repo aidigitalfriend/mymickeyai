@@ -54,13 +54,35 @@ export const CloudPostureModule: React.FC = () => {
   );
 };
 
-// 32. ZeroTrust (NIST SP 800-207 Policy & Maturity Simulator)
+// 32. ZeroTrust (NIST SP 800-207 Policy & Live IP Risk PDP)
 export const ZeroTrustModule: React.FC = () => {
   const [mfa, setMfa] = useState(true);
   const [managedDevice, setManagedDevice] = useState(true);
   const [encryptedTransport, setEncryptedTransport] = useState(true);
   const [leastPriv, setLeastPriv] = useState(false);
   const [continuousAuth, setContinuousAuth] = useState(false);
+  const [sourceIp, setSourceIp] = useState('');
+  const [checkingIp, setCheckingIp] = useState(false);
+  const [ipRisk, setIpRisk] = useState<{ ip: string; score: number; isTor: boolean; isVpn: boolean } | null>(null);
+
+  const checkSourceIp = async () => {
+    if (!sourceIp.trim()) return;
+    setCheckingIp(true);
+    const res = await toolskitPost<{ ip?: string; privacyFlags?: { threatScore?: number; isTor?: boolean; isVpn?: boolean } }>(
+      '/api/toolskit/ip-intel',
+      { ip: sourceIp.trim() },
+    );
+    setCheckingIp(false);
+    if (res.ok) {
+      setIpRisk({
+        ip: res.data.ip || sourceIp.trim(),
+        score: Number(res.data.privacyFlags?.threatScore || 0),
+        isTor: Boolean(res.data.privacyFlags?.isTor),
+        isVpn: Boolean(res.data.privacyFlags?.isVpn),
+      });
+    }
+  };
+
   const pillars = [
     { label: 'Identity (Phishing-Resistant MFA / TOTP)', ok: mfa, set: setMfa },
     { label: 'Device (Managed & Attested Endpoint)', ok: managedDevice, set: setManagedDevice },
@@ -69,16 +91,35 @@ export const ZeroTrustModule: React.FC = () => {
     { label: 'Data (Continuous Telemetry & DLP)', ok: continuousAuth, set: setContinuousAuth },
   ];
   const score = Math.round((pillars.filter((p) => p.ok).length / pillars.length) * 100);
-  const decision = mfa && managedDevice && encryptedTransport ? (leastPriv ? 'ALLOW_FULL' : 'ALLOW_SCOPED') : 'DENY_STEP_UP';
+  const ipBlocked = Boolean(ipRisk && (ipRisk.isTor || ipRisk.score >= 50));
+  const decision = ipBlocked
+    ? 'DENY_HIGH_RISK_IP'
+    : mfa && managedDevice && encryptedTransport
+      ? leastPriv
+        ? 'ALLOW_FULL'
+        : 'ALLOW_SCOPED'
+      : 'DENY_STEP_UP';
 
   return (
     <div className="space-y-4">
-      <HudCard title="ZeroTrust — NIST SP 800-207 Decision & Maturity Engine" accent="violet">
+      <HudCard title="ZeroTrust — NIST SP 800-207 Decision & Live IP Context PDP" accent="violet">
         <div className="grid grid-cols-3 gap-3">
           <MetricTile label="Maturity Score" value={`${score}%`} tone={score >= 80 ? 'emerald' : 'amber'} />
-          <MetricTile label="PDP Decision" value={decision} tone={decision === 'DENY_STEP_UP' ? 'red' : 'emerald'} />
+          <MetricTile label="PDP Decision" value={decision} tone={decision.startsWith('DENY') ? 'red' : 'emerald'} />
           <MetricTile label="Stage" value={score >= 80 ? 'OPTIMAL' : score >= 60 ? 'ADVANCED' : 'INITIAL'} tone="cyan" />
         </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input className={INPUT_CLS} value={sourceIp} onChange={(e) => setSourceIp(e.target.value)} placeholder="(Optional) Evaluate live requester IP (e.g. 1.1.1.1)..." />
+          <button type="button" disabled={checkingIp} onClick={checkSourceIp} className={BTN_CLS}>
+            {checkingIp ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Evaluate Live IP
+          </button>
+        </div>
+        {ipRisk && (
+          <InfoBanner
+            ok={!ipBlocked}
+            message={`Live IP ${ipRisk.ip}: Threat Score ${ipRisk.score}/100 · Tor=${String(ipRisk.isTor)} · VPN=${String(ipRisk.isVpn)}`}
+          />
+        )}
         <div className="space-y-2">
           {pillars.map((p, i) => (
             <label key={i} className="flex items-center justify-between p-2.5 rounded-lg bg-black/25 border border-white/10 text-xs cursor-pointer">
@@ -371,35 +412,69 @@ export const FirewallAIModule: React.FC = () => {
   );
 };
 
-// 39. VPNAnalyzer (Live IP Exit Node + VPN/Proxy/Tor + Leak Audit)
+// 39. VPNAnalyzer (Live /api/toolskit/ip-intel + Real Browser WebRTC ICE Leak Test)
 export const VPNAnalyzerModule: React.FC = () => {
   const [ip, setIp] = useState('1.1.1.1');
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<Record<string, unknown> | null>(null);
+  const [webrtcCandidates, setWebrtcCandidates] = useState<string[] | null>(null);
   const [error, setError] = useState('');
 
   const inspect = async () => {
     setError('');
     setLoading(true);
-    const res = await toolskitPost<Record<string, unknown>>('/api/tools/ip-info', { ip: ip.trim() });
+    const res = await toolskitPost<Record<string, unknown>>('/api/toolskit/ip-intel', { ip: ip.trim() });
     setLoading(false);
     if (!res.ok) { setError(res.error); return; }
     setData(res.data);
   };
 
+  const probeWebRtc = async () => {
+    if (typeof RTCPeerConnection === 'undefined') {
+      setWebrtcCandidates(['WebRTC unavailable in this browser']);
+      return;
+    }
+    const found = new Set<string>();
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    pc.createDataChannel('leak-check');
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate?.candidate) {
+        const m = ev.candidate.candidate.match(/(?:[0-9]{1,3}\.){3}[0-9]{1,3}|[a-f0-9-]+\.local/i);
+        if (m) found.add(m[0]);
+      }
+    };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await new Promise((r) => setTimeout(r, 1800));
+    pc.close();
+    setWebrtcCandidates(found.size > 0 ? Array.from(found) : ['No raw local IPv4 leaked (mDNS masked)']);
+  };
+
+  const flags = (data?.privacyFlags as Record<string, unknown> | undefined) || {};
+
   return (
     <div className="space-y-4">
-      <HudCard title="VPNAnalyzer — Live Exit-Node, Proxy & ASN Inspector" accent="violet">
+      <HudCard title="VPNAnalyzer — Live Exit-Node, Proxy, Tor & WebRTC Leak Auditor" accent="violet">
         <div className="flex flex-col sm:flex-row gap-2">
-          <input className={INPUT_CLS} value={ip} onChange={(e) => setIp(e.target.value)} placeholder="Public IPv4 / IPv6 address..." />
+          <input className={INPUT_CLS} value={ip} onChange={(e) => setIp(e.target.value)} placeholder="Public IPv4 / IPv6 or domain..." />
           <button type="button" disabled={loading} onClick={inspect} className={BTN_CLS}>
             {loading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Analyze IP / VPN
           </button>
+          <button type="button" onClick={probeWebRtc} className={BTN_CLS}>WebRTC Leak Test</button>
         </div>
         {error && <ErrorBanner message={error} />}
+        {webrtcCandidates && (
+          <InfoBanner message={`Browser WebRTC ICE Candidates: ${webrtcCandidates.join(', ')}`} />
+        )}
       </HudCard>
       {data && (
         <HudCard title={`Exit Telemetry — ${String(data.ip || ip)}`} accent="violet" right={<CopyExportBar text={JSON.stringify(data, null, 2)} filename={`vpn-audit-${ip}.json`} mime="application/json" />}>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <MetricTile label="VPN / Proxy" value={flags.isVpn || flags.isProxy ? 'DETECTED' : 'NO'} tone={flags.isVpn || flags.isProxy ? 'amber' : 'emerald'} />
+            <MetricTile label="Tor Node" value={flags.isTor ? 'YES' : 'NO'} tone={flags.isTor ? 'red' : 'emerald'} />
+            <MetricTile label="Cloud / ASN" value={flags.isCloudOrHosting ? 'HOSTING' : 'RESIDENTIAL'} tone="cyan" />
+            <MetricTile label="Threat Score" value={`${Number(flags.threatScore || 0)}/100`} tone={Number(flags.threatScore || 0) >= 40 ? 'red' : 'emerald'} />
+          </div>
           <pre className="text-[11px] text-zinc-200 overflow-x-auto max-h-72">{JSON.stringify(data, null, 2)}</pre>
         </HudCard>
       )}
