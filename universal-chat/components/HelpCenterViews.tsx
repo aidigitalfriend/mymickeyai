@@ -34,11 +34,13 @@ import {
   Server,
   ChevronDown,
   FileText,
+  Layers,
 } from 'lucide-react';
 import ToolsHub from './ToolsHub';
+import ToolsKitHub from './toolskit/ToolsKitHub';
 import LabHub from './LabHub';
 
-export type HelpViewId = 'bug' | 'support' | 'tools' | 'lab' | 'stats';
+export type HelpViewId = 'bug' | 'support' | 'tools' | 'toolskit' | 'lab' | 'stats';
 
 export interface HelpOverlayShellProps {
   viewId: HelpViewId;
@@ -47,6 +49,7 @@ export interface HelpOverlayShellProps {
   routePath: string;
   accentColor: 'red' | 'green' | 'purple' | 'amber' | 'cyan';
   icon: React.ComponentType<{ size?: number; className?: string }>;
+  slideFrom?: 'right' | 'left';
   isOpen: boolean;
   onBack: () => void;
   onCloseAll: () => void;
@@ -106,12 +109,14 @@ export const HelpOverlayShell: React.FC<HelpOverlayShellProps> = ({
   routePath,
   accentColor,
   icon: Icon,
+  slideFrom = 'right',
   isOpen,
   onBack,
   onCloseAll,
   children,
 }) => {
   const accent = ACCENT_MAP[accentColor];
+  const hiddenTranslate = slideFrom === 'left' ? '-translate-x-full' : 'translate-x-full';
 
   return (
     <div
@@ -120,7 +125,7 @@ export const HelpOverlayShell: React.FC<HelpOverlayShellProps> = ({
       aria-label={title}
       aria-hidden={!isOpen}
       className={`fixed inset-0 z-[120] flex flex-col font-mono text-[#e2e8f0] bg-[#020408] transition-transform duration-500 ease-out will-change-transform overflow-hidden ${
-        isOpen ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'
+        isOpen ? 'translate-x-0 pointer-events-auto' : `${hiddenTranslate} pointer-events-none`
       }`}
     >
       {/* Shared Clear Glass HUD Background Artwork */}
@@ -1647,6 +1652,10 @@ export const AiToolsView: React.FC<{ onCloseAll?: () => void }> = ({ onCloseAll 
   <ToolsHub onCloseAll={onCloseAll} />
 );
 
+export const ToolsKitView: React.FC<{ onCloseAll?: () => void }> = ({ onCloseAll }) => (
+  <ToolsKitHub onCloseAll={onCloseAll} />
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 4. AI Lab View (/lab)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2073,6 +2082,7 @@ export const HELP_VIEW_META: Record<
     routePath: string;
     accentColor: HelpOverlayShellProps['accentColor'];
     icon: React.ComponentType<{ size?: number; className?: string }>;
+    slideFrom?: 'right' | 'left';
   }
 > = {
   bug: {
@@ -2095,6 +2105,14 @@ export const HELP_VIEW_META: Record<
     routePath: '/tools',
     accentColor: 'purple',
     icon: Wrench,
+  },
+  toolskit: {
+    title: 'TOOLS_KIT',
+    subtitle: '50-MODULE CYBER DEFENSE, SOC, APPSEC, CLOUD & COMPLIANCE SUITE',
+    routePath: '/toolskit',
+    accentColor: 'cyan',
+    icon: Layers,
+    slideFrom: 'left',
   },
   lab: {
     title: 'AI_LAB',

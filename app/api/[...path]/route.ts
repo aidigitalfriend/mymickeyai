@@ -22,6 +22,7 @@ import {
   sendPasswordResetEmail,
   sendWelcomeEmail,
 } from '../../../lib/email';
+import { handleToolsKitApi } from '../../../lib/toolskit-api';
 import {
   build2faChallengeCookie,
   extractClientMetadata,
@@ -6113,6 +6114,13 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
       ...body,
       createdAt: new Date().toISOString(),
     });
+  }
+
+  // Tools Kit endpoints (/api/toolskit/*) — 50-module live security & audit suite
+  if (path.startsWith('/api/toolskit/')) {
+    await dispatchBackgroundEmail(runtime, 'usage-toolskit', logUsageEvent(request, env, 'tool', path.replace('/api/toolskit/', 'toolskit:')));
+    const tkRes = await handleToolsKitApi(path, request, env);
+    if (tkRes) return tkRes;
   }
 
   // Tools endpoints (/api/tools/*) — real upstream calls or honest MISSING_ENV / UNAVAILABLE

@@ -6,6 +6,7 @@ import {
   Smartphone,
   Headphones,
   Wrench,
+  Layers,
   FlaskConical,
   BarChart3,
   X,
@@ -19,6 +20,7 @@ import {
   BugReportView,
   LiveSupportView,
   AiToolsView,
+  ToolsKitView,
   AiLabView,
   StatsView,
   HELP_VIEW_META,
@@ -150,7 +152,7 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
   useEffect(() => {
     const handler = (event: Event) => {
       const view = (event as CustomEvent<{ view?: HelpViewId }>).detail?.view;
-      if (view === 'tools' || view === 'lab') {
+      if (view === 'tools' || view === 'toolskit' || view === 'lab') {
         openView(view);
       }
     };
@@ -162,6 +164,9 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
   useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {
       if (activeView === 'tools' && (e.state?.helpView === 'tools' || window.location.pathname === '/tools')) {
+        return;
+      }
+      if (activeView === 'toolskit' && (e.state?.helpView === 'toolskit' || window.location.pathname === '/toolskit')) {
         return;
       }
       if (activeView === 'lab' && (e.state?.helpView === 'lab' || window.location.pathname === '/lab')) {
@@ -231,6 +236,13 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
       label: 'AI Tools',
       description: 'Explore workspace AI modules',
       color: 'purple',
+    },
+    {
+      id: 'toolskit',
+      icon: Layers,
+      label: 'Tools Kit',
+      description: '50-module cyber defense & audit suite',
+      color: 'cyan',
     },
     {
       id: 'lab',
@@ -405,6 +417,7 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
         routePath={meta.routePath}
         accentColor={meta.accentColor}
         icon={meta.icon}
+        slideFrom={meta.slideFrom}
         isOpen={overlayVisible}
         onBack={() => closeOverlayView(true)}
         onCloseAll={handleCloseAll}
@@ -438,6 +451,7 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
         )}
         {renderedView === 'support' && <LiveSupportView userEmail={userEmail} />}
         {renderedView === 'tools' && <AiToolsView onCloseAll={handleCloseAll} />}
+        {renderedView === 'toolskit' && <ToolsKitView onCloseAll={handleCloseAll} />}
         {renderedView === 'lab' && <AiLabView onCloseAll={handleCloseAll} />}
         {renderedView === 'stats' && <StatsView />}
       </HelpOverlayShell>
