@@ -1,11 +1,8 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import {
-  ArrowRight,
   Award,
   Check,
   Compass,
-  Crown,
   Globe,
   Heart,
   Lightbulb,
@@ -16,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import StandaloneHudShell from '../_components/StandaloneHudShell';
+import EmbeddedRippleAction from '../_components/EmbeddedRippleAction';
 
 export const metadata: Metadata = {
   title: 'About My Mickey AI — Digital Friend Zone',
@@ -201,7 +199,7 @@ export default function AboutPage() {
             />
             <div className="p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-6">
               <div className="max-w-2xl mx-auto flex flex-col items-center space-y-2.5">
-                <div className="inline-flex items-center justify-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-cyan-950/30 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                <div className="inline-flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   <Users className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>LEADERSHIP &amp; CORE TEAM</span>
                 </div>
@@ -250,7 +248,7 @@ export default function AboutPage() {
                       </div>
 
                       <div
-                        className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full border text-[10.5px] font-bold tracking-[0.12em] ${leader.badgeClass}`}
+                        className={`inline-flex items-center justify-center gap-1.5 text-[10.5px] font-bold tracking-[0.16em] ${leader.roleClass}`}
                       >
                         <span className="text-sm leading-none" aria-hidden="true">
                           {leader.flag}
@@ -277,7 +275,7 @@ export default function AboutPage() {
               aria-hidden="true"
             />
             <div className="p-6 sm:p-8 flex flex-col items-center text-center space-y-4">
-              <div className="inline-flex items-center justify-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-cyan-950/30 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+              <div className="inline-flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                 <Compass className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>DIGITAL FRIEND ZONE // THE INITIATIVE</span>
               </div>
@@ -441,7 +439,7 @@ export default function AboutPage() {
         {/* 5. Core Values */}
         <section aria-labelledby="about-values-heading" className="space-y-6">
           <div className="flex flex-col items-center text-center space-y-2">
-            <div className="inline-flex items-center justify-center gap-2 px-3 py-1 rounded-full border border-violet-400/35 bg-violet-950/30 text-[10px] font-bold uppercase tracking-[0.2em] text-purple-300">
+            <div className="inline-flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-purple-300">
               <Heart className="h-3.5 w-3.5" aria-hidden="true" />
               <span>PRINCIPLES WE BUILD BY</span>
             </div>
@@ -486,7 +484,7 @@ export default function AboutPage() {
               aria-hidden="true"
             />
             <div className="p-7 sm:p-9 flex flex-col items-center justify-center text-center space-y-5">
-              <div className="inline-flex items-center justify-center gap-2 px-3 py-1 rounded-full border border-emerald-400/35 bg-emerald-950/30 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+              <div className="inline-flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>READY TO EXPLORE</span>
               </div>
@@ -500,22 +498,21 @@ export default function AboutPage() {
                 Step into our private edge workspace for streaming AI chat, full-duplex live voice,
                 64+ live diagnostic tools, and AI Lab studio workflows.
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                <Link
+              <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-9 pt-1">
+                <EmbeddedRippleAction
+                  label="Launch My Mickey AI"
                   href="/mint"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-cyan-400/65 bg-gradient-to-r from-[#042334] via-[#062d42] to-[#042334] hover:border-cyan-300 text-xs font-bold uppercase tracking-[0.16em] text-cyan-100 hover:text-white shadow-[0_0_22px_rgba(0,240,255,0.2)] transition-all"
-                >
-                  <Sparkles className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-                  <span>Launch My Mickey AI</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-                <Link
+                  iconName="sparkles"
+                  accent="cyan"
+                  size="lg"
+                />
+                <EmbeddedRippleAction
+                  label="View Pricing"
                   href="/pricing"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-emerald-400/45 bg-emerald-950/25 hover:border-emerald-300 text-xs font-bold uppercase tracking-[0.16em] text-emerald-100 hover:text-white transition-all"
-                >
-                  <Crown className="h-4 w-4 text-emerald-300" aria-hidden="true" />
-                  <span>View Pricing</span>
-                </Link>
+                  iconName="crown"
+                  accent="emerald"
+                  size="lg"
+                />
               </div>
             </div>
           </div>

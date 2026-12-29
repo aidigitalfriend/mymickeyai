@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { X, Scale } from 'lucide-react';
+import EmbeddedRippleAction from './EmbeddedRippleAction';
 
 export interface LegalArticleReference {
   title: string;
@@ -44,11 +45,11 @@ const CALLOUT_STYLES: Record<LegalAccent, string> = {
 };
 
 const BADGE_STYLES: Record<LegalAccent, string> = {
-  cyan: 'border-cyan-400/35 bg-cyan-950/35 text-cyan-200',
-  emerald: 'border-emerald-400/35 bg-emerald-950/35 text-emerald-200',
-  violet: 'border-violet-400/35 bg-violet-950/35 text-purple-200',
-  amber: 'border-amber-400/35 bg-amber-950/35 text-amber-200',
-  rose: 'border-rose-400/35 bg-rose-950/35 text-rose-200',
+  cyan: 'text-cyan-300',
+  emerald: 'text-emerald-300',
+  violet: 'text-purple-300',
+  amber: 'text-amber-300',
+  rose: 'text-rose-300',
 };
 
 export function LegalArticleModal({
@@ -117,14 +118,14 @@ export function LegalArticleModal({
           </div>
         </div>
 
-        <div className="px-5 py-3.5 border-t border-white/10 bg-black/35 shrink-0">
-          <button
-            type="button"
+        <div className="px-5 py-3.5 border-t border-white/10 bg-black/35 shrink-0 flex justify-center">
+          <EmbeddedRippleAction
+            label="Close Reference"
             onClick={onClose}
-            className="w-full py-2.5 rounded-xl border border-cyan-400/55 bg-cyan-950/35 hover:bg-cyan-500/20 hover:border-cyan-300 text-xs font-bold uppercase tracking-[0.16em] text-cyan-100 hover:text-white transition-all"
-          >
-            Close Reference
-          </button>
+            iconName="x"
+            accent="cyan"
+            size="sm"
+          />
         </div>
       </div>
     </div>
@@ -142,20 +143,20 @@ export function LegalBadge({
   accent?: LegalAccent;
   onClick?: () => void;
 }) {
-  const cls = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-bold uppercase tracking-[0.14em] transition-all ${BADGE_STYLES[accent]} ${
-    onClick ? 'cursor-pointer hover:brightness-125' : ''
-  }`;
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} className={cls}>
-        <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
-        <span>{label}</span>
-      </button>
+      <EmbeddedRippleAction
+        label={label}
+        onClick={onClick}
+        iconName="file"
+        accent={accent}
+        size="sm"
+      />
     );
   }
   return (
-    <span className={cls}>
-      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+    <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] ${BADGE_STYLES[accent]}`}>
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span>{label}</span>
     </span>
   );

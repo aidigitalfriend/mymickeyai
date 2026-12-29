@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Crown } from 'lucide-react';
 import HomeNavActions from '../home/HomeNavActions';
 import PricingPlansClient from './PricingPlansClient';
+import EmbeddedRippleAction from '../_components/EmbeddedRippleAction';
 
 export const metadata: Metadata = {
   title: 'Pricing — My Mickey AI',
@@ -33,80 +34,41 @@ export default function PricingPage() {
         aria-hidden="true"
       />
 
-      {/* Sticky Glass Navbar */}
-      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/40 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
+      {/* Sticky Centered Brand Header (Logo Left | MY MICKEY AI + Digital Friend Zone Center | Borderless Login Ripple Right) */}
+      <header
+        data-public-header="true"
+        className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/45 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
+      >
         <div
-          className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/45 to-[#00ff88]/70"
+          className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/50 to-[#00ff88]/75"
           aria-hidden="true"
         />
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-          <Link href="/home" className="flex items-center gap-2.5 group shrink-0">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 md:px-12 py-3 grid grid-cols-3 items-center gap-2">
+          <Link
+            href="/home"
+            aria-label="My Mickey AI Home"
+            className="justify-self-start inline-flex items-center group shrink-0"
+          >
             <img
               src="/mickey-icon.png"
               alt="My Mickey AI"
-              className="h-8 w-8 rounded-full border border-cyan-400/45 shadow-[0_0_14px_rgba(34,211,238,0.25)]"
+              className="h-8 w-8 sm:h-9 sm:w-9 rounded-full shadow-[0_0_16px_rgba(34,211,238,0.34)] group-hover:scale-105 transition-transform"
             />
-            <div className="leading-tight">
-              <div className="text-xs sm:text-sm font-bold tracking-[0.2em] uppercase text-[#67e8f9] group-hover:text-white transition-colors">
-                My Mickey AI
-              </div>
-              <div className="text-[9px] tracking-[0.22em] uppercase text-slate-400">
-                MYMICKEY.AI
-              </div>
+          </Link>
+
+          <div className="justify-self-center text-center leading-tight min-w-0">
+            <div className="text-[11px] sm:text-sm font-bold tracking-[0.2em] uppercase text-cyan-200 drop-shadow-[0_0_10px_rgba(34,211,238,0.28)] whitespace-nowrap">
+              MY MICKEY AI
             </div>
-          </Link>
+            <div className="mt-0.5 text-[8.5px] sm:text-[9.5px] tracking-[0.18em] uppercase text-emerald-300/85 whitespace-nowrap">
+              Digital Friend Zone
+            </div>
+          </div>
 
-          <nav
-            aria-label="Primary Navigation"
-            className="hidden md:flex items-center gap-5 text-[11px] uppercase tracking-[0.16em] text-slate-300"
-          >
-            <Link href="/home" className="hover:text-cyan-300 transition-colors">
-              Home
-            </Link>
-            <Link href="/home#tools" className="hover:text-cyan-300 transition-colors">
-              Tools
-            </Link>
-            <Link href="/home#lab" className="hover:text-cyan-300 transition-colors">
-              AI Lab
-            </Link>
-            <Link href="/pricing" className="text-cyan-300 font-bold">
-              Pricing
-            </Link>
-            <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
-              Privacy
-            </Link>
-            <Link href="/terms" className="hover:text-cyan-300 transition-colors">
-              Terms
-            </Link>
-          </nav>
-
-          <HomeNavActions />
+          <div className="justify-self-end">
+            <HomeNavActions minimal />
+          </div>
         </div>
-
-        {/* Mobile compact nav strip */}
-        <nav
-          aria-label="Mobile Navigation"
-          className="md:hidden border-t border-white/10 bg-black/35 px-4 py-2 flex items-center justify-between gap-3 overflow-x-auto text-[10px] uppercase tracking-[0.15em] text-slate-300"
-        >
-          <Link href="/home" className="hover:text-cyan-300 transition-colors shrink-0">
-            Home
-          </Link>
-          <Link href="/pricing" className="text-cyan-300 font-bold shrink-0">
-            Pricing
-          </Link>
-          <Link href="/dashboard" className="hover:text-emerald-300 transition-colors shrink-0">
-            Dashboard
-          </Link>
-          <Link href="/login" className="hover:text-cyan-300 transition-colors shrink-0">
-            Login
-          </Link>
-          <Link href="/privacy" className="hover:text-cyan-300 transition-colors shrink-0">
-            Privacy
-          </Link>
-          <Link href="/terms" className="hover:text-cyan-300 transition-colors shrink-0">
-            Terms
-          </Link>
-        </nav>
       </header>
 
       <main className="relative z-10 flex-1 flex flex-col w-full px-0 py-0">
@@ -117,8 +79,8 @@ export default function PricingPage() {
           <div className="mx-auto w-full max-w-6xl px-6 md:px-12 py-12 sm:py-16 space-y-10">
             {/* Page Header */}
             <div className="text-center max-w-3xl mx-auto space-y-3 flex flex-col items-center">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
-                <Crown size={12} aria-hidden="true" />
+              <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                <Crown size={13} aria-hidden="true" />
                 <span>MEMBERSHIP PLANS · MY MICKEY AI</span>
               </div>
               <h1 className="text-3xl sm:text-5xl font-bold tracking-[0.03em] leading-tight text-[#e2f1ff]">
@@ -143,19 +105,21 @@ export default function PricingPage() {
                   Sign in to manage your subscription or return to the main overview page.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <Link
+              <div className="flex flex-wrap items-center justify-center gap-6">
+                <EmbeddedRippleAction
+                  label="Login"
                   href="/login?next=/pricing"
-                  className="px-4 py-2 rounded-lg border border-cyan-400/45 bg-cyan-950/30 text-cyan-200 hover:border-cyan-300 hover:text-white font-bold uppercase tracking-[0.15em] text-[11px] transition-all"
-                >
-                  Login
-                </Link>
-                <Link
+                  iconName="fingerprint"
+                  accent="cyan"
+                  size="sm"
+                />
+                <EmbeddedRippleAction
+                  label="Back to Home"
                   href="/home"
-                  className="px-4 py-2 rounded-lg border border-white/15 bg-white/[0.04] text-slate-200 hover:border-white/30 hover:text-white font-bold uppercase tracking-[0.15em] text-[11px] transition-all"
-                >
-                  Back to Home
-                </Link>
+                  iconName="compass"
+                  accent="emerald"
+                  size="sm"
+                />
               </div>
             </div>
           </div>

@@ -12,6 +12,7 @@ import {
   type LegalArticleReference,
 } from '../_components/LegalHudPrimitives';
 import { COOKIE_ARTICLES } from '../_components/legal-articles';
+import EmbeddedRippleAction from '../_components/EmbeddedRippleAction';
 
 interface CookiePrefs {
   necessary: true;
@@ -392,13 +393,13 @@ export default function CookiePolicyClient() {
                 </strong>
               </p>
             </div>
-            <button
-              type="button"
+            <EmbeddedRippleAction
+              label="Manage Cookie Preferences"
               onClick={() => setPrefsOpen(true)}
-              className="px-4 py-2.5 rounded-xl border border-cyan-400/60 bg-cyan-500/15 hover:bg-cyan-400/25 hover:border-cyan-300 text-xs font-bold uppercase tracking-[0.14em] text-cyan-100 hover:text-white transition-all shrink-0"
-            >
-              Manage Cookie Preferences
-            </button>
+              iconName="sliders"
+              accent="cyan"
+              size="sm"
+            />
           </div>
 
           {savedNotice && (

@@ -1956,3 +1956,60 @@ select {
   }
 }
 
+/* ─── Embedded Glass Icon Trigger: Idle Sensor Pulse & Radial Press Ripple ─── */
+@keyframes hudSensorIdle {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes hudSensorRipple {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.45);
+  }
+}
+
+@keyframes hudSensorRippleOuter {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.1);
+  }
+}
+
+.hud-sensor-idle {
+  animation: hudSensorIdle 2.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.hud-sensor-ripple {
+  animation: hudSensorRipple 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.hud-sensor-ripple-outer {
+  animation: hudSensorRippleOuter 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-sensor-idle,
+  .hud-sensor-ripple,
+  .hud-sensor-ripple-outer {
+    animation: none !important;
+  }
+}
+

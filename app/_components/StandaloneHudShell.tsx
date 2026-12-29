@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import HomeNavActions from '../home/HomeNavActions';
 
 interface StandaloneHudShellProps {
   badge: string;
@@ -43,49 +44,43 @@ export default function StandaloneHudShell({
         aria-hidden="true"
       />
 
-      {/* Sticky Shared Top Bar */}
-      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/40 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
+      {/* Sticky Shared Centered Brand Header (Logo Left | MY MICKEY AI + Digital Friend Zone Center | Borderless Login Ripple Right) */}
+      <header
+        data-public-header="true"
+        className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/45 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
+      >
         <div
-          className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/75 via-violet-400/45 to-[#00ff88]/70"
+          className="h-[1px] w-full bg-gradient-to-r from-[#00f0ff]/80 via-violet-400/50 to-[#00ff88]/75"
           aria-hidden="true"
         />
-        <div className="mx-auto max-w-6xl px-6 md:px-12 py-3.5 flex items-center justify-between gap-4">
-          <Link href="/home" className="flex items-center gap-2.5 group">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 md:px-12 py-3 grid grid-cols-3 items-center gap-2">
+          {/* Left: Circular My Mickey AI Logo */}
+          <Link
+            href="/home"
+            aria-label="My Mickey AI Home"
+            className="justify-self-start inline-flex items-center group shrink-0"
+          >
             <img
               src="/mickey-icon.png"
               alt="My Mickey AI"
-              className="h-7 w-7 rounded-full border border-cyan-400/45 shadow-[0_0_12px_rgba(34,211,238,0.22)]"
+              className="h-8 w-8 sm:h-9 sm:w-9 rounded-full shadow-[0_0_16px_rgba(34,211,238,0.34)] group-hover:scale-105 transition-transform"
             />
-            <div className="leading-tight">
-              <div className="text-xs sm:text-sm font-bold tracking-[0.2em] uppercase text-[#67e8f9] group-hover:text-white transition-colors">
-                MY MICKEY AI
-              </div>
-              <div className="text-[9px] tracking-[0.22em] uppercase text-slate-400">
-                MYMICKEY.AI
-              </div>
-            </div>
           </Link>
 
-          <nav className="flex items-center gap-3 sm:gap-4 text-[10px] uppercase tracking-[0.16em] text-slate-400">
-            <Link href="/home" className="hidden sm:inline hover:text-cyan-300 transition-colors">
-              Home
-            </Link>
-            <Link href="/pricing" className="hover:text-cyan-300 transition-colors">
-              Pricing
-            </Link>
-            <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
-              Privacy
-            </Link>
-            <Link href="/terms" className="hover:text-cyan-300 transition-colors">
-              Terms
-            </Link>
-            <Link
-              href="/mint"
-              className="px-2.5 py-1 rounded-md border border-cyan-400/35 bg-cyan-950/30 text-cyan-300 hover:border-cyan-300 hover:text-white transition-colors"
-            >
-              Open App
-            </Link>
-          </nav>
+          {/* Center: MY MICKEY AI + Digital Friend Zone */}
+          <div className="justify-self-center text-center leading-tight min-w-0">
+            <div className="text-[11px] sm:text-sm font-bold tracking-[0.2em] uppercase text-cyan-200 drop-shadow-[0_0_10px_rgba(34,211,238,0.28)] whitespace-nowrap">
+              MY MICKEY AI
+            </div>
+            <div className="mt-0.5 text-[8.5px] sm:text-[9.5px] tracking-[0.18em] uppercase text-emerald-300/85 whitespace-nowrap">
+              Digital Friend Zone
+            </div>
+          </div>
+
+          {/* Right: Borderless LOGIN + Clickable Ripple Icon */}
+          <div className="justify-self-end">
+            <HomeNavActions minimal />
+          </div>
         </div>
       </header>
 
@@ -103,7 +98,7 @@ export default function StandaloneHudShell({
 
           <div className={`w-full ${innerWidthClass} mx-auto px-6 md:px-12 py-10 sm:py-14 space-y-6`}>
             <div className={`space-y-2 ${isCompact || centerHeader ? 'text-center flex flex-col items-center' : ''}`}>
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-cyan-400/35 bg-black/25 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+              <div className="inline-flex items-center gap-2 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88]" aria-hidden="true" />
                 <span>{badge}</span>
               </div>
