@@ -314,7 +314,7 @@ export async function handleUserMe(request: Request, env: EnvMap): Promise<Respo
   });
 }
 
-type PlanKey = '1m' | '3m' | '6m' | '1y';
+type PlanKey = '1d' | '1m' | '3m' | '6m' | '1y';
 
 function resolvePlanChoice(rawPlan: unknown): {
   planKey: PlanKey;
@@ -322,6 +322,13 @@ function resolvePlanChoice(rawPlan: unknown): {
   planName: string;
 } {
   const normalized = typeof rawPlan === 'string' ? rawPlan.trim().toLowerCase() : '1m';
+  if (normalized === '1d' || normalized === 'daily' || normalized === 'day' || normalized === '1-day') {
+    return {
+      planKey: '1d',
+      envKey: 'STRIPE_PRICE_ID_1D',
+      planName: 'My Mickey AI — Daily ($5/day)',
+    };
+  }
   if (normalized === '3m' || normalized === '3-months' || normalized === 'quarterly') {
     return {
       planKey: '3m',
@@ -421,7 +428,7 @@ export async function handleBillingCheckout(
         502,
       );
     }
-    const planPriceMap: Record<PlanKey, number> = { '1m': 99, '3m': 199, '6m': 249, '1y': 299 };
+    const planPriceMap: Record<PlanKey, number> = { '1d': 5, '1m': 99, '3m': 199, '6m': 249, '1y': 299 };
     const visitorMeta = await extractRequestVisitorContext(request, env).catch(() => null);
     await recordServerPlanEvent(env, {
       userId: ctx.user.id,

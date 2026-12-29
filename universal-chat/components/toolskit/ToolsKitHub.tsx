@@ -273,12 +273,19 @@ export const ToolsKitHub: React.FC<ToolsKitHubProps> = ({ onCloseAll }) => {
   const openTool = useCallback((id: ToolsKitId) => {
     const meta = TOOLSKIT_CATALOG.find((t) => t.id === id);
     if (!meta) return;
-    analytics.trackEvent('tool_open', {
+    analytics.trackEvent('toolskit_run', {
       targetId: `toolskit:${meta.id}`,
       elementName: meta.name,
       pagePath: meta.routePath,
       metadata: { suite: 'toolskit', category: meta.category },
     });
+    // Record to D1 usage_logs for authenticated users (covers all 50 API + local-engine modules)
+    fetch('/api/toolskit/track', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ toolId: meta.id, category: meta.category }),
+    }).catch(() => {});
     if (closeTimerRef.current) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;

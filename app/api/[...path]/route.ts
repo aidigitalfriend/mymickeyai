@@ -42,6 +42,8 @@ import {
   isUser2faEnabled,
   logSecurityEvent,
   logUsageEvent,
+  parseToolsKitAction,
+  type ToolsKitTelemetryCategory,
 } from '../lib/security-2fa';
 import {
   extractRequestVisitorContext,
@@ -4971,6 +4973,133 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
       }
     }
 
+    // Live Cloudflare D1 Suite Telemetry (Tools Kit 50-module breakdown, AI Tools, AI Lab, Chat & Voice)
+    const d1ByCategory: Record<ToolsKitTelemetryCategory, number> = {
+      THREAT: 0,
+      SOC: 0,
+      APPSEC: 0,
+      CLOUD: 0,
+      ENDPOINT: 0,
+      COMPLIANCE: 0,
+    };
+    const d1Telemetry: {
+      source: string;
+      scope: 'account' | 'platform';
+      toolsKit: {
+        total: number;
+        uniqueModules: number;
+        totalCatalogModules: number;
+        byCategory: Record<ToolsKitTelemetryCategory, number>;
+        topTool: { id: string; category: ToolsKitTelemetryCategory; count: number } | null;
+      };
+      aiTools: { total: number };
+      aiLab: { total: number };
+      chat: { total: number };
+      voice: { total: number };
+      securityEvents: number;
+      totalLogged: number;
+    } = {
+      source: 'Cloudflare D1',
+      scope: 'platform',
+      toolsKit: {
+        total: 0,
+        uniqueModules: 0,
+        totalCatalogModules: 50,
+        byCategory: d1ByCategory,
+        topTool: null,
+      },
+      aiTools: { total: 0 },
+      aiLab: { total: 0 },
+      chat: { total: 0 },
+      voice: { total: 0 },
+      securityEvents: 0,
+      totalLogged: 0,
+    };
+
+    const statsDb = env.DB as {
+      prepare?: (q: string) => {
+        all: <T = Record<string, unknown>>() => Promise<{ results?: T[] }>;
+        first: <T = Record<string, unknown>>() => Promise<T | null>;
+      };
+    } | undefined;
+
+    if (path === '/api/stats' && statsDb && typeof statsDb.prepare === 'function') {
+      try {
+        const moduleCounts = new Map<string, { count: number; category: ToolsKitTelemetryCategory }>();
+        const [usageRes, eventsRes, secCountRes] = await Promise.all([
+          statsDb
+            .prepare('SELECT category, action_name FROM usage_logs ORDER BY created_at DESC LIMIT 5000')
+            .all<{ category?: string; action_name?: string }>()
+            .catch(() => ({ results: [] })),
+          statsDb
+            .prepare("SELECT event_type, target_id, metadata_json FROM events WHERE event_type IN ('tool_open','tool_run','lab_open','lab_run','toolskit_run') ORDER BY created_at DESC LIMIT 5000")
+            .all<{ event_type?: string; target_id?: string; metadata_json?: string }>()
+            .catch(() => ({ results: [] })),
+          statsDb
+            .prepare('SELECT COUNT(*) AS cnt FROM security_logs')
+            .first<{ cnt?: number }>()
+            .catch(() => ({ cnt: 0 })),
+        ]);
+
+        for (const r of usageRes.results || []) {
+          const cat = String(r.category || '');
+          const act = String(r.action_name || '');
+          d1Telemetry.totalLogged += 1;
+          if (cat === 'chat') d1Telemetry.chat.total += 1;
+          else if (cat === 'voice') d1Telemetry.voice.total += 1;
+          else if (cat === 'lab') d1Telemetry.aiLab.total += 1;
+          else if (cat === 'tool') {
+            const parsed = parseToolsKitAction(act);
+            if (parsed.isToolsKit && parsed.category) {
+              d1Telemetry.toolsKit.total += 1;
+              d1ByCategory[parsed.category] += 1;
+              if (parsed.moduleId) {
+                const prev = moduleCounts.get(parsed.moduleId);
+                moduleCounts.set(parsed.moduleId, { count: (prev?.count || 0) + 1, category: parsed.category });
+              }
+            } else {
+              d1Telemetry.aiTools.total += 1;
+            }
+          }
+        }
+
+        for (const ev of eventsRes.results || []) {
+          const evType = String(ev.event_type || '');
+          const target = String(ev.target_id || '');
+          if (target.startsWith('toolskit:') || evType === 'toolskit_run') {
+            let metaCat: ToolsKitTelemetryCategory | null = null;
+            try {
+              const meta = JSON.parse(String(ev.metadata_json || '{}')) as { category?: string };
+              const u = String(meta.category || '').toUpperCase() as ToolsKitTelemetryCategory;
+              if (u in d1ByCategory) metaCat = u;
+            } catch {
+              // ignore
+            }
+            const modId = target.replace(/^toolskit:/i, '').toLowerCase() || 'module';
+            const cat = metaCat || parseToolsKitAction(`toolskit:${modId}`).category || 'THREAT';
+            d1Telemetry.toolsKit.total += 1;
+            d1ByCategory[cat] += 1;
+            const prev = moduleCounts.get(modId);
+            moduleCounts.set(modId, { count: (prev?.count || 0) + 1, category: cat });
+          } else if (evType === 'tool_run') {
+            d1Telemetry.aiTools.total += 1;
+          } else if (evType === 'lab_run') {
+            d1Telemetry.aiLab.total += 1;
+          }
+        }
+
+        d1Telemetry.toolsKit.uniqueModules = moduleCounts.size;
+        let top: { id: string; category: ToolsKitTelemetryCategory; count: number } | null = null;
+        for (const [id, info] of moduleCounts.entries()) {
+          if (!top || info.count > top.count) top = { id, category: info.category, count: info.count };
+        }
+        d1Telemetry.toolsKit.topTool = top;
+        d1Telemetry.securityEvents = Number(secCountRes?.cnt || 0);
+      } catch {
+        // Non-blocking D1 telemetry read
+      }
+    }
+
     return json({
       success: true,
       status: geminiKey || openaiKey ? 'ok' : 'unavailable',
@@ -4986,6 +5115,7 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
         errorRate: totalRequests ? Math.round(((100 * errorCount) / totalRequests) * 100) / 100 : 0,
         totalRequests,
       },
+      d1Telemetry: path === '/api/stats' ? d1Telemetry : undefined,
       newRelic: newRelic.status === 'LIVE'
         ? { configured: true, status: 'LIVE', ...(newRelic.applicationsCount !== undefined ? { applicationsCount: newRelic.applicationsCount } : {}), ...(newRelic.healthCounts ? { healthCounts: newRelic.healthCounts } : {}) }
         : { configured: newRelic.configured, status: 'UNAVAILABLE' },
@@ -6118,7 +6248,25 @@ async function handleApi(request: Request, identity: SessionIdentity, runtime: R
 
   // Tools Kit endpoints (/api/toolskit/*) — 50-module live security & audit suite
   if (path.startsWith('/api/toolskit/')) {
-    await dispatchBackgroundEmail(runtime, 'usage-toolskit', logUsageEvent(request, env, 'tool', path.replace('/api/toolskit/', 'toolskit:')));
+    if (path === '/api/toolskit/track' && request.method === 'POST') {
+      const trackBody = await readJson(request);
+      const rawMod = String(trackBody.toolId || 'module').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 60);
+      const rawCat = String(trackBody.category || 'THREAT').toUpperCase().replace(/[^A-Z]/g, '');
+      const validCats = new Set(['THREAT', 'SOC', 'APPSEC', 'CLOUD', 'ENDPOINT', 'COMPLIANCE']);
+      const safeCat = validCats.has(rawCat) ? rawCat : 'THREAT';
+      await dispatchBackgroundEmail(
+        runtime,
+        'usage-toolskit-track',
+        logUsageEvent(request, env, 'tool', `toolskit:${safeCat}:${rawMod}`),
+      );
+      return json({ ok: true, logged: `toolskit:${safeCat}:${rawMod}` });
+    }
+    const headerMod = String(request.headers.get('x-toolskit-module') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 60);
+    const headerCat = String(request.headers.get('x-toolskit-category') || '').toUpperCase().replace(/[^A-Z]/g, '');
+    const actionSlug = headerMod && headerCat
+      ? `toolskit:${headerCat}:${headerMod}`
+      : `toolskit:${path.replace('/api/toolskit/', '')}`;
+    await dispatchBackgroundEmail(runtime, 'usage-toolskit', logUsageEvent(request, env, 'tool', actionSlug));
     const tkRes = await handleToolsKitApi(path, request, env);
     if (tkRes) return tkRes;
   }

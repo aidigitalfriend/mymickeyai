@@ -3,12 +3,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
-  AlertTriangle,
+  BarChart3,
   Calendar,
-  Cpu,
   FlaskConical,
+  Gauge,
+  Layers,
   Loader2,
+  MessageSquare,
   Mic,
+  PieChart,
   RefreshCw,
   TrendingDown,
   TrendingUp,
@@ -17,8 +20,15 @@ import {
 } from 'lucide-react';
 
 type PresetRange = 'day' | 'week' | 'month' | 'year';
-type MetricKey = 'total_requests' | 'tokens_used' | 'tools_run' | 'ai_lab_runs' | 'voice_sessions';
-type KpiKey = MetricKey | 'errors';
+type MetricKey =
+  | 'total_requests'
+  | 'chat_messages'
+  | 'toolskit_runs'
+  | 'ai_tools_runs'
+  | 'ai_lab_runs'
+  | 'voice_sessions';
+type KpiKey = MetricKey | 'tokens_used' | 'tools_run' | 'errors';
+type ToolsKitCategoryKey = 'THREAT' | 'SOC' | 'APPSEC' | 'CLOUD' | 'ENDPOINT' | 'COMPLIANCE';
 
 interface MetricDelta {
   current: number;
@@ -32,10 +42,21 @@ interface AnalyticsBucket {
   fullLabel: string;
   total_requests: number;
   tokens_used: number;
+  chat_messages?: number;
   tools_run: number;
+  toolskit_runs?: number;
+  ai_tools_runs?: number;
   ai_lab_runs: number;
   voice_sessions: number;
   errors: number;
+}
+
+interface ToolsKitBreakdown {
+  total: number;
+  uniqueModules: number;
+  totalCatalogModules: number;
+  byCategory: Record<ToolsKitCategoryKey, number>;
+  topTool: { id: string; category: ToolsKitCategoryKey; count: number } | null;
 }
 
 interface AnalyticsPayload {
@@ -44,9 +65,10 @@ interface AnalyticsPayload {
   from: string;
   to: string;
   updatedAt: string;
-  totals: Record<KpiKey, number>;
-  previousTotals: Record<KpiKey, number>;
-  metrics: Record<KpiKey, MetricDelta>;
+  totals: Partial<Record<KpiKey, number>>;
+  previousTotals: Partial<Record<KpiKey, number>>;
+  metrics: Partial<Record<KpiKey, MetricDelta>>;
+  toolsKitBreakdown?: ToolsKitBreakdown;
   series: AnalyticsBucket[];
 }
 
@@ -59,81 +81,88 @@ interface MetricConfig {
   fillBottom: string;
   glow: string;
   textClass: string;
-  borderClass: string;
+  barClass: string;
   tabActiveClass: string;
-  topRuleClass: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
 }
 
 const METRIC_CONFIGS: MetricConfig[] = [
   {
     key: 'total_requests',
-    label: 'All Requests',
-    shortLabel: 'Total Requests',
+    label: 'All Activity',
+    shortLabel: 'All Activity',
     stroke: '#22d3ee',
     fillTop: 'rgba(34, 211, 238, 0.30)',
     fillBottom: 'rgba(34, 211, 238, 0.01)',
     glow: '0 0 12px rgba(34,211,238,0.75)',
     textClass: 'text-cyan-300',
-    borderClass: 'border-cyan-400/35',
+    barClass: 'from-cyan-500 to-sky-300',
     tabActiveClass: 'border-cyan-400/60 bg-cyan-500/12 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.16)]',
-    topRuleClass: 'from-cyan-400/85 to-transparent',
     icon: Activity,
   },
   {
-    key: 'tokens_used',
-    label: 'Tokens Used',
-    shortLabel: 'Tokens Used',
-    stroke: '#c084fc',
-    fillTop: 'rgba(192, 132, 252, 0.30)',
-    fillBottom: 'rgba(192, 132, 252, 0.01)',
-    glow: '0 0 12px rgba(192,132,252,0.75)',
-    textClass: 'text-purple-300',
-    borderClass: 'border-purple-400/35',
-    tabActiveClass: 'border-purple-400/60 bg-purple-500/12 text-purple-200 shadow-[0_0_16px_rgba(192,132,252,0.16)]',
-    topRuleClass: 'from-purple-400/85 to-transparent',
-    icon: Cpu,
+    key: 'chat_messages',
+    label: 'Chat',
+    shortLabel: 'Chat',
+    stroke: '#38bdf8',
+    fillTop: 'rgba(56, 189, 248, 0.28)',
+    fillBottom: 'rgba(56, 189, 248, 0.01)',
+    glow: '0 0 12px rgba(56,189,248,0.75)',
+    textClass: 'text-sky-300',
+    barClass: 'from-sky-500 to-cyan-300',
+    tabActiveClass: 'border-sky-400/60 bg-sky-500/12 text-sky-200 shadow-[0_0_16px_rgba(56,189,248,0.16)]',
+    icon: MessageSquare,
   },
   {
-    key: 'tools_run',
-    label: 'Tools Run',
-    shortLabel: 'Tools Run',
+    key: 'toolskit_runs',
+    label: 'Tools Kit',
+    shortLabel: 'Tools Kit',
+    stroke: '#00f0ff',
+    fillTop: 'rgba(0, 240, 255, 0.30)',
+    fillBottom: 'rgba(0, 240, 255, 0.01)',
+    glow: '0 0 12px rgba(0,240,255,0.78)',
+    textClass: 'text-[#00f0ff]',
+    barClass: 'from-cyan-400 to-teal-300',
+    tabActiveClass: 'border-[#00f0ff]/60 bg-cyan-500/14 text-cyan-100 shadow-[0_0_16px_rgba(0,240,255,0.2)]',
+    icon: Layers,
+  },
+  {
+    key: 'ai_tools_runs',
+    label: 'AI Tools',
+    shortLabel: 'AI Tools',
     stroke: '#34d399',
     fillTop: 'rgba(52, 211, 153, 0.30)',
     fillBottom: 'rgba(52, 211, 153, 0.01)',
     glow: '0 0 12px rgba(52,211,153,0.75)',
     textClass: 'text-emerald-300',
-    borderClass: 'border-emerald-400/35',
+    barClass: 'from-emerald-500 to-teal-300',
     tabActiveClass: 'border-emerald-400/60 bg-emerald-500/12 text-emerald-200 shadow-[0_0_16px_rgba(52,211,153,0.16)]',
-    topRuleClass: 'from-emerald-400/85 to-transparent',
     icon: Wrench,
   },
   {
     key: 'ai_lab_runs',
     label: 'AI Lab',
     shortLabel: 'AI Lab',
-    stroke: '#fbbf24',
-    fillTop: 'rgba(251, 191, 36, 0.28)',
-    fillBottom: 'rgba(251, 191, 36, 0.01)',
-    glow: '0 0 12px rgba(251,191,36,0.75)',
-    textClass: 'text-amber-300',
-    borderClass: 'border-amber-400/35',
-    tabActiveClass: 'border-amber-400/60 bg-amber-500/12 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.16)]',
-    topRuleClass: 'from-amber-400/85 to-transparent',
+    stroke: '#c084fc',
+    fillTop: 'rgba(192, 132, 252, 0.30)',
+    fillBottom: 'rgba(192, 132, 252, 0.01)',
+    glow: '0 0 12px rgba(192,132,252,0.75)',
+    textClass: 'text-purple-300',
+    barClass: 'from-violet-500 to-fuchsia-400',
+    tabActiveClass: 'border-purple-400/60 bg-purple-500/12 text-purple-200 shadow-[0_0_16px_rgba(192,132,252,0.16)]',
     icon: FlaskConical,
   },
   {
     key: 'voice_sessions',
     label: 'Voice',
     shortLabel: 'Voice',
-    stroke: '#38bdf8',
-    fillTop: 'rgba(56, 189, 248, 0.30)',
-    fillBottom: 'rgba(56, 189, 248, 0.01)',
-    glow: '0 0 12px rgba(56,189,248,0.75)',
-    textClass: 'text-sky-300',
-    borderClass: 'border-sky-400/35',
-    tabActiveClass: 'border-sky-400/60 bg-sky-500/12 text-sky-200 shadow-[0_0_16px_rgba(56,189,248,0.16)]',
-    topRuleClass: 'from-sky-400/85 to-transparent',
+    stroke: '#fbbf24',
+    fillTop: 'rgba(251, 191, 36, 0.28)',
+    fillBottom: 'rgba(251, 191, 36, 0.01)',
+    glow: '0 0 12px rgba(251,191,36,0.75)',
+    textClass: 'text-amber-300',
+    barClass: 'from-amber-500 to-yellow-300',
+    tabActiveClass: 'border-amber-400/60 bg-amber-500/12 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.16)]',
     icon: Mic,
   },
 ];
@@ -143,6 +172,22 @@ const RANGE_OPTIONS: Array<{ id: PresetRange; label: string }> = [
   { id: 'week', label: 'Weekly' },
   { id: 'month', label: 'Monthly' },
   { id: 'year', label: 'Yearly' },
+];
+
+const TOOLSKIT_CATEGORIES: Array<{
+  key: ToolsKitCategoryKey;
+  short: string;
+  label: string;
+  grad: string;
+  textClass: string;
+  glow: string;
+}> = [
+  { key: 'THREAT', short: 'THR', label: 'Threat', grad: 'from-rose-500 via-orange-400 to-amber-300', textClass: 'text-rose-300', glow: 'shadow-[0_0_12px_rgba(244,63,94,0.35)]' },
+  { key: 'SOC', short: 'SOC', label: 'SOC', grad: 'from-cyan-500 via-sky-400 to-cyan-200', textClass: 'text-cyan-300', glow: 'shadow-[0_0_12px_rgba(34,211,238,0.35)]' },
+  { key: 'APPSEC', short: 'APP', label: 'AppSec', grad: 'from-violet-500 via-purple-400 to-fuchsia-300', textClass: 'text-violet-300', glow: 'shadow-[0_0_12px_rgba(167,139,250,0.35)]' },
+  { key: 'CLOUD', short: 'CLD', label: 'Cloud', grad: 'from-emerald-500 via-teal-400 to-emerald-200', textClass: 'text-emerald-300', glow: 'shadow-[0_0_12px_rgba(52,211,153,0.35)]' },
+  { key: 'ENDPOINT', short: 'END', label: 'Endpoint', grad: 'from-amber-500 via-yellow-400 to-amber-200', textClass: 'text-amber-300', glow: 'shadow-[0_0_12px_rgba(251,191,36,0.35)]' },
+  { key: 'COMPLIANCE', short: 'CMP', label: 'Comply', grad: 'from-indigo-500 via-blue-400 to-cyan-300', textClass: 'text-indigo-300', glow: 'shadow-[0_0_12px_rgba(129,140,248,0.35)]' },
 ];
 
 function formatCompact(n: number): string {
@@ -161,7 +206,7 @@ function niceAxisMax(rawMax: number): number {
   else if (normalized <= 2) step = 2;
   else if (normalized <= 5) step = 5;
   else step = 10;
-  return Math.max(4, Math.ceil(rawMax / (step * magnitude / 4)) * (step * magnitude / 4));
+  return Math.max(4, Math.ceil(rawMax / ((step * magnitude) / 4)) * ((step * magnitude) / 4));
 }
 
 function buildSmoothLinePath(points: Array<{ x: number; y: number }>): string {
@@ -176,6 +221,80 @@ function buildSmoothLinePath(points: Array<{ x: number; y: number }>): string {
   }
   return d;
 }
+
+interface RadialGaugeProps {
+  label: string;
+  sublabel: string;
+  pct: number;
+  displayValue: string;
+  strokeStart: string;
+  strokeEnd: string;
+  textClass: string;
+  id: string;
+}
+
+const RadialGauge: React.FC<RadialGaugeProps> = ({
+  label,
+  sublabel,
+  pct,
+  displayValue,
+  strokeStart,
+  strokeEnd,
+  textClass,
+  id,
+}) => {
+  const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+  const radius = 34;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (clamped / 100) * circumference;
+
+  return (
+    <div className="flex flex-col items-center text-center gap-1.5">
+      <div className="relative h-20 w-20 sm:h-24 sm:w-24 flex items-center justify-center">
+        <svg viewBox="0 0 84 84" className="h-full w-full -rotate-90" aria-hidden="true">
+          <defs>
+            <linearGradient id={id} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={strokeStart} />
+              <stop offset="100%" stopColor={strokeEnd} />
+            </linearGradient>
+          </defs>
+          <circle
+            cx="42"
+            cy="42"
+            r={radius}
+            fill="none"
+            stroke="rgba(255,255,255,0.08)"
+            strokeWidth="6"
+          />
+          <circle
+            cx="42"
+            cy="42"
+            r={radius}
+            fill="none"
+            stroke={`url(#${id})`}
+            strokeWidth="6"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+            className="transition-[stroke-dashoffset] duration-700 ease-out"
+            style={{ filter: `drop-shadow(0 0 6px ${strokeStart}66)` }}
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className={`text-sm sm:text-base font-bold tabular-nums ${textClass}`}>
+            {displayValue}
+          </span>
+        </div>
+      </div>
+      <div className="space-y-0.5">
+        <div className={`text-[9.5px] font-bold uppercase tracking-[0.14em] ${textClass}`}>
+          {label}
+        </div>
+        <div className="text-[9px] text-zinc-400 tabular-nums">{sublabel}</div>
+      </div>
+    </div>
+  );
+};
 
 export default function DashboardAnalyticsSection() {
   const [range, setRange] = useState<PresetRange>('week');
@@ -242,8 +361,18 @@ export default function DashboardAnalyticsSection() {
     [activeMetric],
   );
 
+  const readBucketMetric = useCallback((bucket: AnalyticsBucket, key: MetricKey): number => {
+    if (key === 'chat_messages') return bucket.chat_messages ?? 0;
+    if (key === 'toolskit_runs') return bucket.toolskit_runs ?? 0;
+    if (key === 'ai_tools_runs') return bucket.ai_tools_runs ?? 0;
+    return bucket[key] ?? 0;
+  }, []);
+
   const series = data?.series || [];
-  const values = useMemo(() => series.map((b) => b[activeMetric] ?? 0), [series, activeMetric]);
+  const values = useMemo(
+    () => series.map((b) => readBucketMetric(b, activeMetric)),
+    [series, activeMetric, readBucketMetric],
+  );
   const maxVal = useMemo(() => Math.max(0, ...values), [values]);
   const axisMax = useMemo(() => niceAxisMax(maxVal), [maxVal]);
   const hasAnyData = useMemo(() => values.some((v) => v > 0), [values]);
@@ -259,7 +388,7 @@ export default function DashboardAnalyticsSection() {
 
     return series.map((bucket, idx) => {
       const ratioX = count === 1 ? 0.5 : idx / (count - 1);
-      const val = bucket[activeMetric] ?? 0;
+      const val = readBucketMetric(bucket, activeMetric);
       const ratioY = axisMax > 0 ? Math.min(1, Math.max(0, val / axisMax)) : 0;
       const x = ratioX * width;
       const y = padTop + (1 - ratioY) * plotH;
@@ -272,7 +401,7 @@ export default function DashboardAnalyticsSection() {
         bucket,
       };
     });
-  }, [series, activeMetric, axisMax]);
+  }, [series, activeMetric, axisMax, readBucketMetric]);
 
   const linePath = useMemo(() => buildSmoothLinePath(chartPoints), [chartPoints]);
   const areaPath = useMemo(() => {
@@ -282,7 +411,10 @@ export default function DashboardAnalyticsSection() {
     return `${linePath} L ${last.x.toFixed(2)} 250 L ${first.x.toFixed(2)} 250 Z`;
   }, [linePath, chartPoints]);
 
-  const yTicks = useMemo(() => [axisMax, Math.round(axisMax * 0.75), Math.round(axisMax * 0.5), Math.round(axisMax * 0.25), 0], [axisMax]);
+  const yTicks = useMemo(
+    () => [axisMax, Math.round(axisMax * 0.75), Math.round(axisMax * 0.5), Math.round(axisMax * 0.25), 0],
+    [axisMax],
+  );
 
   const xLabelIndices = useMemo(() => {
     const n = series.length;
@@ -322,7 +454,11 @@ export default function DashboardAnalyticsSection() {
   const updatedLabel = useMemo(() => {
     if (!data?.updatedAt) return '—';
     try {
-      return new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      return new Date(data.updatedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
     } catch {
       return '—';
     }
@@ -330,38 +466,91 @@ export default function DashboardAnalyticsSection() {
 
   const gradientId = `mickey-analytics-grad-${activeMetric}`;
 
-  const kpiCards: Array<{
-    key: KpiKey;
-    title: string;
-    textClass: string;
-    borderClass: string;
-    topRuleClass: string;
-    clickable: boolean;
-    icon: React.ComponentType<{ size?: number; className?: string }>;
-  }> = [
-    ...METRIC_CONFIGS.map((m) => ({
-      key: m.key as KpiKey,
-      title: m.shortLabel,
-      textClass: m.textClass,
-      borderClass: m.borderClass,
-      topRuleClass: m.topRuleClass,
-      clickable: true,
-      icon: m.icon,
-    })),
-    {
-      key: 'errors',
-      title: 'Errors',
-      textClass: 'text-rose-300',
-      borderClass: 'border-rose-400/35',
-      topRuleClass: 'from-rose-400/85 to-transparent',
-      clickable: false,
-      icon: AlertTriangle,
-    },
-  ];
+  // Graphical telemetry derivations (100% real Cloudflare D1 data, zero mock numbers)
+  const totalReqs = data?.totals.total_requests ?? 0;
+  const chatTotal = data?.totals.chat_messages ?? 0;
+  const tkRuns = data?.totals.toolskit_runs ?? 0;
+  const aiToolsRuns = data?.totals.ai_tools_runs ?? 0;
+  const aiLabRuns = data?.totals.ai_lab_runs ?? 0;
+  const voiceTotal = data?.totals.voice_sessions ?? 0;
+  const errorTotal = data?.totals.errors ?? 0;
+  const activeDelta = data?.metrics?.[activeMetric]?.deltaPct ?? null;
+
+  const tkBreakdown = data?.toolsKitBreakdown;
+  const tkUnique = tkBreakdown?.uniqueModules ?? 0;
+  const tkCatalog = tkBreakdown?.totalCatalogModules ?? 50;
+  const tkCoveragePct = tkCatalog > 0 ? Math.round((tkUnique / tkCatalog) * 100) : 0;
+
+  const specializedRuns = tkRuns + aiToolsRuns + aiLabRuns;
+  const suiteIntensityPct = totalReqs > 0 ? Math.round((specializedRuns / totalReqs) * 100) : 0;
+  const healthPct = totalReqs > 0 ? Math.max(0, Math.round(((totalReqs - errorTotal) / totalReqs) * 100)) : 100;
+
+  const tkCatMax = Math.max(
+    1,
+    ...TOOLSKIT_CATEGORIES.map((c) => tkBreakdown?.byCategory?.[c.key] ?? 0),
+  );
+
+  const suiteDistribution = useMemo(() => {
+    const items = [
+      {
+        key: 'chat_messages' as MetricKey,
+        label: 'Chat',
+        value: chatTotal,
+        color: '#38bdf8',
+        barClass: 'from-sky-500 to-cyan-300',
+        textClass: 'text-sky-300',
+        deltaPct: data?.metrics?.chat_messages?.deltaPct ?? null,
+      },
+      {
+        key: 'toolskit_runs' as MetricKey,
+        label: 'Tools Kit',
+        value: tkRuns,
+        color: '#00f0ff',
+        barClass: 'from-cyan-400 to-teal-300',
+        textClass: 'text-[#00f0ff]',
+        deltaPct: data?.metrics?.toolskit_runs?.deltaPct ?? null,
+      },
+      {
+        key: 'ai_tools_runs' as MetricKey,
+        label: 'AI Tools',
+        value: aiToolsRuns,
+        color: '#34d399',
+        barClass: 'from-emerald-500 to-teal-300',
+        textClass: 'text-emerald-300',
+        deltaPct: data?.metrics?.ai_tools_runs?.deltaPct ?? null,
+      },
+      {
+        key: 'ai_lab_runs' as MetricKey,
+        label: 'AI Lab',
+        value: aiLabRuns,
+        color: '#c084fc',
+        barClass: 'from-violet-500 to-fuchsia-400',
+        textClass: 'text-purple-300',
+        deltaPct: data?.metrics?.ai_lab_runs?.deltaPct ?? null,
+      },
+      {
+        key: 'voice_sessions' as MetricKey,
+        label: 'Voice',
+        value: voiceTotal,
+        color: '#fbbf24',
+        barClass: 'from-amber-500 to-yellow-300',
+        textClass: 'text-amber-300',
+        deltaPct: data?.metrics?.voice_sessions?.deltaPct ?? null,
+      },
+    ];
+    const sum = items.reduce((acc, it) => acc + it.value, 0);
+    return {
+      sum,
+      items: items.map((it) => ({
+        ...it,
+        pct: sum > 0 ? Math.round((it.value / sum) * 100) : 0,
+      })),
+    };
+  }, [chatTotal, tkRuns, aiToolsRuns, aiLabRuns, voiceTotal, data?.metrics]);
 
   return (
     <section
-      aria-label="Live Usage Analytics"
+      aria-label="Live Graphical Usage Analytics"
       className="relative rounded-2xl bg-black/15 backdrop-blur-sm border border-white/10 shadow-[0_18px_50px_rgba(0,0,0,0.45)] overflow-hidden"
     >
       {/* Top accent hairline */}
@@ -376,11 +565,11 @@ export default function DashboardAnalyticsSection() {
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-base sm:text-lg font-bold tracking-[0.12em] uppercase text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.25)]">
-                Usage Analytics
+                Graphical Analytics
               </h2>
               <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-emerald-400/45 bg-emerald-950/30 text-[9.5px] font-bold uppercase tracking-[0.16em] text-emerald-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]" />
-                Live
+                Live D1
               </span>
               <button
                 type="button"
@@ -410,7 +599,7 @@ export default function DashboardAnalyticsSection() {
                 ? `Custom window: ${appliedCustom.from} to ${appliedCustom.to}`
                 : data
                   ? `${data.from} → ${data.to} · Synced ${updatedLabel}`
-                  : 'Real-time account activity across Chat, Tools Hub, AI Lab, and Live Voice'}
+                  : 'Real-time trend curves, radial gauges, and Tools Kit domain meters from Cloudflare D1'}
             </p>
           </div>
 
@@ -554,6 +743,20 @@ export default function DashboardAnalyticsSection() {
             <span className="font-bold text-[#e2f1ff] tabular-nums">
               {data ? formatCompact(data.totals[activeMetric] ?? 0) : '—'}
             </span>
+            {activeDelta !== null && (
+              <span
+                className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border text-[9px] font-bold tabular-nums ${
+                  activeDelta > 0
+                    ? 'border-emerald-400/40 bg-emerald-950/30 text-emerald-300'
+                    : activeDelta < 0
+                      ? 'border-rose-400/40 bg-rose-950/30 text-rose-300'
+                      : 'border-white/15 bg-white/[0.03] text-zinc-300'
+                }`}
+              >
+                {activeDelta > 0 ? <TrendingUp size={9} /> : activeDelta < 0 ? <TrendingDown size={9} /> : null}
+                {activeDelta > 0 ? `+${activeDelta}%` : `${activeDelta}%`}
+              </span>
+            )}
           </div>
         </div>
 
@@ -571,7 +774,7 @@ export default function DashboardAnalyticsSection() {
           </div>
         )}
 
-        {/* Primary Interactive Chart Area */}
+        {/* Primary Interactive Smooth Trend Line / Area Chart */}
         <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
           <div className="flex gap-3">
             {/* Y-Axis Labels */}
@@ -600,7 +803,7 @@ export default function DashboardAnalyticsSection() {
                   ))}
                 </div>
 
-                {/* SVG Area + Line */}
+                {/* SVG Area + Smooth Curve */}
                 <svg
                   viewBox="0 0 1000 260"
                   preserveAspectRatio="none"
@@ -646,11 +849,11 @@ export default function DashboardAnalyticsSection() {
 
                     {/* Floating Smoked-Glass Tooltip */}
                     <div
-                      className="pointer-events-none absolute z-20 top-2 w-52 rounded-xl border border-white/15 bg-black/85 backdrop-blur-md px-3 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.7)] text-[10.5px] space-y-1.5"
+                      className="pointer-events-none absolute z-20 top-2 w-56 rounded-xl border border-white/15 bg-black/85 backdrop-blur-md px-3 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.7)] text-[10.5px] space-y-1.5"
                       style={{
                         left:
-                          activePoint.xPct > 62
-                            ? `calc(${activePoint.xPct}% - 220px)`
+                          activePoint.xPct > 60
+                            ? `calc(${activePoint.xPct}% - 234px)`
                             : `calc(${activePoint.xPct}% + 12px)`,
                       }}
                     >
@@ -664,14 +867,12 @@ export default function DashboardAnalyticsSection() {
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 pt-1 border-t border-white/10 text-[9.5px] text-zinc-300/85 tabular-nums">
-                        <span>Reqs: {activePoint.bucket.total_requests}</span>
-                        <span>Tokens: {formatCompact(activePoint.bucket.tokens_used)}</span>
-                        <span>Tools: {activePoint.bucket.tools_run}</span>
-                        <span>Lab: {activePoint.bucket.ai_lab_runs}</span>
+                        <span>Chat: {activePoint.bucket.chat_messages ?? 0}</span>
+                        <span>Tools Kit: {activePoint.bucket.toolskit_runs ?? 0}</span>
+                        <span>AI Tools: {activePoint.bucket.ai_tools_runs ?? 0}</span>
+                        <span>AI Lab: {activePoint.bucket.ai_lab_runs}</span>
                         <span>Voice: {activePoint.bucket.voice_sessions}</span>
-                        <span className={activePoint.bucket.errors > 0 ? 'text-rose-300' : 'text-zinc-400'}>
-                          Errors: {activePoint.bucket.errors}
-                        </span>
+                        <span>Tokens: {formatCompact(activePoint.bucket.tokens_used)}</span>
                       </div>
                     </div>
                   </>
@@ -688,7 +889,7 @@ export default function DashboardAnalyticsSection() {
                 ) : !hasAnyData ? (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div className="rounded-full border border-white/10 bg-black/45 backdrop-blur-sm px-3.5 py-1.5 text-[10.5px] uppercase tracking-[0.16em] text-zinc-300/85">
-                      No data recorded in this period
+                      Baseline ready · No activity recorded in this window yet
                     </div>
                   </div>
                 ) : null}
@@ -720,88 +921,207 @@ export default function DashboardAnalyticsSection() {
           </div>
         </div>
 
-        {/* Compact KPI Strip Underneath */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {kpiCards.map((card) => {
-            const Icon = card.icon;
-            const m = data?.metrics[card.key];
-            const current = m?.current ?? 0;
-            const deltaPct = m?.deltaPct ?? null;
-            const isSelected = card.clickable && activeMetric === card.key;
-            const isZeroErrors = card.key === 'errors' && current === 0;
+        {/* Rich Graphical Telemetry Suite (Replaces Redundant Plain-Number KPI Boxes) */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* Panel 1: 3 Animated Circular SVG Radial Gauges */}
+          <div className="relative rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-hidden">
+            <div
+              className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00f0ff]/80 via-emerald-400/50 to-transparent"
+              aria-hidden="true"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300">
+                <Gauge size={13} />
+                <span>Radial Performance Meters</span>
+              </div>
+              <span className="text-[9px] uppercase tracking-[0.14em] text-zinc-400">
+                {appliedCustom ? 'CUSTOM' : range.toUpperCase()}
+              </span>
+            </div>
 
-            const inner = (
-              <>
-                <div
-                  className={`h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r ${card.topRuleClass}`}
-                  aria-hidden="true"
-                />
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className={`text-[9.5px] font-bold uppercase tracking-[0.14em] truncate ${card.textClass}`}>
-                    {card.title}
-                  </span>
-                  <Icon size={13} className={`${card.textClass} shrink-0`} />
-                </div>
+            <div className="grid grid-cols-3 gap-2 py-1">
+              <RadialGauge
+                id="gauge-tk-coverage"
+                label="Kit Coverage"
+                sublabel={`${tkUnique}/${tkCatalog} modules`}
+                pct={tkCoveragePct}
+                displayValue={`${tkCoveragePct}%`}
+                strokeStart="#00f0ff"
+                strokeEnd="#38bdf8"
+                textClass="text-cyan-300"
+              />
+              <RadialGauge
+                id="gauge-suite-mix"
+                label="Suite Share"
+                sublabel={`${specializedRuns} tool/lab`}
+                pct={suiteIntensityPct}
+                displayValue={`${suiteIntensityPct}%`}
+                strokeStart="#c084fc"
+                strokeEnd="#34d399"
+                textClass="text-purple-300"
+              />
+              <RadialGauge
+                id="gauge-health"
+                label="Success Rate"
+                sublabel={totalReqs > 0 ? `${errorTotal} errors` : 'Zero errors'}
+                pct={healthPct}
+                displayValue={totalReqs > 0 ? `${healthPct}%` : 'OK'}
+                strokeStart="#00ff88"
+                strokeEnd="#22d3ee"
+                textClass="text-emerald-300"
+              />
+            </div>
 
-                <div className="mt-2 flex items-baseline justify-between gap-2">
-                  {isZeroErrors ? (
-                    <span className="text-sm font-semibold text-zinc-400">No data</span>
-                  ) : (
-                    <span className="text-lg sm:text-xl font-bold text-[#e2f1ff] tabular-nums">
-                      {formatCompact(current)}
+            <div className="text-[9.5px] text-zinc-400 border-t border-white/10 pt-2.5 flex items-center justify-between">
+              <span>Tokens processed</span>
+              <span className="font-bold text-cyan-200 tabular-nums">
+                {formatCompact(data?.totals.tokens_used ?? 0)}
+              </span>
+            </div>
+          </div>
+
+          {/* Panel 2: Tools Kit 6-Category Vertical Bar Chart */}
+          <div className="relative rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-hidden">
+            <div
+              className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-violet-400/80 via-cyan-400/50 to-transparent"
+              aria-hidden="true"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-purple-300">
+                <BarChart3 size={13} />
+                <span>Tools Kit Domains</span>
+              </div>
+              <span className="text-[9px] px-2 py-0.5 rounded-full border border-white/10 bg-black/30 text-zinc-300 uppercase tracking-[0.12em] truncate max-w-[130px]">
+                {tkBreakdown?.topTool
+                  ? `TOP: ${tkBreakdown.topTool.id}`
+                  : '50 MODULES'}
+              </span>
+            </div>
+
+            <div className="relative h-36 pt-3 flex items-end justify-between gap-2">
+              {/* Subtle horizontal guide lines */}
+              <div className="pointer-events-none absolute inset-x-0 top-3 bottom-6 flex flex-col justify-between">
+                <div className="border-t border-dashed border-white/[0.06]" />
+                <div className="border-t border-dashed border-white/[0.06]" />
+                <div className="border-t border-white/10" />
+              </div>
+
+              {TOOLSKIT_CATEGORIES.map((cat) => {
+                const count = tkBreakdown?.byCategory?.[cat.key] ?? 0;
+                const heightPct = count > 0 ? Math.max(12, Math.round((count / tkCatMax) * 100)) : 5;
+                return (
+                  <div
+                    key={cat.key}
+                    title={`${cat.label}: ${count} scans`}
+                    className="relative z-10 flex-1 flex flex-col items-center justify-end h-full gap-1.5"
+                  >
+                    <span className={`text-[9.5px] font-bold tabular-nums ${count > 0 ? cat.textClass : 'text-zinc-500'}`}>
+                      {count}
                     </span>
-                  )}
+                    <div className="w-full max-w-[26px] flex-1 flex items-end rounded-md bg-white/[0.04] border border-white/10 overflow-hidden">
+                      <div
+                        className={`w-full rounded-t-sm bg-gradient-to-t ${cat.grad} ${count > 0 ? cat.glow : 'opacity-25'} transition-all duration-500`}
+                        style={{ height: `${heightPct}%` }}
+                      />
+                    </div>
+                    <span className={`text-[8.5px] font-bold uppercase tracking-[0.1em] ${cat.textClass}`}>
+                      {cat.short}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
 
-                  {deltaPct !== null && (
-                    <span
-                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border text-[9px] font-bold tabular-nums ${
-                        deltaPct > 0
-                          ? card.key === 'errors'
-                            ? 'border-rose-400/40 bg-rose-950/30 text-rose-300'
-                            : 'border-emerald-400/40 bg-emerald-950/30 text-emerald-300'
-                          : deltaPct < 0
-                            ? card.key === 'errors'
-                              ? 'border-emerald-400/40 bg-emerald-950/30 text-emerald-300'
-                              : 'border-rose-400/40 bg-rose-950/30 text-rose-300'
-                            : 'border-white/15 bg-white/[0.03] text-zinc-300'
+            <div className="text-[9.5px] text-zinc-400 border-t border-white/10 pt-2.5 flex items-center justify-between">
+              <span>Tools Kit scans in period</span>
+              <span className="font-bold text-purple-200 tabular-nums">{tkRuns.toLocaleString()}</span>
+            </div>
+          </div>
+
+          {/* Panel 3: Proportional Suite Mix Stacked Meter */}
+          <div className="relative rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-hidden">
+            <div
+              className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00ff88]/80 via-amber-400/50 to-transparent"
+              aria-hidden="true"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-300">
+                <PieChart size={13} />
+                <span>Suite Distribution Meter</span>
+              </div>
+              <span className="text-[9px] uppercase tracking-[0.14em] text-zinc-400 tabular-nums">
+                {suiteDistribution.sum > 0 ? `${formatCompact(suiteDistribution.sum)} events` : '0 events'}
+              </span>
+            </div>
+
+            {/* Multi-Segment Stacked Bar */}
+            <div className="space-y-3">
+              <div className="h-3 w-full rounded-full bg-white/[0.05] border border-white/10 overflow-hidden flex">
+                {suiteDistribution.sum > 0 ? (
+                  suiteDistribution.items.map((item) =>
+                    item.pct > 0 ? (
+                      <div
+                        key={item.key}
+                        title={`${item.label}: ${item.value} (${item.pct}%)`}
+                        className={`h-full bg-gradient-to-r ${item.barClass} transition-all duration-500`}
+                        style={{ width: `${Math.max(4, item.pct)}%` }}
+                      />
+                    ) : null,
+                  )
+                ) : (
+                  <div className="h-full w-full bg-gradient-to-r from-white/[0.04] via-white/[0.08] to-white/[0.04]" />
+                )}
+              </div>
+
+              {/* Per-Module Visual Share Bars (Click to focus trend curve) */}
+              <div className="space-y-2">
+                {suiteDistribution.items.map((item) => {
+                  const isFocused = activeMetric === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => {
+                        setActiveMetric(item.key);
+                        setHoverIdx(null);
+                      }}
+                      className={`w-full text-left rounded-lg px-2 py-1 transition-all ${
+                        isFocused ? 'bg-white/[0.06] ring-1 ring-white/15' : 'hover:bg-white/[0.03]'
                       }`}
                     >
-                      {deltaPct > 0 ? <TrendingUp size={9} /> : deltaPct < 0 ? <TrendingDown size={9} /> : null}
-                      {deltaPct > 0 ? `+${deltaPct}%` : `${deltaPct}%`}
-                    </span>
-                  )}
-                </div>
-              </>
-            );
-
-            const baseClasses = `relative text-left rounded-xl bg-white/[0.02] backdrop-blur-[2px] border p-3.5 overflow-hidden transition-all ${
-              isSelected
-                ? `${card.borderClass} bg-white/[0.05] shadow-[0_0_20px_rgba(0,0,0,0.35)]`
-                : 'border-white/10 hover:border-white/20'
-            }`;
-
-            if (card.clickable) {
-              return (
-                <button
-                  key={card.key}
-                  type="button"
-                  onClick={() => {
-                    setActiveMetric(card.key as MetricKey);
-                    setHoverIdx(null);
-                  }}
-                  className={baseClasses}
-                >
-                  {inner}
-                </button>
-              );
-            }
-
-            return (
-              <div key={card.key} className={baseClasses}>
-                {inner}
+                      <div className="flex items-center justify-between text-[9.5px] mb-1">
+                        <span className={`font-bold uppercase tracking-[0.12em] ${item.textClass}`}>
+                          {item.label}
+                        </span>
+                        <span className="flex items-center gap-1.5 tabular-nums text-zinc-300">
+                          <span>{item.pct}%</span>
+                          {item.deltaPct !== null && (
+                            <span
+                              className={`text-[8.5px] font-bold ${
+                                item.deltaPct > 0
+                                  ? 'text-emerald-300'
+                                  : item.deltaPct < 0
+                                    ? 'text-rose-300'
+                                    : 'text-zinc-400'
+                              }`}
+                            >
+                              {item.deltaPct > 0 ? `+${item.deltaPct}%` : `${item.deltaPct}%`}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r ${item.barClass} transition-all duration-500`}
+                          style={{ width: `${item.value > 0 ? Math.max(6, item.pct) : 0}%` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-            );
-          })}
+            </div>
+          </div>
         </div>
       </div>
     </section>

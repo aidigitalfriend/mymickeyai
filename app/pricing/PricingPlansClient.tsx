@@ -16,13 +16,13 @@ import {
 import { useSubscriptions } from '@/contexts/SubscriptionContext';
 import analytics from '@/lib/analytics';
 
-type PlanKey = '1m' | '3m' | '6m' | '1y';
+type PlanKey = '1d' | '1m' | '3m' | '6m' | '1y';
 
 const PLAN_FEATURES = [
   '7-Day Free Trial included',
-  '64+ Agent Tools (OSINT, Recon, Crypto & Data)',
+  'Tools Kit (50 Cyber Defense & Audit Modules)',
+  '15 AI Tools + 8 AI Lab Experiments',
   'Unified Memory Vault across sessions',
-  'AI Lab & Media Generation Studio',
   'Full-Duplex Live Voice Calls',
   'Priority Edge Speed & Security',
 ] as const;
@@ -46,6 +46,23 @@ interface PricingPlan {
 }
 
 const PLANS: PricingPlan[] = [
+  {
+    planKey: '1d',
+    name: 'Daily Plan',
+    cycleLabel: 'Daily Billing',
+    priceDisplay: '$5',
+    unitLabel: 'USD / day',
+    effectiveNote: 'Pay-as-you-go full access · cancel anytime',
+    badge: 'FLEXIBLE DAILY',
+    ctaLabel: 'Choose $5/Day',
+    wireClass: 'from-[#ffaa00]/80 via-amber-400/40 to-transparent',
+    cycleClass: 'text-amber-400/85',
+    titleClass: 'text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.24)]',
+    badgeClass: 'border-amber-400/45 bg-amber-950/30 text-amber-300',
+    priceClass: 'text-amber-200',
+    buttonClass:
+      'border-amber-400/45 bg-amber-950/25 hover:border-amber-300 hover:text-white text-amber-100',
+  },
   {
     planKey: '1m',
     name: '1 Month Plan',
@@ -129,7 +146,7 @@ export default function PricingPlansClient() {
 
   const startCheckout = async (planKey: PlanKey, triggerId: string) => {
     setNotice('');
-    const planAmounts: Record<PlanKey, number> = { '1m': 99, '3m': 199, '6m': 249, '1y': 299 };
+    const planAmounts: Record<PlanKey, number> = { '1d': 5, '1m': 99, '3m': 199, '6m': 249, '1y': 299 };
     analytics.trackEvent('plan_click', {
       targetId: `pricing_${triggerId}`,
       elementName: triggerId === 'trial' ? 'Start 7-Day Free Trial' : `Choose ${planKey}`,
@@ -291,7 +308,7 @@ export default function PricingPlansClient() {
         </div>
       </section>
 
-      {/* 4 Subscription Plan Cards */}
+      {/* 5 Subscription Plan Cards */}
       <section aria-labelledby="plans-heading" className="space-y-5">
         <div className="flex flex-col items-center justify-center text-center gap-2">
           <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
@@ -301,14 +318,14 @@ export default function PricingPlansClient() {
             id="plans-heading"
             className="mt-1 text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-300 via-purple-300 to-emerald-300 bg-clip-text text-transparent"
           >
-            4 Flexible Subscription Plans (USD)
+            5 Flexible Subscription Plans (USD)
           </h2>
           <p className="text-[11px] text-slate-400">
-            All plans include a 7-day free trial and full workspace access
+            From our $5/day Daily Pass to annual savings — full Tools Kit, AI Tools &amp; AI Lab access
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch justify-items-center">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5 items-stretch justify-items-center">
           {PLANS.map((plan) => {
             const isBusy = activePlanLoading === plan.planKey;
             return (

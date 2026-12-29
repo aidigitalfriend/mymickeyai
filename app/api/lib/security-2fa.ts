@@ -1136,10 +1136,57 @@ interface UsageRow {
 interface AnalyticsCounters {
   total_requests: number;
   tokens_used: number;
+  chat_messages: number;
   tools_run: number;
+  toolskit_runs: number;
+  ai_tools_runs: number;
   ai_lab_runs: number;
   voice_sessions: number;
   errors: number;
+}
+
+export type ToolsKitTelemetryCategory = 'THREAT' | 'SOC' | 'APPSEC' | 'CLOUD' | 'ENDPOINT' | 'COMPLIANCE';
+
+const TOOLSKIT_ENDPOINT_CATEGORY: Record<string, ToolsKitTelemetryCategory> = {
+  'ioc-intel': 'THREAT',
+  'cve-lookup': 'THREAT',
+  'breach-check': 'THREAT',
+  'net-forensics': 'SOC',
+  'audit-trail': 'SOC',
+  'ai-analyze': 'SOC',
+  'web-audit': 'APPSEC',
+  'ssl-monitor': 'APPSEC',
+  'email-auth': 'CLOUD',
+  'dns-firewall': 'CLOUD',
+  'ip-intel': 'CLOUD',
+  shodan: 'ENDPOINT',
+  'osv-scan': 'ENDPOINT',
+};
+
+export function parseToolsKitAction(actionName: string): {
+  isToolsKit: boolean;
+  category: ToolsKitTelemetryCategory | null;
+  moduleId: string | null;
+} {
+  const raw = String(actionName || '').trim();
+  if (!raw.toLowerCase().startsWith('toolskit:')) {
+    return { isToolsKit: false, category: null, moduleId: null };
+  }
+  const rest = raw.slice('toolskit:'.length);
+  const parts = rest.split(':').filter(Boolean);
+  if (parts.length >= 2) {
+    const maybeCat = parts[0].toUpperCase() as ToolsKitTelemetryCategory;
+    const validCats: ToolsKitTelemetryCategory[] = ['THREAT', 'SOC', 'APPSEC', 'CLOUD', 'ENDPOINT', 'COMPLIANCE'];
+    if (validCats.includes(maybeCat)) {
+      return { isToolsKit: true, category: maybeCat, moduleId: parts[1].toLowerCase() };
+    }
+  }
+  const slug = (parts[0] || '').toLowerCase();
+  return {
+    isToolsKit: true,
+    category: TOOLSKIT_ENDPOINT_CATEGORY[slug] || 'THREAT',
+    moduleId: slug || null,
+  };
 }
 
 interface AnalyticsBucket extends AnalyticsCounters {
@@ -1154,7 +1201,10 @@ function emptyAnalyticsCounters(): AnalyticsCounters {
   return {
     total_requests: 0,
     tokens_used: 0,
+    chat_messages: 0,
     tools_run: 0,
+    toolskit_runs: 0,
+    ai_tools_runs: 0,
     ai_lab_runs: 0,
     voice_sessions: 0,
     errors: 0,
@@ -1270,9 +1320,18 @@ function addRowToCounters(target: AnalyticsCounters, row: UsageRow): void {
   target.total_requests += 1;
   const tok = Number(row.tokens_used || 0);
   if (Number.isFinite(tok) && tok > 0) target.tokens_used += Math.round(tok);
-  if (cat === 'tool') target.tools_run += 1;
-  else if (cat === 'lab') target.ai_lab_runs += 1;
-  else if (cat === 'voice') target.voice_sessions += 1;
+  if (cat === 'chat') {
+    target.chat_messages += 1;
+  } else if (cat === 'tool') {
+    target.tools_run += 1;
+    const tk = parseToolsKitAction(row.action_name);
+    if (tk.isToolsKit) target.toolskit_runs += 1;
+    else target.ai_tools_runs += 1;
+  } else if (cat === 'lab') {
+    target.ai_lab_runs += 1;
+  } else if (cat === 'voice') {
+    target.voice_sessions += 1;
+  }
   if (row.status === 'error') target.errors += 1;
 }
 
@@ -1443,52 +1502,91 @@ export async function handleGetUserUsage(request: Request, env: EnvMap): Promise
     const cut7 = nowMs - 7 * 24 * 60 * 60 * 1000;
     const cut30 = nowMs - 30 * 24 * 60 * 60 * 1000;
 
-    const emptyBucket = () => ({ chat: 0, tool: 0, lab: 0, voice: 0, total: 0 });
+    const emptyBucket = () => ({ chat: 0, tool: 0, toolskit: 0, aiTools: 0, lab: 0, voice: 0, total: 0 });
     const totals = emptyBucket();
     const last7Days = emptyBucket();
     const last30Days = emptyBucket();
 
-    const dayMap = new Map<string, { date: string; chat: number; tool: number; lab: number; voice: number; total: number }>();
+    const dayMap = new Map<string, { date: string; chat: number; tool: number; toolskit: number; aiTools: number; lab: number; voice: number; total: number }>();
     for (let i = 6; i >= 0; i--) {
       const d = new Date(nowMs - i * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      dayMap.set(d, { date: d, chat: 0, tool: 0, lab: 0, voice: 0, total: 0 });
+      dayMap.set(d, { date: d, chat: 0, tool: 0, toolskit: 0, aiTools: 0, lab: 0, voice: 0, total: 0 });
     }
 
     for (const r of summaryRows) {
       const cat = r.category as UsageCategory;
       if (cat !== 'chat' && cat !== 'tool' && cat !== 'lab' && cat !== 'voice') continue;
+      const isTk = cat === 'tool' && parseToolsKitAction(r.action_name).isToolsKit;
       totals[cat]++;
+      if (cat === 'tool') {
+        if (isTk) totals.toolskit++;
+        else totals.aiTools++;
+      }
       totals.total++;
 
       const ts = Date.parse(r.created_at || '');
       if (Number.isFinite(ts)) {
         if (ts >= cut30) {
           last30Days[cat]++;
+          if (cat === 'tool') {
+            if (isTk) last30Days.toolskit++;
+            else last30Days.aiTools++;
+          }
           last30Days.total++;
         }
         if (ts >= cut7) {
           last7Days[cat]++;
+          if (cat === 'tool') {
+            if (isTk) last7Days.toolskit++;
+            else last7Days.aiTools++;
+          }
           last7Days.total++;
           const dayKey = new Date(ts).toISOString().slice(0, 10);
           const slot = dayMap.get(dayKey);
           if (slot) {
             slot[cat]++;
+            if (cat === 'tool') {
+              if (isTk) slot.toolskit++;
+              else slot.aiTools++;
+            }
             slot.total++;
           }
         }
       }
     }
 
-    // 2. Interactive Analytics aggregation (current vs previous period + time-series buckets)
+    // 2. Interactive Analytics aggregation (current vs previous period + time-series buckets + Tools Kit category breakdown)
     const currentTotals = emptyAnalyticsCounters();
     const previousTotals = emptyAnalyticsCounters();
     const { buckets, indexByKey } = buildAnalyticsBuckets(startMs, endMs, granularity);
+    const tkByCategory: Record<ToolsKitTelemetryCategory, number> = {
+      THREAT: 0,
+      SOC: 0,
+      APPSEC: 0,
+      CLOUD: 0,
+      ENDPOINT: 0,
+      COMPLIANCE: 0,
+    };
+    const tkModuleCounts = new Map<string, { count: number; category: ToolsKitTelemetryCategory }>();
 
     for (const row of windowRows) {
       const ts = Date.parse(row.created_at || '');
       if (!Number.isFinite(ts)) continue;
       if (ts >= startMs && ts <= endMs) {
         addRowToCounters(currentTotals, row);
+        if (row.category === 'tool') {
+          const tk = parseToolsKitAction(row.action_name);
+          if (tk.isToolsKit && tk.category) {
+            tkByCategory[tk.category] += 1;
+            if (tk.moduleId) {
+              const prev = tkModuleCounts.get(tk.moduleId);
+              tkModuleCounts.set(tk.moduleId, {
+                count: (prev?.count || 0) + 1,
+                category: tk.category,
+              });
+            }
+          }
+        }
         const d = new Date(ts);
         const key =
           granularity === 'hour'
@@ -1505,11 +1603,23 @@ export async function handleGetUserUsage(request: Request, env: EnvMap): Promise
       }
     }
 
+    let topTool: { id: string; category: ToolsKitTelemetryCategory; count: number } | null = null;
+    for (const [id, info] of tkModuleCounts.entries()) {
+      if (!topTool || info.count > topTool.count) {
+        topTool = { id, category: info.category, count: info.count };
+      }
+    }
+
     const metrics = {
       total_requests: {
         current: currentTotals.total_requests,
         previous: previousTotals.total_requests,
         deltaPct: computeDeltaPct(currentTotals.total_requests, previousTotals.total_requests),
+      },
+      chat_messages: {
+        current: currentTotals.chat_messages,
+        previous: previousTotals.chat_messages,
+        deltaPct: computeDeltaPct(currentTotals.chat_messages, previousTotals.chat_messages),
       },
       tokens_used: {
         current: currentTotals.tokens_used,
@@ -1520,6 +1630,16 @@ export async function handleGetUserUsage(request: Request, env: EnvMap): Promise
         current: currentTotals.tools_run,
         previous: previousTotals.tools_run,
         deltaPct: computeDeltaPct(currentTotals.tools_run, previousTotals.tools_run),
+      },
+      toolskit_runs: {
+        current: currentTotals.toolskit_runs,
+        previous: previousTotals.toolskit_runs,
+        deltaPct: computeDeltaPct(currentTotals.toolskit_runs, previousTotals.toolskit_runs),
+      },
+      ai_tools_runs: {
+        current: currentTotals.ai_tools_runs,
+        previous: previousTotals.ai_tools_runs,
+        deltaPct: computeDeltaPct(currentTotals.ai_tools_runs, previousTotals.ai_tools_runs),
       },
       ai_lab_runs: {
         current: currentTotals.ai_lab_runs,
@@ -1557,6 +1677,13 @@ export async function handleGetUserUsage(request: Request, env: EnvMap): Promise
         totals: currentTotals,
         previousTotals,
         metrics,
+        toolsKitBreakdown: {
+          total: currentTotals.toolskit_runs,
+          uniqueModules: tkModuleCounts.size,
+          totalCatalogModules: 50,
+          byCategory: tkByCategory,
+          topTool,
+        },
         series: buckets,
       },
     });

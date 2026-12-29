@@ -19,6 +19,7 @@ import {
   FlaskConical,
   KeyRound,
   Laptop,
+  Layers,
   Loader2,
   Lock,
   LogOut,
@@ -74,6 +75,8 @@ interface InvoiceItem {
 interface UsageBucket {
   chat: number;
   tool: number;
+  toolskit?: number;
+  aiTools?: number;
   lab: number;
   voice: number;
   total: number;
@@ -83,7 +86,16 @@ interface UsageData {
   totals: UsageBucket;
   last7Days: UsageBucket;
   last30Days: UsageBucket;
-  dailySeries: Array<{ date: string; chat: number; tool: number; lab: number; voice: number; total: number }>;
+  dailySeries: Array<{
+    date: string;
+    chat: number;
+    tool: number;
+    toolskit?: number;
+    aiTools?: number;
+    lab: number;
+    voice: number;
+    total: number;
+  }>;
   recent: Array<{ category: string; actionName: string; createdAt: string }>;
 }
 
@@ -715,14 +727,14 @@ export default function DashboardPage() {
               {activeTab === 'overview' && (
                 <div className="space-y-6">
                   {/* Summary Metrics */}
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
                     <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 overflow-hidden">
                       <div className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00f0ff]/80 to-transparent" />
                       <div className="flex items-center justify-between text-cyan-300">
                         <span className="text-[10px] font-bold uppercase tracking-[0.18em]">Chats</span>
                         <MessageSquare size={15} />
                       </div>
-                      <div className="mt-2 text-2xl sm:text-3xl font-bold text-[#e2f1ff]">
+                      <div className="mt-2 text-2xl sm:text-3xl font-bold text-[#e2f1ff] tabular-nums">
                         {usage?.totals.chat ?? 0}
                       </div>
                       <div className="mt-1 text-[10px] text-slate-400">
@@ -731,16 +743,30 @@ export default function DashboardPage() {
                     </div>
 
                     <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 overflow-hidden">
-                      <div className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00ff88]/80 to-transparent" />
-                      <div className="flex items-center justify-between text-emerald-300">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.18em]">Tools Run</span>
-                        <Wrench size={15} />
+                      <div className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-sky-400/85 to-transparent" />
+                      <div className="flex items-center justify-between text-sky-300">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.18em]">Tools Kit</span>
+                        <Layers size={15} />
                       </div>
-                      <div className="mt-2 text-2xl sm:text-3xl font-bold text-[#e2f1ff]">
-                        {usage?.totals.tool ?? 0}
+                      <div className="mt-2 text-2xl sm:text-3xl font-bold text-[#e2f1ff] tabular-nums">
+                        {usage?.totals.toolskit ?? 0}
                       </div>
                       <div className="mt-1 text-[10px] text-slate-400">
-                        {usage?.last7Days.tool ?? 0} last 7d · {usage?.last30Days.tool ?? 0} last 30d
+                        50 modules · {usage?.last7Days.toolskit ?? 0} last 7d
+                      </div>
+                    </div>
+
+                    <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 overflow-hidden">
+                      <div className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#00ff88]/80 to-transparent" />
+                      <div className="flex items-center justify-between text-emerald-300">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.18em]">AI Tools</span>
+                        <Wrench size={15} />
+                      </div>
+                      <div className="mt-2 text-2xl sm:text-3xl font-bold text-[#e2f1ff] tabular-nums">
+                        {usage?.totals.aiTools ?? usage?.totals.tool ?? 0}
+                      </div>
+                      <div className="mt-1 text-[10px] text-slate-400">
+                        15 diagnostics · {usage?.last7Days.aiTools ?? usage?.last7Days.tool ?? 0} last 7d
                       </div>
                     </div>
 
@@ -750,21 +776,21 @@ export default function DashboardPage() {
                         <span className="text-[10px] font-bold uppercase tracking-[0.18em]">AI Lab</span>
                         <FlaskConical size={15} />
                       </div>
-                      <div className="mt-2 text-2xl sm:text-3xl font-bold text-[#e2f1ff]">
+                      <div className="mt-2 text-2xl sm:text-3xl font-bold text-[#e2f1ff] tabular-nums">
                         {usage?.totals.lab ?? 0}
                       </div>
                       <div className="mt-1 text-[10px] text-slate-400">
-                        {usage?.last7Days.lab ?? 0} last 7d · {usage?.last30Days.lab ?? 0} last 30d
+                        8 experiments · {usage?.last7Days.lab ?? 0} last 7d
                       </div>
                     </div>
 
-                    <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 overflow-hidden">
+                    <div className="relative rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 overflow-hidden col-span-2 sm:col-span-1">
                       <div className="h-[1px] w-full absolute top-0 left-0 bg-gradient-to-r from-[#ffaa00]/80 to-transparent" />
                       <div className="flex items-center justify-between text-amber-300">
                         <span className="text-[10px] font-bold uppercase tracking-[0.18em]">Voice</span>
                         <Mic size={15} />
                       </div>
-                      <div className="mt-2 text-2xl sm:text-3xl font-bold text-[#e2f1ff]">
+                      <div className="mt-2 text-2xl sm:text-3xl font-bold text-[#e2f1ff] tabular-nums">
                         {usage?.totals.voice ?? 0}
                       </div>
                       <div className="mt-1 text-[10px] text-slate-400">
@@ -848,13 +874,23 @@ export default function DashboardPage() {
                           <span>Open Chat App</span>
                           <ArrowRight size={14} />
                         </Link>
+                        <Link
+                          href="/mint?panel=toolskit"
+                          className="inline-flex items-center justify-between px-3.5 py-2 rounded-xl border border-sky-400/40 bg-[#041422] hover:border-sky-300 text-[11px] font-bold text-sky-200 hover:text-white transition-all"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Layers size={12} />
+                            Tools Kit (50 Modules)
+                          </span>
+                          <ArrowRight size={12} />
+                        </Link>
                         <div className="grid grid-cols-2 gap-2">
                           <Link
                             href="/mint?panel=tools"
                             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-400/35 bg-[#03140c] hover:border-emerald-300 text-[11px] font-bold text-emerald-200 transition-all"
                           >
                             <Wrench size={12} />
-                            Tools Hub
+                            AI Tools
                           </Link>
                           <Link
                             href="/mint?panel=lab"
@@ -919,6 +955,50 @@ export default function DashboardPage() {
                           <span>Manage Payment Method</span>
                         </button>
                       </div>
+                    </div>
+                  </section>
+
+                  {/* Available Plans & Included Suite Strip */}
+                  <section className="rounded-2xl bg-black/15 backdrop-blur-[2px] border border-white/10 p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-300">
+                        AVAILABLE PLANS &amp; INCLUDED WORKSPACE SUITE
+                      </span>
+                      <Link href="/pricing" className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-300 hover:text-white">
+                        Compare All Plans →
+                      </Link>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
+                      {[
+                        { label: 'Daily Pass', price: '$5 / day', tone: 'border-amber-400/35 text-amber-300' },
+                        { label: '1 Month', price: '$99 / mo', tone: 'border-cyan-400/30 text-cyan-300' },
+                        { label: '3 Months', price: '$199 / 3m', tone: 'border-violet-400/30 text-purple-300' },
+                        { label: '6 Months', price: '$249 / 6m', tone: 'border-emerald-400/30 text-emerald-300' },
+                        { label: '1 Year', price: '$299 / yr', tone: 'border-cyan-400/45 text-cyan-200' },
+                      ].map((p) => (
+                        <Link
+                          key={p.label}
+                          href="/pricing"
+                          className={`rounded-xl border bg-black/25 px-3 py-2.5 hover:bg-white/[0.04] transition-all ${p.tone}`}
+                        >
+                          <div className="text-[9.5px] uppercase tracking-[0.14em] text-slate-400">{p.label}</div>
+                          <div className="text-xs font-bold mt-0.5 tabular-nums">{p.price}</div>
+                        </Link>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[10px] text-slate-300">
+                      <span className="px-2 py-0.5 rounded-md border border-sky-400/30 bg-sky-950/25 text-sky-200">
+                        Tools Kit · 50 Modules
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md border border-emerald-400/30 bg-emerald-950/25 text-emerald-200">
+                        AI Tools · 15 Diagnostics
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md border border-violet-400/30 bg-violet-950/25 text-violet-200">
+                        AI Lab · 8 Experiments
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md border border-amber-400/30 bg-amber-950/25 text-amber-200">
+                        Live Voice &amp; Memory Vault
+                      </span>
                     </div>
                   </section>
 

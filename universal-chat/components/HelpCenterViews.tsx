@@ -1677,6 +1677,40 @@ interface ProbeLogEntry {
   event: string;
 }
 
+type ToolsKitCategoryKey = 'THREAT' | 'SOC' | 'APPSEC' | 'CLOUD' | 'ENDPOINT' | 'COMPLIANCE';
+
+interface D1SuiteTelemetry {
+  source: string;
+  scope: 'account' | 'platform';
+  toolsKit: {
+    total: number;
+    uniqueModules: number;
+    totalCatalogModules: number;
+    byCategory: Record<ToolsKitCategoryKey, number>;
+    topTool: { id: string; category: ToolsKitCategoryKey; count: number } | null;
+  };
+  aiTools: { total: number };
+  aiLab: { total: number };
+  chat: { total: number };
+  voice: { total: number };
+  securityEvents: number;
+  totalLogged: number;
+}
+
+const TOOLSKIT_CATEGORY_META: Array<{
+  key: ToolsKitCategoryKey;
+  label: string;
+  barClass: string;
+  textClass: string;
+}> = [
+  { key: 'THREAT', label: 'THREAT', barClass: 'from-rose-500 to-orange-400', textClass: 'text-rose-300' },
+  { key: 'SOC', label: 'SOC', barClass: 'from-cyan-500 to-sky-300', textClass: 'text-cyan-300' },
+  { key: 'APPSEC', label: 'APPSEC', barClass: 'from-violet-500 to-fuchsia-400', textClass: 'text-violet-300' },
+  { key: 'CLOUD', label: 'CLOUD', barClass: 'from-emerald-500 to-teal-300', textClass: 'text-emerald-300' },
+  { key: 'ENDPOINT', label: 'ENDPOINT', barClass: 'from-amber-500 to-yellow-300', textClass: 'text-amber-300' },
+  { key: 'COMPLIANCE', label: 'COMPLIANCE', barClass: 'from-indigo-400 to-cyan-300', textClass: 'text-indigo-300' },
+];
+
 interface LiveStatusResponse {
   success?: boolean;
   status?: string;
@@ -1688,6 +1722,7 @@ interface LiveStatusResponse {
     errorRate?: number;
     totalRequests?: number;
   };
+  d1Telemetry?: D1SuiteTelemetry;
   newRelic?: {
     configured: boolean;
     status: 'LIVE' | 'MISSING_ENV' | 'UNAVAILABLE';
@@ -1734,7 +1769,7 @@ export const StatsView: React.FC = () => {
     try {
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), 8000);
-      const res = await fetch('/api/stats', { signal: controller.signal, cache: 'no-store' });
+      const res = await fetch('/api/stats', { signal: controller.signal, credentials: 'include', cache: 'no-store' });
       window.clearTimeout(timer);
       const rtt = Math.max(0, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0));
       setProbeRttMs(rtt);
@@ -1788,6 +1823,13 @@ export const StatsView: React.FC = () => {
   const avgMs = reachable ? Number(statusData?.metrics?.avgResponseMs ?? 0) : null;
 
   const filteredLogs = logFilter === 'ALL' ? sessionLogs : sessionLogs.filter((l) => l.level === logFilter);
+
+  const d1 = statusData?.d1Telemetry;
+  const tkTotal = d1?.toolsKit?.total ?? 0;
+  const tkCatMax = Math.max(
+    1,
+    ...TOOLSKIT_CATEGORY_META.map((c) => d1?.toolsKit?.byCategory?.[c.key] ?? 0)
+  );
 
   return (
     <div className="space-y-5">
@@ -1908,6 +1950,132 @@ export const StatsView: React.FC = () => {
             </div>
           );
         })}
+      </div>
+
+      {/* Live Cloudflare D1 Suite Telemetry (Tools Kit, AI Tools, AI Lab, Chat & Voice) */}
+      <div className="relative rounded-xl bg-black/15 backdrop-blur-[2px] border border-cyan-400/25 p-5 space-y-4 shadow-[0_14px_42px_rgba(0,0,0,0.45)]">
+        <span className="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-[#00f0ff]/80" />
+        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-[#00ff88]/70" />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
+          <div>
+            <div className="flex items-center gap-2">
+              <Layers size={14} className="text-[#00f0ff]" />
+              <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-300">
+                Live Suite Telemetry
+              </h3>
+            </div>
+            <p className="text-[10px] text-zinc-300/80 mt-0.5">
+              Real-time Cloudflare D1 usage counts across Tools Kit (50 modules), AI Tools, AI Lab &amp; Chat/Voice
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 text-[8.5px] px-2.5 py-0.5 rounded-full border border-emerald-400/45 bg-[#03120c] text-[#00ff88] font-bold uppercase tracking-[0.16em]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#00ff88] hc-motion animate-pulse" />
+              {d1?.scope === 'account' ? 'ACCOUNT D1' : 'LIVE D1'}
+            </span>
+            <span className="text-[9px] px-2.5 py-0.5 rounded-full border border-white/15 bg-black/30 text-zinc-300 font-bold uppercase tracking-[0.14em] tabular-nums">
+              TOTAL LOGGED: {(d1?.totalLogged ?? 0).toLocaleString()}
+            </span>
+          </div>
+        </div>
+
+        {/* Suite KPI Breakdown */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-lg bg-black/25 border border-cyan-400/30 p-3.5 space-y-1.5">
+            <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.16em] font-bold text-cyan-300">
+              <span>Tools Kit</span>
+              <Layers size={13} />
+            </div>
+            <div className="text-xl font-bold text-[#e2f1ff] tabular-nums">
+              {tkTotal.toLocaleString()}
+            </div>
+            <div className="text-[9.5px] text-zinc-400 tabular-nums">
+              {d1?.toolsKit?.uniqueModules ?? 0} / {d1?.toolsKit?.totalCatalogModules ?? 50} modules active
+            </div>
+            {d1?.toolsKit?.topTool ? (
+              <div className="pt-1 text-[9px] text-cyan-300/90 truncate">
+                Top: <span className="font-bold uppercase">{d1.toolsKit.topTool.id}</span> ({d1.toolsKit.topTool.count})
+              </div>
+            ) : (
+              <div className="pt-1 text-[9px] text-zinc-500">Run any module to track</div>
+            )}
+          </div>
+
+          <div className="rounded-lg bg-black/25 border border-violet-400/30 p-3.5 space-y-1.5">
+            <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.16em] font-bold text-violet-300">
+              <span>AI Tools</span>
+              <Wrench size={13} />
+            </div>
+            <div className="text-xl font-bold text-[#e2f1ff] tabular-nums">
+              {(d1?.aiTools?.total ?? 0).toLocaleString()}
+            </div>
+            <div className="text-[9.5px] text-zinc-400">15 live diagnostic tools</div>
+            <div className="pt-1 text-[9px] text-violet-300/80">Network · OSINT · Utility</div>
+          </div>
+
+          <div className="rounded-lg bg-black/25 border border-amber-400/30 p-3.5 space-y-1.5">
+            <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.16em] font-bold text-amber-300">
+              <span>AI Lab</span>
+              <FlaskConical size={13} />
+            </div>
+            <div className="text-xl font-bold text-[#e2f1ff] tabular-nums">
+              {(d1?.aiLab?.total ?? 0).toLocaleString()}
+            </div>
+            <div className="text-[9.5px] text-zinc-400">8 interactive experiments</div>
+            <div className="pt-1 text-[9px] text-amber-300/80">Creative · Arena · Mind</div>
+          </div>
+
+          <div className="rounded-lg bg-black/25 border border-emerald-400/30 p-3.5 space-y-1.5">
+            <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.16em] font-bold text-emerald-300">
+              <span>Chat &amp; Voice</span>
+              <MessageSquare size={13} />
+            </div>
+            <div className="text-xl font-bold text-[#e2f1ff] tabular-nums">
+              {((d1?.chat?.total ?? 0) + (d1?.voice?.total ?? 0)).toLocaleString()}
+            </div>
+            <div className="text-[9.5px] text-zinc-400 tabular-nums">
+              {(d1?.chat?.total ?? 0).toLocaleString()} chats · {(d1?.voice?.total ?? 0).toLocaleString()} voice
+            </div>
+            <div className="pt-1 text-[9px] text-emerald-300/80 tabular-nums">
+              {(d1?.securityEvents ?? 0).toLocaleString()} security logs
+            </div>
+          </div>
+        </div>
+
+        {/* Tools Kit 6-Category Distribution Bars */}
+        <div className="rounded-lg bg-black/25 border border-white/10 p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-[9.5px] uppercase tracking-[0.16em]">
+            <span className="font-bold text-cyan-300">Tools Kit Category Breakdown (6 Domains)</span>
+            <span className="text-zinc-400 tabular-nums">
+              {tkTotal > 0 ? `${tkTotal.toLocaleString()} total scans` : 'Awaiting live scans'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2.5">
+            {TOOLSKIT_CATEGORY_META.map((cat) => {
+              const count = d1?.toolsKit?.byCategory?.[cat.key] ?? 0;
+              const pct = tkTotal > 0 ? Math.round((count / tkTotal) * 100) : 0;
+              const widthPct = count > 0 ? Math.max(8, Math.round((count / tkCatMax) * 100)) : 0;
+              return (
+                <div key={cat.key} className="space-y-1">
+                  <div className="flex items-center justify-between text-[9.5px] tabular-nums">
+                    <span className={`font-bold tracking-[0.14em] ${cat.textClass}`}>{cat.label}</span>
+                    <span className="text-zinc-300">
+                      {count.toLocaleString()}{' '}
+                      <span className="text-zinc-500">({pct}%)</span>
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden border border-white/5">
+                    <div
+                      className={`h-full rounded-full bg-gradient-to-r ${cat.barClass} transition-all duration-500`}
+                      style={{ width: `${widthPct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Mickey AI Engine Tier Status */}

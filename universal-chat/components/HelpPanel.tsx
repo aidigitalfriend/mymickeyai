@@ -148,7 +148,7 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
     }
   }, [isOpen, activeView, renderedView, closeOverlayView]);
 
-  // Support deep-link opening of Tools Hub or AI Lab from /dashboard
+  // Support deep-link opening of Tools Hub, Tools Kit, or AI Lab from /dashboard (?panel=... or event)
   useEffect(() => {
     const handler = (event: Event) => {
       const view = (event as CustomEvent<{ view?: HelpViewId }>).detail?.view;
@@ -157,6 +157,12 @@ const HelpPanel: React.FC<HelpPanelProps> = ({ isOpen, onClose, userEmail, userI
       }
     };
     window.addEventListener('mickey:open-help-view', handler);
+
+    const panelParam = new URLSearchParams(window.location.search).get('panel')?.toLowerCase();
+    if (panelParam === 'tools' || panelParam === 'toolskit' || panelParam === 'lab') {
+      openView(panelParam);
+    }
+
     return () => window.removeEventListener('mickey:open-help-view', handler);
   }, [openView]);
 
