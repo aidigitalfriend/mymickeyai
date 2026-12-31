@@ -63,6 +63,7 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
     prevChars: streamChars,
     activityKind,
     velocity: 0, // smoothed normalized intensity [0 .. 1.35]
+    charRateCps: 0, // exponential moving average of visible chars/sec
     lastCharChangeMs: 0,
   });
 
@@ -71,10 +72,17 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
     const state = liveRef.current;
     const delta = Math.max(0, streamChars - state.prevChars);
     if (delta > 0) {
-      // Genuine token arrival burst boosts ECG amplitude & speed
-      const burst = Math.min(1.35, 0.45 + Math.log1p(delta) * 0.24);
-      state.velocity = Math.max(state.velocity, burst);
+      const elapsedSec = state.lastCharChangeMs > 0
+        ? Math.max(0.016, Math.min(1.0, (now - state.lastCharChangeMs) / 1000))
+        : 0.05;
+      const instantCps = delta / elapsedSec;
+      state.charRateCps = state.charRateCps * 0.65 + instantCps * 0.35;
+      // Scale ECG amplitude directly to real visible output rate (slow prose -> moderate, fast code -> tall spikes)
+      const rateBoost = Math.min(1.32, 0.58 + Math.log1p(state.charRateCps / 18) * 0.28);
+      state.velocity = Math.max(state.velocity, rateBoost);
       state.lastCharChangeMs = now;
+    } else if (!isActive) {
+      state.charRateCps = 0;
     }
     state.prevChars = streamChars;
     state.streamChars = streamChars;
@@ -160,28 +168,40 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
       lastTime = now;
 
       const state = liveRef.current;
-      const recentlyStreamed = now - state.lastCharChangeMs < 480;
+      const msSinceChar = state.lastCharChangeMs > 0 ? now - state.lastCharChangeMs : Infinity;
+      const activelyTypingVisible = msSinceChar < 360;
 
-      // Target energy: 0 when completely idle; scales dynamically with token velocity & work type
-      let targetEnergy = 0;
-      if (state.isActive || recentlyStreamed) {
-        const modeFloor =
-          state.activityKind === 'image'
-            ? 0.92
-            : state.activityKind === 'code'
-              ? 0.85
-              : state.activityKind === 'tool'
-                ? 0.78
-                : state.activityKind === 'voice'
-                  ? 0.72
-                  : 0.62;
-        targetEnergy = Math.max(modeFloor, state.velocity);
+      // Decay smoothed char rate gently when pauses happen between chunks
+      if (msSinceChar > 140) {
+        state.charRateCps *= Math.max(0, 1 - dt * 3.8);
       }
 
-      // Smooth attack / gentle hospital-monitor decay back to calm flatline
-      const lerpRate = targetEnergy > state.velocity ? 11.0 : 3.2;
+      // Target energy:
+      // - 0 when completely idle (returns smoothly to calm flatline ONLY after final token renders)
+      // - Alive thinking floor while waiting on upstream/tools
+      // - Rate-driven vigorous ECG spikes while visible words/code are actively streaming
+      let targetEnergy = 0;
+      if (state.isActive) {
+        const waitingFloor =
+          state.activityKind === 'image'
+            ? 0.88
+            : state.activityKind === 'voice'
+              ? 0.72
+              : state.activityKind === 'tool'
+                ? 0.56
+                : 0.46;
+        const rateEnergy = activelyTypingVisible
+          ? Math.min(1.32, 0.64 + Math.log1p(state.charRateCps / 22) * 0.26 + (state.activityKind === 'code' ? 0.12 : 0))
+          : 0;
+        targetEnergy = Math.max(waitingFloor, rateEnergy);
+      } else if (activelyTypingVisible && msSinceChar < 180) {
+        targetEnergy = Math.min(0.65, state.velocity * 0.75);
+      }
+
+      // Smooth attack when tokens surge; clean hospital-monitor decay to flatline on completion
+      const lerpRate = targetEnergy > state.velocity ? 12.0 : state.isActive ? 4.2 : 4.8;
       state.velocity += (targetEnergy - state.velocity) * Math.min(1, dt * lerpRate);
-      if (!state.isActive && !recentlyStreamed && state.velocity < 0.012) {
+      if (!state.isActive && !activelyTypingVisible && state.velocity < 0.012) {
         state.velocity = 0;
       }
 
@@ -319,6 +339,8 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
         data-ecg-velocity-bar="true"
         data-ecg-compact="true"
         data-ecg-active={isActive ? 'true' : 'false'}
+        data-ecg-chars={streamChars}
+        data-ecg-kind={activityKind}
         aria-label={isActive ? 'AI generation waveform active' : 'AI generation waveform idle'}
         className="relative w-full h-[18px] rounded bg-[#02060c]/85 overflow-hidden select-none"
       >

@@ -553,6 +553,7 @@ interface AssistantSegmentedBlocksProps {
   animateReveal: boolean;
   components: Components;
   onRevealTick?: () => void;
+  onRevealProgress?: (msgId: string, revealed: number, total: number, isTyping: boolean, inCode: boolean) => void;
   onCopy: (id: string, value: string) => void;
   onLightbox: (src: string) => void;
   onCopyImage: (src: string) => void;
@@ -566,6 +567,7 @@ const AssistantSegmentedBlocks: React.FC<AssistantSegmentedBlocksProps> = React.
   animateReveal,
   components,
   onRevealTick,
+  onRevealProgress,
   onCopy,
   onLightbox,
   onCopyImage,
@@ -576,8 +578,10 @@ const AssistantSegmentedBlocks: React.FC<AssistantSegmentedBlocksProps> = React.
   const revealedLenRef = useRef<number>(animateReveal ? 0 : text.length);
   const targetTextRef = useRef<string>(text);
   const onRevealTickRef = useRef(onRevealTick);
+  const onRevealProgressRef = useRef(onRevealProgress);
   targetTextRef.current = text;
   onRevealTickRef.current = onRevealTick;
+  onRevealProgressRef.current = onRevealProgress;
 
   useEffect(() => {
     if (!animateReveal) {
@@ -600,7 +604,7 @@ const AssistantSegmentedBlocks: React.FC<AssistantSegmentedBlocksProps> = React.
 
     let rafId: number | null = null;
     let lastTick = performance.now();
-    const STEP_INTERVAL_MS = 16;
+    const STEP_INTERVAL_MS = 22;
 
     const step = (now: number) => {
       const target = targetTextRef.current;
@@ -613,23 +617,27 @@ const AssistantSegmentedBlocks: React.FC<AssistantSegmentedBlocksProps> = React.
       if (now - lastTick >= STEP_INTERVAL_MS) {
         lastTick = now;
         const remaining = target.length - cur;
+        // Smooth word/token cadence: crisp readable typing for both live SSE chunks & burst blocks
         const advance =
-          remaining <= 28
+          remaining <= 18
             ? 2
-            : remaining <= 96
+            : remaining <= 80
               ? 4
               : remaining <= 260
-                ? 8
-                : remaining <= 680
-                  ? 16
-                  : Math.min(44, Math.ceil(remaining / 26));
+                ? 7
+                : remaining <= 820
+                  ? 11
+                  : remaining <= 2200
+                    ? 15
+                    : Math.min(24, Math.ceil(remaining / 135));
 
         let next = Math.min(target.length, cur + advance);
 
-        if (next < target.length && remaining > 12) {
-          const lookAhead = target.slice(next, Math.min(target.length, next + 4));
-          const boundaryOffset = lookAhead.search(/[\s\n]/);
-          if (boundaryOffset > 0 && boundaryOffset <= 3) {
+        // Snap cleanly to nearby word / punctuation / newline boundary
+        if (next < target.length && remaining > 8) {
+          const lookAhead = target.slice(next, Math.min(target.length, next + 5));
+          const boundaryOffset = lookAhead.search(/[\s\n.,;()[\]{}]/);
+          if (boundaryOffset > 0 && boundaryOffset <= 4) {
             next += boundaryOffset + 1;
           }
         }
@@ -662,6 +670,20 @@ const AssistantSegmentedBlocks: React.FC<AssistantSegmentedBlocksProps> = React.
   const visibleText = animateReveal ? text.slice(0, revealedLen) : text;
   const isActivelyTyping = Boolean(isStreaming) || (animateReveal && revealedLen < text.length);
   const segments = useMemo(() => splitAssistantBlocks(visibleText), [visibleText]);
+  const lastSeg = segments.length > 0 ? segments[segments.length - 1] : null;
+  const isTypingCode = Boolean(isActivelyTyping && lastSeg?.kind === 'code');
+
+  useEffect(() => {
+    if (!animateReveal) return;
+    onRevealProgressRef.current?.(msgId, revealedLen, text.length, isActivelyTyping, isTypingCode);
+  }, [animateReveal, msgId, revealedLen, text.length, isActivelyTyping, isTypingCode]);
+
+  useEffect(() => {
+    if (!animateReveal) return;
+    return () => {
+      onRevealProgressRef.current?.(msgId, targetTextRef.current.length, targetTextRef.current.length, false, false);
+    };
+  }, [animateReveal, msgId]);
 
   const handleCopyTextBlock = (blockKey: string, content: string) => {
     onCopy(blockKey, content);
@@ -674,7 +696,11 @@ const AssistantSegmentedBlocks: React.FC<AssistantSegmentedBlocksProps> = React.
   if (segments.length === 0) {
     if (!isActivelyTyping) return null;
     return (
-      <div className="relative w-fit max-w-full px-4 py-3 rounded-lg backdrop-blur-sm bg-[#04080f]/92 border border-slate-800/85 border-l-2 border-l-[#00f0ff]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,240,255,0.06)]">
+      <div
+        data-streaming-active="true"
+        data-revealed-len={revealedLen}
+        className="relative w-fit max-w-full px-4 py-3 rounded-lg backdrop-blur-sm bg-[#04080f]/92 border border-slate-800/85 border-l-2 border-l-[#00f0ff]/90 shadow-[0_8px_24px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(0,240,255,0.06)]"
+      >
         <span className="chat-hud-cursor" aria-hidden="true">▍</span>
       </div>
     );
@@ -686,13 +712,19 @@ const AssistantSegmentedBlocks: React.FC<AssistantSegmentedBlocksProps> = React.
         const isLast = idx === segments.length - 1;
         if (seg.kind === 'code') {
           return (
-            <div key={`${msgId}-code-${idx}`} className="w-full max-w-full">
+            <div
+              key={`${msgId}-code-${idx}`}
+              data-streaming-active={isLast && isActivelyTyping ? 'true' : 'false'}
+              data-revealed-len={revealedLen}
+              className="w-full max-w-full"
+            >
               <CollapsibleCode
                 language={seg.language}
                 codeString={seg.content}
                 onCopy={onCopy}
                 msgId={`${msgId}-b${idx}`}
                 standalone
+                isStreaming={isLast && isActivelyTyping}
               />
             </div>
           );
@@ -765,7 +797,8 @@ const CollapsibleCode: React.FC<{
   onCopy: (id: string, text: string) => void;
   msgId: string;
   standalone?: boolean;
-}> = ({ language, codeString, onCopy, msgId, standalone = false }) => {
+  isStreaming?: boolean;
+}> = ({ language, codeString, onCopy, msgId, standalone = false, isStreaming = false }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [expandedModal, setExpandedModal] = useState(false);
@@ -1051,38 +1084,71 @@ try{${safeScript}}catch(e){_log('Error: '+e.message,'error');}
         </div>
       )}
 
-      {/* Code view */}
+      {/* Code view — lightweight 60fps line-numbered stream while typing, full Prism highlight once complete */}
       {!collapsed && !showPreview && !isEditing && (
-        <SyntaxHighlighter
-          style={oneDark}
-          language={lang || 'text'}
-          PreTag="div"
-          showLineNumbers={true}
-          lineNumberStyle={{
-            minWidth: '3em',
-            paddingRight: '1em',
-            color: '#334155',
-            textAlign: 'right',
-            userSelect: 'none',
-            borderRight: '1px solid rgba(30, 41, 59, 0.85)',
-            marginRight: '1em',
-          }}
-          customStyle={{
-            margin: 0,
-            padding: '1.15rem 1.25rem',
-            maxWidth: '100%',
-            overflowX: 'auto',
-            background: '#020408',
-            fontSize: '13px',
-            lineHeight: '1.6',
-            fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace',
-          }}
-          codeTagProps={{
-            style: { fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace' },
-          }}
-        >
-          {activeCode}
-        </SyntaxHighlighter>
+        isStreaming ? (
+          <div
+            data-code-streaming="true"
+            className="bg-[#020408] overflow-x-auto custom-scrollbar"
+            style={{
+              padding: '1.15rem 1.25rem',
+              fontSize: '13px',
+              lineHeight: '1.6',
+              fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace',
+            }}
+          >
+            <pre className="m-0 text-[#e2f1ff] whitespace-pre">
+              {activeCode.split('\n').map((lineText, idx, arr) => (
+                <div key={idx} className="flex">
+                  <span
+                    className="select-none text-right pr-4 mr-4 border-r border-slate-800/85 text-[#334155] shrink-0"
+                    style={{ minWidth: '3em' }}
+                    aria-hidden="true"
+                  >
+                    {idx + 1}
+                  </span>
+                  <code className="flex-1">
+                    {lineText}
+                    {idx === arr.length - 1 && (
+                      <span className="chat-hud-cursor ml-0.5" aria-hidden="true">▍</span>
+                    )}
+                  </code>
+                </div>
+              ))}
+            </pre>
+          </div>
+        ) : (
+          <SyntaxHighlighter
+            style={oneDark}
+            language={lang || 'text'}
+            PreTag="div"
+            showLineNumbers={true}
+            lineNumberStyle={{
+              minWidth: '3em',
+              paddingRight: '1em',
+              color: '#334155',
+              textAlign: 'right',
+              userSelect: 'none',
+              borderRight: '1px solid rgba(30, 41, 59, 0.85)',
+              marginRight: '1em',
+            }}
+            customStyle={{
+              margin: 0,
+              padding: '1.15rem 1.25rem',
+              maxWidth: '100%',
+              overflowX: 'auto',
+              background: '#020408',
+              fontSize: '13px',
+              lineHeight: '1.6',
+              fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace',
+            }}
+            codeTagProps={{
+              style: { fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace' },
+            }}
+          >
+            {activeCode}
+          </SyntaxHighlighter>
+        )
       )}
 
       {/* Live Preview — strictly isolated sandbox="allow-scripts" (no allow-same-origin) */}
@@ -2311,17 +2377,65 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     [inputText, composerCursorPos],
   );
 
+  // Live visible-token reveal telemetry (keeps ECG 100% synced from first visible token to final char)
+  const revealProgressMapRef = useRef<Record<string, { revealed: number; total: number; isTyping: boolean; inCode: boolean }>>({});
+  const lastRevealSyncMsRef = useRef<number>(0);
+  const [revealSync, setRevealSync] = useState<{
+    activeCount: number;
+    isCode: boolean;
+    visibleChars: number;
+  }>({ activeCount: 0, isCode: false, visibleChars: 0 });
+
+  const handleRevealProgress = useCallback(
+    (msgId: string, revealed: number, total: number, isTyping: boolean, inCode: boolean) => {
+      const map = revealProgressMapRef.current;
+      const prev = map[msgId];
+      const stateFlipped = Boolean(prev?.isTyping) !== isTyping || Boolean(prev?.inCode) !== inCode;
+      map[msgId] = { revealed, total, isTyping, inCode };
+
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (!stateFlipped && now - lastRevealSyncMsRef.current < 36) {
+        return;
+      }
+      lastRevealSyncMsRef.current = now;
+
+      let activeCount = 0;
+      let isCode = false;
+      let visibleChars = 0;
+      for (const entry of Object.values(map)) {
+        visibleChars += entry.revealed;
+        if (entry.isTyping) {
+          activeCount += 1;
+          if (entry.inCode) isCode = true;
+        }
+      }
+
+      setRevealSync((curr) =>
+        curr.activeCount === activeCount &&
+        curr.isCode === isCode &&
+        curr.visibleChars === visibleChars
+          ? curr
+          : { activeCount, isCode, visibleChars },
+      );
+    },
+    [],
+  );
+
   const ecgTelemetry = useMemo(() => {
     let streamChars = 0;
     let streamingMsg: Message | null = null;
+    const revealMap = revealProgressMapRef.current;
     for (let i = 0; i < messages.length; i++) {
       const m = messages[i];
       if (m.sender === 'AGENT') {
-        streamChars += (m.text?.length || 0) + (m.reasoningTrace?.length || 0);
+        const rev = revealMap[m.id];
+        const visibleMsgChars = rev ? rev.revealed : (m.text?.length || 0);
+        streamChars += visibleMsgChars + (m.reasoningTrace?.length || 0);
         if (m.isStreaming) streamingMsg = m;
       }
     }
-    const isActive = Boolean(isThinking || streamingMsg || showVoiceCall || isRecordingSTT);
+    const isActivelyRevealing = revealSync.activeCount > 0;
+    const isActive = Boolean(isThinking || streamingMsg || isActivelyRevealing || showVoiceCall || isRecordingSTT);
     let activityKind: EcgActivityKind = 'idle';
     if (isActive) {
       if (showVoiceCall || isRecordingSTT) {
@@ -2332,8 +2446,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         streamingMsg?.toolEvents?.some((t) => t.name === 'generate_image')
       ) {
         activityKind = 'image';
-      } else if (streamingMsg?.text?.includes('```')) {
+      } else if (revealSync.isCode || streamingMsg?.text?.includes('```')) {
         activityKind = 'code';
+      } else if (isActivelyRevealing) {
+        activityKind = 'text';
       } else if (
         (streamingMsg?.toolEvents && streamingMsg.toolEvents.length > 0) ||
         streamingMsg?.mode === 'web-search' ||
@@ -2347,7 +2463,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       }
     }
     return { streamChars, isActive, activityKind };
-  }, [messages, isThinking, showVoiceCall, isRecordingSTT, agentSettings.activeTool]);
+  }, [messages, isThinking, showVoiceCall, isRecordingSTT, agentSettings.activeTool, revealSync]);
 
   const buildMarkdownExport = useCallback(
     (opts: ExportOptions) => {
@@ -2544,18 +2660,48 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   }
   wasThinkingRef.current = isThinking;
 
+  const lastScrollTopRef = useRef<number>(0);
+  const autoScrollRafRef = useRef<number | null>(null);
+
   const handleMessagesScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    isNearBottomRef.current = distanceFromBottom <= 120;
+    if (el.scrollTop < lastScrollTopRef.current - 6 && distanceFromBottom > 40) {
+      // User intentionally scrolled upward — pause auto-scroll immediately
+      isNearBottomRef.current = false;
+    } else if (distanceFromBottom <= 90) {
+      isNearBottomRef.current = true;
+    }
+    lastScrollTopRef.current = el.scrollTop;
+  }, []);
+
+  const handleMessagesWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.deltaY < 0) {
+      isNearBottomRef.current = false;
+    }
   }, []);
 
   const scrollToBottomIfNear = useCallback(() => {
     const el = scrollRef.current;
     if (!el || agentSettings.workspaceMode !== 'CHAT' || !isNearBottomRef.current) return;
-    el.scrollTop = el.scrollHeight;
+    if (autoScrollRafRef.current !== null) return;
+    autoScrollRafRef.current = window.requestAnimationFrame(() => {
+      autoScrollRafRef.current = null;
+      const node = scrollRef.current;
+      if (!node || !isNearBottomRef.current) return;
+      node.scrollTop = node.scrollHeight;
+      lastScrollTopRef.current = node.scrollTop;
+    });
   }, [agentSettings.workspaceMode]);
+
+  useEffect(() => {
+    return () => {
+      if (autoScrollRafRef.current !== null) {
+        window.cancelAnimationFrame(autoScrollRafRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     scrollToBottomIfNear();
@@ -3248,6 +3394,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           className={`absolute inset-0 flex flex-col overflow-y-auto custom-scrollbar transition-opacity duration-300 ${agentSettings.workspaceMode === 'CHAT' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`}
           ref={scrollRef}
           onScroll={handleMessagesScroll}
+          onWheel={handleMessagesWheel}
         >
           {/* Message count telemetry header - non-sticky so it scrolls with content */}
           {messages.length > 0 && (
@@ -3537,6 +3684,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                         animateReveal={animatedMsgIdsRef.current.has(msg.id)}
                         components={markdownComponents}
                         onRevealTick={scrollToBottomIfNear}
+                        onRevealProgress={handleRevealProgress}
                         onCopy={handleCopy}
                         onLightbox={setLightboxImage}
                         onCopyImage={handleShareImage}

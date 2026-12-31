@@ -1896,7 +1896,8 @@ function buildSseStream(
   return new Response(body, {
     headers: {
       'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no',
       ...headers,
     },
   });
@@ -3780,12 +3781,21 @@ async function runToolAwareChat(
       function: { name: t.name, description: t.description, parameters: t.parameters },
     }));
 
+    let metaSent = false;
+    const ensureMeta = () => {
+      if (!metaSent) {
+        metaSent = true;
+        send({ type: 'meta', dataMode: 'live', provider: 'mickey', mode: 'chat' });
+      }
+    };
+
     for (let round = 0; round < 3; round++) {
       const payload: Record<string, unknown> = {
         model,
         messages: convo,
         tools: openAiTools,
         tool_choice: 'auto',
+        stream: true,
       };
       if (isOpenAiReasoningModel(model)) {
         payload.max_completion_tokens = options.maxTokens ?? 4096;
@@ -3797,9 +3807,9 @@ async function runToolAwareChat(
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(60_000),
       });
-      if (!res.ok) {
+      if (!res.ok || !res.body) {
         if (round === 0 && (res.status === 400 || res.status === 404)) {
           return { handled: false, fallback: 'stream' };
         }
@@ -3808,30 +3818,64 @@ async function runToolAwareChat(
         send({ [streamField]: FRIENDLY_REQUEST_ERROR_MSG });
         return { handled: true };
       }
-      const data = (await res.json()) as {
-        choices?: Array<{
-          message?: {
-            role?: string;
-            content?: string | null;
-            tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }>;
+
+      let roundText = '';
+      const toolCallMap = new Map<number, { id: string; type: 'function'; function: { name: string; arguments: string } }>();
+
+      await consumeSseEvents(res.body, (data) => {
+        try {
+          const parsed = JSON.parse(data) as {
+            choices?: Array<{
+              delta?: {
+                content?: string | null;
+                tool_calls?: Array<{
+                  index?: number;
+                  id?: string;
+                  function?: { name?: string; arguments?: string };
+                }>;
+              };
+            }>;
           };
-        }>;
-      };
-      const assistantMsg = data.choices?.[0]?.message;
-      const toolCalls = assistantMsg?.tool_calls || [];
+          const delta = parsed.choices?.[0]?.delta;
+          if (!delta) return;
+          if (typeof delta.content === 'string' && delta.content.length > 0) {
+            ensureMeta();
+            roundText += delta.content;
+            send({ [streamField]: delta.content });
+          }
+          if (Array.isArray(delta.tool_calls)) {
+            for (const tc of delta.tool_calls) {
+              const idx = typeof tc.index === 'number' ? tc.index : toolCallMap.size;
+              const existing = toolCallMap.get(idx) || {
+                id: tc.id || `call_${round}_${idx}`,
+                type: 'function' as const,
+                function: { name: '', arguments: '' },
+              };
+              if (tc.id) existing.id = tc.id;
+              if (tc.function?.name) existing.function.name += tc.function.name;
+              if (tc.function?.arguments) existing.function.arguments += tc.function.arguments;
+              toolCallMap.set(idx, existing);
+            }
+          }
+        } catch {
+          // Skip malformed SSE chunk
+        }
+      });
+
+      const toolCalls = Array.from(toolCallMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([, v]) => v)
+        .filter((v) => v.function.name.trim().length > 0);
 
       if (toolCalls.length === 0) {
-        const text = typeof assistantMsg?.content === 'string' ? assistantMsg.content : '';
-        if (!text) return { handled: false, fallback: 'stream' };
-        send({ type: 'meta', dataMode: 'live', provider: 'mickey', mode: 'chat' });
-        send({ [streamField]: text });
+        if (!roundText && !metaSent) return { handled: false, fallback: 'stream' };
         return { handled: true };
       }
 
-      if (round === 0) send({ type: 'meta', dataMode: 'live', provider: 'mickey', mode: 'chat' });
+      ensureMeta();
       convo.push({
         role: 'assistant',
-        content: assistantMsg?.content ?? null,
+        content: roundText || null,
         tool_calls: toolCalls,
       });
 
@@ -3856,7 +3900,7 @@ async function runToolAwareChat(
       }
     }
 
-    // Final synthesis round: preserve authoritative persona system prompt + Character Lock and include tool digest
+    // Final synthesis round: stream incrementally while preserving authoritative persona system prompt
     const toolDigest = convo
       .filter((m) => m.role === 'tool' && typeof m.content === 'string')
       .map((m) => String(m.content).slice(0, 2500))
@@ -3865,10 +3909,15 @@ async function runToolAwareChat(
       ...messages,
       ...(toolDigest ? [{ role: 'user' as const, content: `Tool results retrieved:\n${toolDigest}\n\nRespond to the user strictly in character using these verified tool results.` }] : []),
     ];
-    const finalRes = await callOpenAiChat(env, openaiKey, synthesisMessages, options);
-    if (finalRes?.text) {
-      send({ [streamField]: finalRes.text });
-    }
+    await streamProviderChat(
+      env,
+      synthesisMessages,
+      { ...options, provider: 'openai' },
+      {
+        onMeta: () => ensureMeta(),
+        onText: (delta) => send({ [streamField]: delta }),
+      },
+    );
     return { handled: true };
   }
 
@@ -3888,6 +3937,14 @@ async function runToolAwareChat(
       parameters: t.parameters,
     }));
 
+    let metaSent = false;
+    const ensureMeta = () => {
+      if (!metaSent) {
+        metaSent = true;
+        send({ type: 'meta', dataMode: 'live', provider: 'mickey', mode: 'chat' });
+      }
+    };
+
     for (let round = 0; round < 3; round++) {
       const payload: Record<string, unknown> = {
         contents,
@@ -3898,13 +3955,13 @@ async function runToolAwareChat(
         },
       };
       if (system) payload.system_instruction = { parts: [{ text: system }] };
-      const res = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:generateContent`, {
+      const res = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(60_000),
       });
-      if (!res.ok) {
+      if (!res.ok || !res.body) {
         if (round === 0 && (res.status === 400 || res.status === 404)) {
           return { handled: false, fallback: 'stream' };
         }
@@ -3913,27 +3970,44 @@ async function runToolAwareChat(
         send({ [streamField]: FRIENDLY_REQUEST_ERROR_MSG });
         return { handled: true };
       }
-      const data = (await res.json()) as {
-        candidates?: Array<{
-          content?: {
-            role?: string;
-            parts?: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }>;
+
+      let roundText = '';
+      const collectedParts: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }> = [];
+      const calls: Array<{ name: string; args?: Record<string, unknown> }> = [];
+
+      await consumeSseEvents(res.body, (data) => {
+        try {
+          const parsed = JSON.parse(data) as {
+            candidates?: Array<{
+              content?: {
+                parts?: Array<{ text?: string; thought?: boolean; functionCall?: { name: string; args?: Record<string, unknown> } }>;
+              };
+            }>;
           };
-        }>;
-      };
-      const parts = data.candidates?.[0]?.content?.parts || [];
-      const calls = parts.filter((p) => p.functionCall && p.functionCall.name).map((p) => p.functionCall!);
+          const parts = parsed.candidates?.[0]?.content?.parts || [];
+          for (const part of parts) {
+            if (part.functionCall && part.functionCall.name) {
+              calls.push(part.functionCall);
+              collectedParts.push({ functionCall: part.functionCall });
+            } else if (typeof part.text === 'string' && part.text.length > 0 && !part.thought) {
+              ensureMeta();
+              roundText += part.text;
+              collectedParts.push({ text: part.text });
+              send({ [streamField]: part.text });
+            }
+          }
+        } catch {
+          // Skip malformed SSE chunk
+        }
+      });
 
       if (calls.length === 0) {
-        const text = parts.map((p) => p.text || '').join('');
-        if (!text) return { handled: false, fallback: 'stream' };
-        send({ type: 'meta', dataMode: 'live', provider: 'mickey', mode: 'chat' });
-        send({ [streamField]: text });
+        if (!roundText && !metaSent) return { handled: false, fallback: 'stream' };
         return { handled: true };
       }
 
-      if (round === 0) send({ type: 'meta', dataMode: 'live', provider: 'mickey', mode: 'chat' });
-      contents.push({ role: 'model', parts });
+      ensureMeta();
+      contents.push({ role: 'model', parts: collectedParts });
       const responseParts: Array<Record<string, unknown>> = [];
       for (const fc of calls.slice(0, 6)) {
         const toolResult = await executeAgentTool(fc.name, fc.args || {}, ctx);
@@ -3955,7 +4029,8 @@ async function runToolAwareChat(
       }
       contents.push({ role: 'user', parts: responseParts });
     }
-    // Final Gemini synthesis round preserving exact persona system_instruction
+
+    // Final Gemini synthesis round streamed incrementally preserving persona system_instruction
     const finalPayload: Record<string, unknown> = {
       contents,
       generationConfig: {
@@ -3965,18 +4040,29 @@ async function runToolAwareChat(
     };
     if (system) finalPayload.system_instruction = { parts: [{ text: system }] };
     try {
-      const finalRes = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:generateContent`, {
+      const finalRes = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
         body: JSON.stringify(finalPayload),
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(60_000),
       });
-      if (finalRes.ok) {
-        const finalData = (await finalRes.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        const finalText = (finalData.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-        if (finalText) send({ [streamField]: finalText });
+      if (finalRes.ok && finalRes.body) {
+        await consumeSseEvents(finalRes.body, (data) => {
+          try {
+            const parsed = JSON.parse(data) as {
+              candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+            };
+            const parts = parsed.candidates?.[0]?.content?.parts || [];
+            for (const part of parts) {
+              if (typeof part.text === 'string' && part.text.length > 0 && !part.thought) {
+                ensureMeta();
+                send({ [streamField]: part.text });
+              }
+            }
+          } catch {
+            // Skip malformed SSE chunk
+          }
+        });
       }
     } catch {
       // Leave prior tool_event chips intact if final synthesis fails
