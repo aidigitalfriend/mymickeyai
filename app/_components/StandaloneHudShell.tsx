@@ -130,6 +130,10 @@ export default function StandaloneHudShell({
             About
           </Link>
           <span>·</span>
+          <Link href="/faqs" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            FAQs
+          </Link>
+          <span>·</span>
           <Link href="/details-tools" className="text-slate-300 hover:text-cyan-300 transition-colors">
             AI Tools
           </Link>

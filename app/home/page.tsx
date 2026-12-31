@@ -983,6 +983,14 @@ export default function HomePage() {
                   </li>
                   <li>
                     <Link
+                      href="/faqs"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
+                    >
+                      FAQs
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
                       href="/dashboard"
                       className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
                     >

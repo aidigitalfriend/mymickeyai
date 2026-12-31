@@ -134,6 +134,9 @@ export default function PricingPage() {
             <Link href="/home" className="hover:text-cyan-300 transition-colors">
               Home
             </Link>
+            <Link href="/faqs" className="hover:text-cyan-300 transition-colors">
+              FAQs
+            </Link>
             <Link href="/details-tools" className="hover:text-cyan-300 transition-colors">
               AI Tools
             </Link>
