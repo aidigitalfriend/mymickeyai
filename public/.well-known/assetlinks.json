@@ -5,7 +5,8 @@
       "namespace": "android_app",
       "package_name": "ai.mymickey.app",
       "sha256_cert_fingerprints": [
-        "E2:80:FB:5A:43:43:4C:80:86:87:B2:A6:7A:B9:FA:54:62:78:09:79:3B:FB:64:38:40:44:B9:EE:41:3E:A2:EB"
+        "E2:80:FB:5A:43:43:4C:80:86:87:B2:A6:7A:B9:FA:54:62:78:09:79:3B:FB:64:38:40:44:B9:EE:41:3E:A2:EB",
+        "6B:AF:9F:61:40:A6:E0:8B:B4:8F:16:B3:74:7A:7D:8C:57:8B:A3:0B:BC:F9:DF:36:EB:11:8A:B8:46:D2:93:87"
       ]
     }
   }
