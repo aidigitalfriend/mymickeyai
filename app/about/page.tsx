@@ -500,9 +500,9 @@ export default function AboutPage() {
               </p>
               <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-9 pt-1">
                 <EmbeddedRippleAction
-                  label="Launch My Mickey AI"
+                  label="Open App"
                   href="/mint"
-                  iconName="sparkles"
+                  iconName="smartphone"
                   accent="cyan"
                   size="lg"
                 />

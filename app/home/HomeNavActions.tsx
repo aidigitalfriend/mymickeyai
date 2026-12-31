@@ -60,7 +60,7 @@ export default function HomeNavActions({ minimal = false }: { minimal?: boolean 
       <EmbeddedRippleAction
         label="Open App"
         href="/mint"
-        iconName="arrow"
+        iconName="smartphone"
         accent="cyan"
         size="sm"
         trackId="nav_open_app"

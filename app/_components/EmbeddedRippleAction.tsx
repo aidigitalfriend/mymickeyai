@@ -26,6 +26,7 @@ import {
   Send,
   Shield,
   Sliders,
+  Smartphone,
   Sparkles,
   Terminal,
   Trash2,
@@ -59,6 +60,7 @@ export type RippleIconName =
   | 'send'
   | 'shield'
   | 'sliders'
+  | 'smartphone'
   | 'sparkles'
   | 'terminal'
   | 'trash'
@@ -92,6 +94,7 @@ const ICON_MAP: Record<RippleIconName, LucideIcon> = {
   send: Send,
   shield: Shield,
   sliders: Sliders,
+  smartphone: Smartphone,
   sparkles: Sparkles,
   terminal: Terminal,
   trash: Trash2,

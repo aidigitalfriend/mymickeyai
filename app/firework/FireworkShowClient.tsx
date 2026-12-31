@@ -2,30 +2,40 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import gsap from 'gsap';
+import { CustomEase } from 'gsap/CustomEase';
 import { ArrowRight, Sparkles, Volume2, VolumeX } from 'lucide-react';
+
+gsap.registerPlugin(CustomEase);
 
 /**
  * Editable Gift Configuration
- * Customize any line below in seconds.
  */
 const GIFT_CONFIG = {
   brandLine: 'MY MICKEY AI',
   celebrationLine1: 'HAPPY NEW YEAR',
   celebrationLine2: '2027',
   giftMessage: 'A Special New Year Gift, Crafted Only for You',
-  ownerDedication: '❤️ Miss Raschadaphorn Lapa ❤️',
+  ownerDedication: '❤️ Miss Rashadpon Lapa ❤️',
   ctaLabel: 'Open Your Gift',
   targetRoute: '/home',
 } as const;
 
-type PaletteKey = 'cyanGold' | 'celebration' | 'year2027' | 'warmGift' | 'royalViolet' | 'emeraldGold' | 'roseGold';
+type PaletteKey =
+  | 'cyanGold'
+  | 'celebration'
+  | 'year2027'
+  | 'warmGift'
+  | 'royalViolet'
+  | 'emeraldGold'
+  | 'roseGold';
 
 const PALETTES: Record<PaletteKey, string[]> = {
   cyanGold: ['#67e8f9', '#22d3ee', '#fde047', '#f8fafc', '#38bdf8'],
   celebration: ['#fde047', '#fb7185', '#38bdf8', '#c084fc', '#34d399', '#fef08a'],
   year2027: ['#fef08a', '#facc15', '#fb923c', '#f472b6', '#ffffff', '#67e8f9'],
   warmGift: ['#fef3c7', '#fde68a', '#fbcfe8', '#fed7aa', '#fffbeb'],
-  roseGold: ['#fda4af', '#fbcfe8', '#fde68a', '#fef3c7', '#f9a8d4'],
+  roseGold: ['#fda4af', '#fbcfe8', '#fde68a', '#fef3c7', '#f472b6'],
   royalViolet: ['#e879f9', '#a78bfa', '#38bdf8', '#fde047', '#ffffff'],
   emeraldGold: ['#34d399', '#6ee7b7', '#fde047', '#67e8f9', '#ffffff'],
 };
@@ -38,6 +48,8 @@ const ALL_SHOW_PALETTES: PaletteKey[] = [
   'emeraldGold',
   'roseGold',
 ];
+
+type ShellType = 'chrysanthemum' | 'willow' | 'doubleRing' | 'crackle' | 'palm' | 'crossette';
 
 interface Star {
   x: number;
@@ -62,7 +74,7 @@ interface Rocket {
   targetY: number;
   color: string;
   palette: PaletteKey;
-  shellType: 'chrysanthemum' | 'willow' | 'doubleRing' | 'crackle';
+  shellType: ShellType;
   size: number;
   trail: TrailPoint[];
   onExplode?: (x: number, y: number) => void;
@@ -83,27 +95,8 @@ interface Spark {
   size: number;
   twinkle: boolean;
   crackleAt: number;
+  crossetteAt: number;
   phase: number;
-}
-
-/**
- * Fine micro-sparkler particle that swirls into a target band around each illuminated line
- * and dances as crisp 1px–1.8px pinpoint diamonds without blurring or bleeding letters.
- */
-interface SparklerPinpoint {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  tx: number;
-  ty: number;
-  color: string;
-  size: number;
-  alpha: number;
-  maxAlpha: number;
-  phase: number;
-  speed: number;
-  arrived: boolean;
 }
 
 interface SkyFlash {
@@ -114,18 +107,17 @@ interface SkyFlash {
   alpha: number;
 }
 
-interface ScheduledAction {
-  timeSec: number;
-  fired: boolean;
-  run: () => void;
-}
-
-interface RevealState {
-  brand: boolean;
-  happyNewYear: boolean;
-  year2027: boolean;
-  giftMessage: boolean;
-  ownerLine: boolean;
+interface CanvasEngineHandle {
+  launchRocket: (
+    targetX: number,
+    targetY: number,
+    palette: PaletteKey,
+    shellType?: ShellType,
+    size?: number,
+    onExplode?: (x: number, y: number) => void,
+  ) => void;
+  sparkAtElement: (el: HTMLElement | null, palette: PaletteKey, intensity?: number) => void;
+  launchBarrage: (count: number, palette?: PaletteKey) => void;
 }
 
 /**
@@ -135,6 +127,7 @@ class FireworkSoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private enabled = false;
+  private lastBurstMs = 0;
 
   public setEnabled(next: boolean): void {
     this.enabled = next;
@@ -179,34 +172,38 @@ class FireworkSoundEngine {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(650, now);
-    filter.frequency.exponentialRampToValueAtTime(2200, now + 0.35);
+    filter.frequency.setValueAtTime(680, now);
+    filter.frequency.exponentialRampToValueAtTime(2400, now + 0.32);
     filter.Q.value = 3.5;
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.04, now + 0.06);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    gain.gain.linearRampToValueAtTime(0.032, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
     src.start(now);
-    src.stop(now + 0.45);
+    src.stop(now + 0.38);
   }
 
   public playBurst(intensity = 1, crackle = false): void {
     if (!this.enabled) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastBurstMs < 95) return; // prevent audio clipping during grand barrages
+    this.lastBurstMs = nowMs;
+
     const ctx = this.ensureContext();
     if (!ctx || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
-    const vol = Math.min(0.24, 0.13 * intensity);
+    const vol = Math.min(0.22, 0.12 * intensity);
 
     const osc = ctx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(115 + Math.random() * 35, now);
-    osc.frequency.exponentialRampToValueAtTime(32, now + 0.38);
+    osc.frequency.setValueAtTime(118 + Math.random() * 32, now);
+    osc.frequency.exponentialRampToValueAtTime(30, now + 0.38);
 
     const oscGain = ctx.createGain();
     oscGain.gain.setValueAtTime(vol * 1.1, now);
@@ -222,39 +219,39 @@ class FireworkSoundEngine {
 
     const lowpass = ctx.createBiquadFilter();
     lowpass.type = 'lowpass';
-    lowpass.frequency.setValueAtTime(1800 * intensity, now);
-    lowpass.frequency.exponentialRampToValueAtTime(220, now + 0.75);
+    lowpass.frequency.setValueAtTime(1900 * intensity, now);
+    lowpass.frequency.exponentialRampToValueAtTime(220, now + 0.72);
 
     const noiseGain = ctx.createGain();
     noiseGain.gain.setValueAtTime(vol, now);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.82);
 
     noise.connect(lowpass);
     lowpass.connect(noiseGain);
     noiseGain.connect(ctx.destination);
     noise.start(now);
-    noise.stop(now + 0.9);
+    noise.stop(now + 0.86);
 
     if (crackle) {
-      for (let i = 0; i < 5; i++) {
-        const delay = 0.18 + Math.random() * 0.48;
+      for (let i = 0; i < 4; i++) {
+        const delay = 0.16 + Math.random() * 0.42;
         const popSrc = ctx.createBufferSource();
         popSrc.buffer = this.noiseBuffer;
 
         const hp = ctx.createBiquadFilter();
         hp.type = 'highpass';
-        hp.frequency.value = 3200 + Math.random() * 2000;
+        hp.frequency.value = 3400 + Math.random() * 2000;
 
         const popGain = ctx.createGain();
         popGain.gain.setValueAtTime(0.001, now + delay);
-        popGain.gain.linearRampToValueAtTime(0.04 * intensity, now + delay + 0.008);
-        popGain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.055);
+        popGain.gain.linearRampToValueAtTime(0.035 * intensity, now + delay + 0.008);
+        popGain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.05);
 
         popSrc.connect(hp);
         hp.connect(popGain);
         popGain.connect(ctx.destination);
         popSrc.start(now + delay);
-        popSrc.stop(now + delay + 0.065);
+        popSrc.stop(now + delay + 0.06);
       }
     }
   }
@@ -272,7 +269,7 @@ function pick<T>(arr: readonly T[]): T {
 }
 
 /**
- * Tight, crisp micro-glow sprite (small core, rapid falloff — zero muddy white bloom blobs).
+ * Crisp micro-glow sprite (bright pinpoint core + clean radial halo — zero muddy white blobs).
  */
 function createCrispGlowSprite(color: string): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -282,8 +279,8 @@ function createCrispGlowSprite(color: string): HTMLCanvasElement {
   if (ctx) {
     const grad = ctx.createRadialGradient(12, 12, 0, 12, 12, 12);
     grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.18, color);
-    grad.addColorStop(0.42, `${color}44`);
+    grad.addColorStop(0.2, color);
+    grad.addColorStop(0.48, `${color}55`);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 24, 24);
@@ -294,7 +291,9 @@ function createCrispGlowSprite(color: string): HTMLCanvasElement {
 export default function FireworkShowClient() {
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const soundRef = useRef<FireworkSoundEngine | null>(null);
+  const engineRef = useRef<CanvasEngineHandle | null>(null);
 
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [showSkip, setShowSkip] = useState(false);
@@ -302,13 +301,6 @@ export default function FireworkShowClient() {
   const [isLeaving, setIsLeaving] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [phaseLabel, setPhaseLabel] = useState<string>('IGNITING SKY');
-  const [reveal, setReveal] = useState<RevealState>({
-    brand: false,
-    happyNewYear: false,
-    year2027: false,
-    giftMessage: false,
-    ownerLine: false,
-  });
 
   const navigateHome = useCallback(() => {
     if (isLeaving) return;
@@ -323,7 +315,7 @@ export default function FireworkShowClient() {
       const next = !prev;
       soundRef.current?.setEnabled(next);
       if (next) {
-        soundRef.current?.playBurst(0.55, true);
+        soundRef.current?.playBurst(0.65, true);
       }
       return next;
     });
@@ -359,20 +351,19 @@ export default function FireworkShowClient() {
     const stars: Star[] = [];
     const rockets: Rocket[] = [];
     const sparks: Spark[] = [];
-    const pinpoints: SparklerPinpoint[] = [];
     const flashes: SkyFlash[] = [];
 
     const seedStars = () => {
       stars.length = 0;
-      const count = Math.min(180, Math.max(70, Math.floor((width * height) / 9200)));
+      const count = Math.min(200, Math.max(85, Math.floor((width * height) / 8000)));
       for (let i = 0; i < count; i++) {
         stars.push({
           x: Math.random() * width,
-          y: Math.random() * height * 0.9,
-          r: 0.5 + Math.random() * 1.25,
+          y: Math.random() * height * 0.92,
+          r: 0.5 + Math.random() * 1.35,
           phase: Math.random() * Math.PI * 2,
-          speed: 0.6 + Math.random() * 1.8,
-          alpha: 0.25 + Math.random() * 0.6,
+          speed: 0.6 + Math.random() * 2.0,
+          alpha: 0.28 + Math.random() * 0.65,
         });
       }
     };
@@ -402,19 +393,19 @@ export default function FireworkShowClient() {
       ctx.fillRect(0, 0, width, height);
 
       for (const s of stars) {
-        ctx.fillStyle = `rgba(226, 241, 255, ${s.alpha * 0.7})`;
+        ctx.fillStyle = `rgba(226, 241, 255, ${s.alpha * 0.72})`;
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      setReveal({
-        brand: true,
-        happyNewYear: true,
-        year2027: true,
-        giftMessage: true,
-        ownerLine: true,
-      });
+      if (stageRef.current) {
+        gsap.set(stageRef.current.querySelectorAll('[data-fw-char], [data-fw-word]'), {
+          opacity: 1,
+          scale: 1,
+          y: 0,
+        });
+      }
       setPhaseLabel('HAPPY NEW YEAR 2027');
       setShowGiftCta(true);
       setShowSkip(false);
@@ -425,93 +416,74 @@ export default function FireworkShowClient() {
       };
     }
 
-    /**
-     * Spawns crisp, delicate pinpoint sparkler glints framing a text band
-     * without obscuring or blurring the crisp vector typography.
-     */
-    const spawnSparklerBand = (
-      originX: number,
-      originY: number,
-      bandCenterY: number,
-      bandWidthRatio: number,
-      bandHalfHeight: number,
-      paletteKey: PaletteKey,
-      count: number,
-    ) => {
-      const colors = PALETTES[paletteKey];
-      const halfW = (width * bandWidthRatio) / 2;
-      for (let i = 0; i < count; i++) {
-        const tx = width / 2 + (Math.random() * 2 - 1) * halfW;
-        // Bias sparklers near the perimeter of the text line so letters stay razor-clear
-        const edgeBias = Math.random() < 0.65 ? (Math.random() < 0.5 ? -1 : 1) * (0.65 + Math.random() * 0.55) : (Math.random() * 2 - 1);
-        const ty = bandCenterY + edgeBias * bandHalfHeight;
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 2.2 + Math.random() * 4.2;
-        pinpoints.push({
-          x: originX,
-          y: originY,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd,
-          tx,
-          ty,
-          color: pick(colors),
-          size: 0.9 + Math.random() * 0.85, // Fine 0.9px–1.75px pinpoint sparkles
-          alpha: 0.2,
-          maxAlpha: 0.62 + Math.random() * 0.3,
-          phase: Math.random() * Math.PI * 2,
-          speed: 2.5 + Math.random() * 4.0,
-          arrived: false,
-        });
-      }
-    };
+    const MAX_SPARKS = width < 640 ? 1500 : 2800;
 
     const spawnBurst = (
       x: number,
       y: number,
       paletteKey: PaletteKey,
-      shellType: Rocket['shellType'] = 'chrysanthemum',
+      shellType: ShellType = 'chrysanthemum',
       scale = 1,
     ) => {
       const colors = PALETTES[paletteKey];
       const primary = pick(colors);
       const secondary = pick(colors);
       const isMobile = width < 640;
-      const baseCount = isMobile ? 56 : 96;
+      const baseCount =
+        shellType === 'palm'
+          ? isMobile
+            ? 28
+            : 44
+          : shellType === 'crossette'
+            ? isMobile
+              ? 36
+              : 54
+            : isMobile
+              ? 84
+              : 138;
       const count = Math.round(baseCount * scale);
 
       flashes.push({
         x,
         y,
-        radius: Math.max(width, height) * (0.24 + 0.1 * scale),
+        radius: Math.max(width, height) * (0.26 + 0.14 * scale),
         color: primary,
-        alpha: Math.min(0.2, 0.12 * scale),
+        alpha: Math.min(0.24, 0.15 * scale),
       });
 
-      sound.playBurst(scale, shellType === 'crackle' || shellType === 'willow');
+      sound.playBurst(scale, shellType === 'crackle' || shellType === 'willow' || shellType === 'crossette');
 
       for (let i = 0; i < count; i++) {
+        if (sparks.length >= MAX_SPARKS) break;
         const angle =
-          shellType === 'doubleRing'
-            ? (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.06
+          shellType === 'doubleRing' || shellType === 'palm' || shellType === 'crossette'
+            ? (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.07
             : Math.random() * Math.PI * 2;
+
         const speedBase =
           shellType === 'willow'
-            ? 1.3 + Math.random() * 3.8
-            : shellType === 'doubleRing'
-              ? i % 2 === 0
-                ? 4.3 + Math.random() * 0.7
-                : 2.1 + Math.random() * 0.5
-              : 1.1 + Math.pow(Math.random(), 0.55) * 5.2;
+            ? 1.4 + Math.random() * 4.4
+            : shellType === 'palm'
+              ? 3.8 + Math.random() * 1.4
+              : shellType === 'crossette'
+                ? 3.2 + Math.random() * 1.2
+                : shellType === 'doubleRing'
+                  ? i % 2 === 0
+                    ? 4.9 + Math.random() * 0.8
+                    : 2.3 + Math.random() * 0.6
+                  : 1.0 + Math.pow(Math.random(), 0.52) * 5.9;
 
-        const speed = speedBase * (0.72 + scale * 0.32) * (isMobile ? 0.76 : 1);
+        const speed = speedBase * (0.76 + scale * 0.34) * (isMobile ? 0.78 : 1);
         const color =
           shellType === 'doubleRing'
             ? i % 2 === 0
               ? primary
               : secondary
             : shellType === 'willow'
-              ? pick(['#fef08a', '#facc15', '#fed7aa', '#ffffff'])
-              : pick(colors);
+              ? pick(['#fef08a', '#facc15', '#fed7aa', '#fde047', '#ffffff'])
+              : shellType === 'palm'
+                ? pick(['#fde047', '#f59e0b', '#fef9c3'])
+                : pick(colors);
 
         sparks.push({
           x,
@@ -521,16 +493,19 @@ export default function FireworkShowClient() {
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           color,
-          alpha: 0.92,
+          alpha: 0.96,
           decay:
             shellType === 'willow'
-              ? 0.0085 + Math.random() * 0.006
-              : 0.0125 + Math.random() * 0.011,
-          gravity: shellType === 'willow' ? 0.08 : 0.05,
+              ? 0.0068 + Math.random() * 0.005
+              : shellType === 'palm'
+                ? 0.0085 + Math.random() * 0.006
+                : 0.011 + Math.random() * 0.01,
+          gravity: shellType === 'willow' ? 0.088 : shellType === 'palm' ? 0.075 : 0.052,
           drag: shellType === 'willow' ? 0.968 : 0.962,
-          size: (shellType === 'willow' ? 1.55 : 1.85) * (0.75 + Math.random() * 0.55),
-          twinkle: shellType === 'willow' || shellType === 'crackle' || Math.random() < 0.38,
-          crackleAt: shellType === 'crackle' && Math.random() < 0.3 ? 0.35 + Math.random() * 0.25 : -1,
+          size: (shellType === 'palm' ? 2.2 : shellType === 'willow' ? 1.65 : 1.9) * (0.75 + Math.random() * 0.55),
+          twinkle: shellType === 'willow' || shellType === 'crackle' || Math.random() < 0.42,
+          crackleAt: shellType === 'crackle' && Math.random() < 0.36 ? 0.36 + Math.random() * 0.25 : -1,
+          crossetteAt: shellType === 'crossette' && Math.random() < 0.45 ? 0.52 + Math.random() * 0.14 : -1,
           phase: Math.random() * Math.PI * 2,
         });
       }
@@ -540,15 +515,15 @@ export default function FireworkShowClient() {
       targetX: number,
       targetY: number,
       palette: PaletteKey,
-      shellType: Rocket['shellType'] = 'chrysanthemum',
+      shellType: ShellType = 'chrysanthemum',
       size = 1,
       onExplode?: (x: number, y: number) => void,
     ) => {
-      const startX = targetX + (Math.random() - 0.5) * Math.min(160, width * 0.2);
-      const clampedStartX = Math.max(width * 0.08, Math.min(width * 0.92, startX));
-      const startY = height + 12;
-      const travelFrames = 38 + Math.random() * 12;
-      const gravity = 0.045;
+      const startX = targetX + (Math.random() - 0.5) * Math.min(200, width * 0.24);
+      const clampedStartX = Math.max(width * 0.06, Math.min(width * 0.94, startX));
+      const startY = height + 14;
+      const travelFrames = 34 + Math.random() * 14;
+      const gravity = 0.046;
       const vx = (targetX - clampedStartX) / travelFrames;
       const vy = (targetY - startY - 0.5 * gravity * travelFrames * travelFrames) / travelFrames;
 
@@ -569,154 +544,280 @@ export default function FireworkShowClient() {
       sound.playLaunch();
     };
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // 23.5-Second Choreographed New Year 2027 Fireworks Gift Show
-    // ─────────────────────────────────────────────────────────────────────────
-    const schedule: ScheduledAction[] = [
-      // Opening corner bursts
-      {
-        timeSec: 0.3,
-        fired: false,
-        run: () => {
-          setPhaseLabel('PHASE 01 · IGNITION');
-          launchRocket(width * 0.18, height * 0.22, 'cyanGold', 'chrysanthemum', 0.9);
-          launchRocket(width * 0.82, height * 0.22, 'royalViolet', 'chrysanthemum', 0.9);
-        },
-      },
-      // Phase 1: MY MICKEY AI
-      {
-        timeSec: 1.5,
-        fired: false,
-        run: () => {
-          launchRocket(width * 0.26, height * 0.2, 'cyanGold', 'doubleRing', 0.8);
-          launchRocket(width * 0.74, height * 0.2, 'cyanGold', 'doubleRing', 0.8);
-          launchRocket(width * 0.5, height * 0.2, 'cyanGold', 'crackle', 0.95, (bx, by) => {
-            setPhaseLabel('MY MICKEY AI');
-            setReveal((prev) => ({ ...prev, brand: true }));
-            spawnSparklerBand(bx, by, height * 0.21, 0.72, 22, 'cyanGold', width < 640 ? 48 : 78);
-          });
-        },
-      },
-      // Discreet skip appears at 4s
-      {
-        timeSec: 4.0,
-        fired: false,
-        run: () => setShowSkip(true),
-      },
-      // Framing golden willows along left/right edges
-      {
-        timeSec: 4.3,
-        fired: false,
-        run: () => {
-          launchRocket(width * 0.12, height * 0.28, 'emeraldGold', 'willow', 0.95);
-          launchRocket(width * 0.88, height * 0.28, 'celebration', 'willow', 0.95);
-        },
-      },
-      // Phase 2A: HAPPY NEW YEAR
-      {
-        timeSec: 6.8,
-        fired: false,
-        run: () => {
-          setPhaseLabel('PHASE 02 · CELEBRATION');
-          launchRocket(width * 0.16, height * 0.34, 'celebration', 'chrysanthemum', 0.95);
-          launchRocket(width * 0.84, height * 0.34, 'celebration', 'chrysanthemum', 0.95);
-          launchRocket(width * 0.5, height * 0.34, 'celebration', 'crackle', 1.05, (bx, by) => {
-            setReveal((prev) => ({ ...prev, happyNewYear: true }));
-            spawnSparklerBand(bx, by, height * 0.35, 0.82, 26, 'celebration', width < 640 ? 60 : 95);
-          });
-        },
-      },
-      // Phase 2B: 2027
-      {
-        timeSec: 10.4,
-        fired: false,
-        run: () => {
-          launchRocket(width * 0.15, height * 0.44, 'year2027', 'willow', 1.05);
-          launchRocket(width * 0.85, height * 0.44, 'year2027', 'willow', 1.05);
-          launchRocket(width * 0.5, height * 0.45, 'year2027', 'doubleRing', 1.15, (bx, by) => {
-            setPhaseLabel('HAPPY NEW YEAR 2027');
-            setReveal((prev) => ({ ...prev, year2027: true }));
-            spawnSparklerBand(bx, by, height * 0.47, 0.65, 34, 'year2027', width < 640 ? 68 : 110);
-          });
-        },
-      },
-      // Side framing bursts
-      {
-        timeSec: 13.4,
-        fired: false,
-        run: () => {
-          launchRocket(width * 0.1, height * 0.22, 'cyanGold', 'willow', 1.0);
-          launchRocket(width * 0.9, height * 0.22, 'royalViolet', 'willow', 1.0);
-        },
-      },
-      // Phase 3A: Gift Subtitle — A Special New Year Gift, Crafted Only for You
-      {
-        timeSec: 15.6,
-        fired: false,
-        run: () => {
-          setPhaseLabel('PHASE 03 · YOUR GIFT');
-          launchRocket(width * 0.22, height * 0.58, 'warmGift', 'willow', 0.85);
-          launchRocket(width * 0.78, height * 0.58, 'warmGift', 'willow', 0.85, (bx, by) => {
-            setReveal((prev) => ({ ...prev, giftMessage: true }));
-            spawnSparklerBand(bx, by, height * 0.6, 0.78, 22, 'warmGift', width < 640 ? 46 : 72);
-          });
-        },
-      },
-      // Phase 3B: Owner Dedication — ❤️ Miss Raschadaphorn Lapa ❤️
-      {
-        timeSec: 18.2,
-        fired: false,
-        run: () => {
-          launchRocket(width * 0.2, height * 0.68, 'roseGold', 'doubleRing', 0.85);
-          launchRocket(width * 0.8, height * 0.68, 'roseGold', 'doubleRing', 0.85, (bx, by) => {
-            setReveal((prev) => ({ ...prev, ownerLine: true }));
-            spawnSparklerBand(bx, by, height * 0.69, 0.74, 20, 'roseGold', width < 640 ? 52 : 80);
-          });
-        },
-      },
-      // Grand Finale framing the perimeter so text stays crystal clear in center
-      {
-        timeSec: 20.6,
-        fired: false,
-        run: () => {
-          setPhaseLabel('GRAND FINALE · 2027');
-          launchRocket(width * 0.1, height * 0.16, 'year2027', 'willow', 1.15);
-          launchRocket(width * 0.9, height * 0.16, 'year2027', 'willow', 1.15);
-        },
-      },
-      {
-        timeSec: 21.6,
-        fired: false,
-        run: () => {
-          launchRocket(width * 0.14, height * 0.42, 'celebration', 'crackle', 1.0);
-          launchRocket(width * 0.86, height * 0.42, 'cyanGold', 'crackle', 1.0);
-        },
-      },
-      // Phase 4: Reveal Open Your Gift Button
-      {
-        timeSec: 22.8,
-        fired: false,
-        run: () => {
-          setPhaseLabel('YOUR GIFT IS READY');
-          setShowGiftCta(true);
-          setShowSkip(false);
-        },
-      },
-    ];
+    /**
+     * Emits crisp firework sparkler jets directly off an illuminated letter/word's
+     * live screen coordinates so GSAP text reveals look actively written by fireworks.
+     */
+    const sparkAtElement = (el: HTMLElement | null, palette: PaletteKey, intensity = 1) => {
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const colors = PALETTES[palette];
+      const count = Math.round((width < 640 ? 11 : 16) * intensity);
 
-    // Interactive click/tap launches a celebration firework anywhere on the sky
+      for (let i = 0; i < count; i++) {
+        if (sparks.length >= MAX_SPARKS) break;
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (1.1 + Math.random() * 3.1) * intensity;
+        sparks.push({
+          x: cx + (Math.random() - 0.5) * rect.width * 0.45,
+          y: cy + (Math.random() - 0.5) * rect.height * 0.35,
+          prevX: cx,
+          prevY: cy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 0.5,
+          color: pick(colors),
+          alpha: 0.95,
+          decay: 0.024 + Math.random() * 0.02,
+          gravity: 0.055,
+          drag: 0.945,
+          size: 1.15 + Math.random() * 0.85,
+          twinkle: true,
+          crackleAt: -1,
+          crossetteAt: -1,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+    };
+
+    const launchBarrage = (count: number, forcedPalette?: PaletteKey) => {
+      const shellTypes: ShellType[] = ['chrysanthemum', 'willow', 'doubleRing', 'crackle', 'palm', 'crossette'];
+      for (let i = 0; i < count; i++) {
+        const delayMs = i * 155 + Math.random() * 85;
+        window.setTimeout(() => {
+          const ratioX = count === 1 ? 0.5 : 0.08 + (i / Math.max(1, count - 1)) * 0.84;
+          const tx = width * Math.max(0.06, Math.min(0.94, ratioX + (Math.random() - 0.5) * 0.08));
+          const ty = height * (0.1 + Math.random() * 0.42);
+          launchRocket(
+            tx,
+            ty,
+            forcedPalette || pick(ALL_SHOW_PALETTES),
+            pick(shellTypes),
+            0.85 + Math.random() * 0.45,
+          );
+        }, delayMs);
+      }
+    };
+
+    engineRef.current = { launchRocket, sparkAtElement, launchBarrage };
+
+    // Interactive click/tap launches a vibrant double firework shell anywhere in the sky
     const handleCanvasPointer = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && target.closest('button, a')) return;
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
-      const y = Math.min(height * 0.8, Math.max(height * 0.1, e.clientY - rect.top));
-      launchRocket(x, y, pick(ALL_SHOW_PALETTES), pick(['chrysanthemum', 'willow', 'doubleRing', 'crackle']), 0.95);
+      const y = Math.min(height * 0.82, Math.max(height * 0.08, e.clientY - rect.top));
+      const pal = pick(ALL_SHOW_PALETTES);
+      launchRocket(x, y, pal, pick(['chrysanthemum', 'willow', 'doubleRing', 'crackle', 'crossette']), 1.15);
     };
     window.addEventListener('pointerdown', handleCanvasPointer);
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // GSAP Master Choreography Timeline (Firework-Written Character & Word Ignitions)
+    // ─────────────────────────────────────────────────────────────────────────
+    const sparkEase = CustomEase.create('fwSpark', 'M0,0 C0.12,0.88 0.28,1.14 0.52,1.02 0.72,0.96 0.86,1 1,1');
+
+    const gsapCtx = gsap.context(() => {
+      const root = stageRef.current;
+      if (!root) return;
+
+      const brandChars = Array.from(root.querySelectorAll<HTMLElement>('[data-fw-group="brand"] [data-fw-char]'));
+      const titleChars = Array.from(root.querySelectorAll<HTMLElement>('[data-fw-group="title"] [data-fw-char]'));
+      const yearChars = Array.from(root.querySelectorAll<HTMLElement>('[data-fw-group="year"] [data-fw-char]'));
+      const giftWords = Array.from(root.querySelectorAll<HTMLElement>('[data-fw-group="gift"] [data-fw-word]'));
+      const ownerWords = Array.from(root.querySelectorAll<HTMLElement>('[data-fw-group="owner"] [data-fw-word]'));
+
+      gsap.set([...brandChars, ...titleChars, ...yearChars, ...giftWords, ...ownerWords], {
+        opacity: 0,
+        scale: 1.4,
+        y: -10,
+      });
+
+      const tl = gsap.timeline();
+
+      // 0.0s: Grand opening fan barrage across the night sky
+      tl.call(() => {
+        setPhaseLabel('PHASE 01 · GRAND IGNITION');
+        launchBarrage(5, 'cyanGold');
+      }, [], 0.15);
+
+      // 1.3s: Launch brand rockets, then spark-write "MY MICKEY AI" letter by letter
+      tl.call(() => {
+        launchRocket(width * 0.24, height * 0.18, 'cyanGold', 'doubleRing', 1.05);
+        launchRocket(width * 0.76, height * 0.18, 'cyanGold', 'doubleRing', 1.05);
+        launchRocket(width * 0.5, height * 0.16, 'cyanGold', 'crackle', 1.15);
+      }, [], 1.3);
+
+      tl.call(() => setPhaseLabel('MY MICKEY AI'), [], 2.05);
+
+      brandChars.forEach((charEl, idx) => {
+        const at = 2.05 + idx * 0.1;
+        tl.to(
+          charEl,
+          {
+            opacity: 1,
+            scale: 1,
+            y: 0,
+            duration: 0.48,
+            ease: sparkEase,
+            onStart: () => sparkAtElement(charEl, 'cyanGold', 0.95),
+          },
+          at,
+        );
+      });
+
+      // 3.8s: Show discreet Skip + sweeping willow symphony
+      tl.call(() => {
+        setShowSkip(true);
+        launchRocket(width * 0.12, height * 0.25, 'emeraldGold', 'willow', 1.2);
+        launchRocket(width * 0.88, height * 0.25, 'royalViolet', 'willow', 1.2);
+        launchRocket(width * 0.35, height * 0.14, 'celebration', 'crossette', 1.0);
+        launchRocket(width * 0.65, height * 0.14, 'year2027', 'crossette', 1.0);
+      }, [], 3.8);
+
+      // 5.5s: Grand multi-color salvo before HAPPY NEW YEAR
+      tl.call(() => {
+        setPhaseLabel('PHASE 02 · CELEBRATION');
+        launchBarrage(6, 'celebration');
+      }, [], 5.5);
+
+      // 6.6s: Spark-write "HAPPY NEW YEAR" letter by letter with sparkling jets
+      titleChars.forEach((charEl, idx) => {
+        const at = 6.65 + idx * 0.105;
+        tl.to(
+          charEl,
+          {
+            opacity: 1,
+            scale: 1,
+            y: 0,
+            duration: 0.52,
+            ease: sparkEase,
+            onStart: () => sparkAtElement(charEl, 'celebration', 1.15),
+          },
+          at,
+        );
+      });
+
+      // 8.6s: Framing palm + double-ring burst
+      tl.call(() => {
+        launchRocket(width * 0.14, height * 0.36, 'year2027', 'palm', 1.15);
+        launchRocket(width * 0.86, height * 0.36, 'year2027', 'palm', 1.15);
+        launchRocket(width * 0.28, height * 0.2, 'royalViolet', 'doubleRing', 1.1);
+        launchRocket(width * 0.72, height * 0.2, 'cyanGold', 'doubleRing', 1.1);
+      }, [], 8.6);
+
+      // 9.8s: Huge royal-gold barrage & dramatic spark-write of "2 0 2 7"
+      tl.call(() => {
+        setPhaseLabel('HAPPY NEW YEAR 2027');
+        launchBarrage(5, 'year2027');
+      }, [], 9.8);
+
+      yearChars.forEach((charEl, idx) => {
+        const at = 10.6 + idx * 0.32;
+        tl.to(
+          charEl,
+          {
+            opacity: 1,
+            scale: 1,
+            y: 0,
+            duration: 0.65,
+            ease: sparkEase,
+            onStart: () => {
+              sparkAtElement(charEl, 'year2027', 1.55);
+              const r = charEl.getBoundingClientRect();
+              spawnBurst(
+                r.left + r.width / 2,
+                r.top + r.height / 2,
+                'year2027',
+                idx % 2 === 0 ? 'crackle' : 'willow',
+                0.78,
+              );
+            },
+          },
+          at,
+        );
+      });
+
+      // 12.6s: Rich mid-show golden willow + crossette sky showcase
+      tl.call(() => {
+        launchRocket(width * 0.1, height * 0.2, 'year2027', 'willow', 1.25);
+        launchRocket(width * 0.9, height * 0.2, 'year2027', 'willow', 1.25);
+        launchRocket(width * 0.24, height * 0.45, 'emeraldGold', 'crossette', 1.05);
+        launchRocket(width * 0.76, height * 0.45, 'roseGold', 'crossette', 1.05);
+      }, [], 12.6);
+
+      // 14.3s: Phase 3A — Warm golden blossoms + spark-write "A Special New Year Gift, Crafted Only for You"
+      tl.call(() => {
+        setPhaseLabel('PHASE 03 · YOUR GIFT');
+        launchRocket(width * 0.18, height * 0.56, 'warmGift', 'willow', 1.05);
+        launchRocket(width * 0.82, height * 0.56, 'warmGift', 'willow', 1.05);
+      }, [], 14.3);
+
+      giftWords.forEach((wordEl, idx) => {
+        const at = 15.0 + idx * 0.2;
+        tl.to(
+          wordEl,
+          {
+            opacity: 1,
+            scale: 1,
+            y: 0,
+            duration: 0.52,
+            ease: 'power3.out',
+            onStart: () => sparkAtElement(wordEl, 'warmGift', 0.85),
+          },
+          at,
+        );
+      });
+
+      // 17.4s: Phase 3B — Rose-gold celebration + spark-write "❤️ Miss Rashadpon Lapa ❤️"
+      tl.call(() => {
+        launchRocket(width * 0.16, height * 0.65, 'roseGold', 'doubleRing', 1.1);
+        launchRocket(width * 0.84, height * 0.65, 'roseGold', 'doubleRing', 1.1);
+        launchRocket(width * 0.5, height * 0.15, 'roseGold', 'willow', 1.15);
+      }, [], 17.4);
+
+      ownerWords.forEach((wordEl, idx) => {
+        const at = 18.1 + idx * 0.24;
+        tl.to(
+          wordEl,
+          {
+            opacity: 1,
+            scale: 1,
+            y: 0,
+            duration: 0.6,
+            ease: sparkEase,
+            onStart: () => sparkAtElement(wordEl, 'roseGold', 1.15),
+          },
+          at,
+        );
+      });
+
+      // 19.8s: GRAND FINALE — Full-sky layered multi-stage barrage
+      tl.call(() => {
+        setPhaseLabel('GRAND FINALE · 2027');
+        launchBarrage(7);
+      }, [], 19.8);
+
+      tl.call(() => {
+        launchBarrage(6, 'year2027');
+      }, [], 21.1);
+
+      // 22.0s: Reveal Open Your Gift CTA
+      tl.call(() => {
+        setPhaseLabel('YOUR GIFT IS READY');
+        setShowGiftCta(true);
+        setShowSkip(false);
+      }, [], 22.0);
+    }, stageRef);
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // High-FPS Continuous Fireworks Render Loop (Rich, Layered, Never Empty)
+    // ─────────────────────────────────────────────────────────────────────────
     const startTime = performance.now();
-    let lastAmbientAt = 23.4;
+    let lastAmbientAt = 2.6;
     let rafId = 0;
 
     ctx.fillStyle = '#02030a';
@@ -725,35 +826,40 @@ export default function FireworkShowClient() {
     const animate = (now: number) => {
       const elapsedSec = (now - startTime) / 1000;
 
-      for (let i = 0; i < schedule.length; i++) {
-        const ev = schedule[i];
-        if (!ev.fired && elapsedSec >= ev.timeSec) {
-          ev.fired = true;
-          ev.run();
+      // Continuous rich background fireworks throughout AND after the show (dense, lively sky!)
+      const interval = elapsedSec < 22.5 ? 1.15 : 0.85;
+      if (elapsedSec - lastAmbientAt > interval + Math.random() * 0.55) {
+        lastAmbientAt = elapsedSec;
+        const burstCount = Math.random() < 0.45 ? 2 : 1;
+        for (let b = 0; b < burstCount; b++) {
+          // Prefer full sky spread with crisp framing along upper/left/right/lower horizon
+          const lane = Math.random();
+          const tx =
+            lane < 0.36
+              ? width * (0.06 + Math.random() * 0.24)
+              : lane < 0.72
+                ? width * (0.7 + Math.random() * 0.24)
+                : width * (0.28 + Math.random() * 0.44);
+          const ty =
+            lane >= 0.72
+              ? height * (0.08 + Math.random() * 0.14)
+              : height * (0.1 + Math.random() * 0.46);
+          launchRocket(
+            tx,
+            ty,
+            pick(ALL_SHOW_PALETTES),
+            pick(['chrysanthemum', 'willow', 'doubleRing', 'crackle', 'palm', 'crossette']),
+            0.85 + Math.random() * 0.45,
+          );
         }
       }
 
-      // Gentle ambient fireworks around outer sky flanks after the show completes
-      if (elapsedSec > 23.8 && elapsedSec - lastAmbientAt > 1.9 + Math.random() * 1.4) {
-        lastAmbientAt = elapsedSec;
-        const leftSide = Math.random() < 0.5;
-        const tx = leftSide ? width * (0.06 + Math.random() * 0.16) : width * (0.78 + Math.random() * 0.16);
-        const ty = height * (0.12 + Math.random() * 0.42);
-        launchRocket(
-          tx,
-          ty,
-          pick(ALL_SHOW_PALETTES),
-          pick(['chrysanthemum', 'willow', 'doubleRing', 'crackle']),
-          0.75 + Math.random() * 0.25,
-        );
-      }
-
-      // Clean dark midnight trail fade (keeps background crisp, never muddy)
+      // Midnight trail fade (clean contrast, glowing streaks without muddiness)
       ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = 'rgba(2, 4, 12, 0.26)';
+      ctx.fillStyle = 'rgba(2, 4, 12, 0.22)';
       ctx.fillRect(0, 0, width, height);
 
-      // Subtle sky illumination flashes
+      // Subtle dynamic sky flashes reflecting burst hues
       for (let i = flashes.length - 1; i >= 0; i--) {
         const f = flashes[i];
         const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.radius);
@@ -768,25 +874,25 @@ export default function FireworkShowClient() {
         if (f.alpha < 0.006) flashes.splice(i, 1);
       }
 
-      // Twinkling deep-night stars
+      // Twinkling deep-night starfield
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
         const tw = 0.45 + 0.55 * Math.sin(elapsedSec * s.speed + s.phase);
-        ctx.fillStyle = `rgba(226, 241, 255, ${(s.alpha * tw * 0.72).toFixed(3)})`;
+        ctx.fillStyle = `rgba(226, 241, 255, ${(s.alpha * tw * 0.75).toFixed(3)})`;
         ctx.fillRect(s.x, s.y, s.r, s.r);
       }
 
       ctx.globalCompositeOperation = 'lighter';
 
-      // Ascending rockets
+      // Ascending luminous rockets
       for (let i = rockets.length - 1; i >= 0; i--) {
         const r = rockets[i];
         r.trail.push({ x: r.x, y: r.y });
-        if (r.trail.length > 9) r.trail.shift();
+        if (r.trail.length > 10) r.trail.shift();
 
         r.x += r.vx;
         r.y += r.vy;
-        r.vy += 0.045;
+        r.vy += 0.046;
 
         if (r.trail.length > 1) {
           ctx.beginPath();
@@ -795,31 +901,32 @@ export default function FireworkShowClient() {
             ctx.lineTo(r.trail[t].x, r.trail[t].y);
           }
           ctx.strokeStyle = r.color;
-          ctx.lineWidth = 1.6;
-          ctx.globalAlpha = 0.8;
+          ctx.lineWidth = 1.75;
+          ctx.globalAlpha = 0.85;
           ctx.stroke();
         }
 
         const sp = getSprite(r.color);
-        ctx.globalAlpha = 0.9;
-        ctx.drawImage(sp, r.x - 7, r.y - 7, 14, 14);
+        ctx.globalAlpha = 0.92;
+        ctx.drawImage(sp, r.x - 8, r.y - 8, 16, 16);
 
-        if (Math.random() < 0.5) {
+        if (Math.random() < 0.55 && sparks.length < MAX_SPARKS) {
           sparks.push({
             x: r.x,
             y: r.y,
             prevX: r.x,
             prevY: r.y,
-            vx: (Math.random() - 0.5) * 0.8,
-            vy: 0.5 + Math.random() * 1.0,
+            vx: (Math.random() - 0.5) * 0.9,
+            vy: 0.5 + Math.random() * 1.1,
             color: '#fef08a',
-            alpha: 0.65,
-            decay: 0.05,
+            alpha: 0.72,
+            decay: 0.048,
             gravity: 0.03,
             drag: 0.95,
-            size: 1.1,
+            size: 1.15,
             twinkle: false,
             crackleAt: -1,
+            crossetteAt: -1,
             phase: 0,
           });
         }
@@ -833,7 +940,7 @@ export default function FireworkShowClient() {
         }
       }
 
-      // Crisp firework sparks (tight radius so background bursts look sharp & never wash out text)
+      // Rich layered pyrotechnic sparks, golden willow trails, crackles & crossettes
       for (let i = sparks.length - 1; i >= 0; i--) {
         const s = sparks[i];
         s.prevX = s.x;
@@ -845,11 +952,13 @@ export default function FireworkShowClient() {
         s.y += s.vy;
         s.alpha -= s.decay;
 
+        // Secondary crackle glitter pops
         if (s.crackleAt > 0 && s.alpha <= s.crackleAt) {
           s.crackleAt = -1;
           for (let c = 0; c < 4; c++) {
+            if (sparks.length >= MAX_SPARKS) break;
             const ang = Math.random() * Math.PI * 2;
-            const spd = 0.7 + Math.random() * 1.6;
+            const spd = 0.8 + Math.random() * 1.9;
             sparks.push({
               x: s.x,
               y: s.y,
@@ -858,13 +967,42 @@ export default function FireworkShowClient() {
               vx: Math.cos(ang) * spd,
               vy: Math.sin(ang) * spd,
               color: '#ffffff',
-              alpha: 0.85,
-              decay: 0.055,
+              alpha: 0.9,
+              decay: 0.052,
               gravity: 0.02,
               drag: 0.94,
-              size: 1.2,
+              size: 1.25,
               twinkle: true,
               crackleAt: -1,
+              crossetteAt: -1,
+              phase: Math.random() * 6,
+            });
+          }
+        }
+
+        // 4-way crossette split
+        if (s.crossetteAt > 0 && s.alpha <= s.crossetteAt) {
+          s.crossetteAt = -1;
+          for (let c = 0; c < 4; c++) {
+            if (sparks.length >= MAX_SPARKS) break;
+            const ang = (c * Math.PI) / 2 + Math.PI / 4;
+            const spd = 1.6 + Math.random() * 0.7;
+            sparks.push({
+              x: s.x,
+              y: s.y,
+              prevX: s.x,
+              prevY: s.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              color: s.color,
+              alpha: 0.92,
+              decay: 0.022,
+              gravity: 0.04,
+              drag: 0.96,
+              size: 1.4,
+              twinkle: true,
+              crackleAt: -1,
+              crossetteAt: -1,
               phase: Math.random() * 6,
             });
           }
@@ -876,52 +1014,20 @@ export default function FireworkShowClient() {
         }
 
         const flicker = s.twinkle ? 0.45 + 0.55 * Math.sin(elapsedSec * 22 + s.phase) : 1;
-        const drawAlpha = Math.max(0, Math.min(0.82, s.alpha * flicker * 0.85));
+        const drawAlpha = Math.max(0, Math.min(0.92, s.alpha * flicker));
 
         ctx.beginPath();
         ctx.moveTo(s.prevX, s.prevY);
         ctx.lineTo(s.x, s.y);
         ctx.strokeStyle = s.color;
-        ctx.lineWidth = Math.max(0.8, s.size * 0.65);
-        ctx.globalAlpha = drawAlpha * 0.85;
+        ctx.lineWidth = Math.max(0.85, s.size * 0.7);
+        ctx.globalAlpha = drawAlpha * 0.88;
         ctx.stroke();
 
         const sp = getSprite(s.color);
-        const rad = s.size * 2.15;
+        const rad = s.size * 2.25;
         ctx.globalAlpha = drawAlpha;
         ctx.drawImage(sp, s.x - rad, s.y - rad, rad * 2, rad * 2);
-      }
-
-      // Delicate pinpoint sparkler dust framing each revealed line (1px–1.8px crisp diamonds)
-      for (let i = 0; i < pinpoints.length; i++) {
-        const p = pinpoints[i];
-        const dx = p.tx - p.x;
-        const dy = p.ty - p.y;
-        if (!p.arrived) {
-          p.vx = (p.vx + dx * 0.045) * 0.84;
-          p.vy = (p.vy + dy * 0.045) * 0.84;
-          p.x += p.vx;
-          p.y += p.vy;
-          p.alpha = Math.min(p.maxAlpha, p.alpha + 0.035);
-          if (dx * dx + dy * dy < 3 && Math.abs(p.vx) < 0.3 && Math.abs(p.vy) < 0.3) {
-            p.arrived = true;
-          }
-        } else {
-          p.x = p.tx + Math.sin(elapsedSec * 1.1 + p.phase) * 3.5;
-          p.y = p.ty + Math.cos(elapsedSec * 0.9 + p.phase) * 2.5;
-        }
-
-        const tw = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * p.speed + p.phase), 2);
-        const a = p.alpha * tw;
-        if (a < 0.08) continue;
-
-        const sp = getSprite(p.color);
-        const rad = p.size * 2.0;
-        ctx.globalAlpha = a * 0.7;
-        ctx.drawImage(sp, p.x - rad, p.y - rad, rad * 2, rad * 2);
-        ctx.globalAlpha = a;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
       }
 
       ctx.globalAlpha = 1;
@@ -932,12 +1038,40 @@ export default function FireworkShowClient() {
     rafId = window.requestAnimationFrame(animate);
 
     return () => {
+      gsapCtx.revert();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointerdown', handleCanvasPointer);
       sound.dispose();
     };
   }, []);
+
+  const renderAnimatedChars = (text: string, spanClassName: string) =>
+    Array.from(text).map((ch, idx) =>
+      ch === ' ' ? (
+        <span key={`sp-${idx}`} className="inline-block w-[0.34em]" aria-hidden="true">
+          &nbsp;
+        </span>
+      ) : (
+        <span
+          key={`${ch}-${idx}`}
+          data-fw-char="true"
+          className={`inline-block will-change-transform ${spanClassName}`}
+        >
+          {ch}
+        </span>
+      ),
+    );
+
+  const renderAnimatedWords = (text: string, spanClassName: string) =>
+    text.split(' ').map((word, idx, arr) => (
+      <React.Fragment key={`${word}-${idx}`}>
+        <span data-fw-word="true" className={`inline-block will-change-transform ${spanClassName}`}>
+          {word}
+        </span>
+        {idx < arr.length - 1 ? ' ' : null}
+      </React.Fragment>
+    ));
 
   return (
     <main
@@ -946,110 +1080,98 @@ export default function FireworkShowClient() {
         isLeaving ? 'opacity-0' : 'opacity-100'
       }`}
     >
-      {/* Layer 0: Full-Screen High-FPS HTML5 Fireworks Canvas (Vibrant, Behind Text) */}
+      {/* Layer 0: Rich, Grand Multi-Stage HTML5 Fireworks Canvas */}
       <canvas
         ref={canvasRef}
         className="fixed inset-0 z-0 block h-full w-full cursor-pointer"
         aria-hidden="true"
       />
 
-      {/* Subtle Soft Center Vignette so Fireworks Never Wash Out the Crisp Text */}
+      {/* Refined Soft Center Readability Scrim (Keeps Fireworks Vivid While Text Stays Razor-Sharp) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[5] bg-[radial-gradient(ellipse_at_center,rgba(2,4,12,0.52)_0%,rgba(2,4,12,0.22)_46%,rgba(2,4,12,0)_76%)]"
+        className="pointer-events-none fixed inset-0 z-[5] bg-[radial-gradient(ellipse_at_center,rgba(2,4,12,0.56)_0%,rgba(2,4,12,0.22)_46%,rgba(2,4,12,0)_76%)]"
       />
 
-      {/* Layer 1: Razor-Sharp Hybrid Illuminated Typography Stack */}
-      <div className="pointer-events-none relative z-10 flex h-full w-full flex-col items-center justify-center px-5 pt-14 pb-28 sm:px-8 sm:pt-16 sm:pb-32 text-center">
+      {/* Layer 1: GSAP Firework-Written Razor-Sharp Illuminated Typography */}
+      <div
+        ref={stageRef}
+        className="pointer-events-none relative z-10 flex h-full w-full flex-col items-center justify-center px-5 pt-14 pb-28 sm:px-8 sm:pt-16 sm:pb-32 text-center"
+      >
         <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-3 sm:gap-4">
           {/* 1. MY MICKEY AI */}
           <div
             data-firework-line="brand"
-            className={`transition-all duration-1000 ease-out ${
-              reveal.brand
-                ? 'opacity-100 translate-y-0 scale-100'
-                : 'opacity-0 -translate-y-3 scale-95'
-            }`}
+            data-fw-group="brand"
+            aria-label={GIFT_CONFIG.brandLine}
+            className="font-bold uppercase tracking-[0.24em] sm:tracking-[0.32em] text-base sm:text-xl md:text-2xl"
+            style={{
+              fontFamily: "'Orbitron', ui-monospace, sans-serif",
+              filter: 'drop-shadow(0 0 8px rgba(34,211,238,0.45))',
+            }}
           >
-            <span
-              className="inline-block font-bold uppercase tracking-[0.26em] sm:tracking-[0.34em] text-base sm:text-xl md:text-2xl bg-gradient-to-r from-[#67e8f9] via-[#fef08a] to-[#34d399] bg-clip-text text-transparent"
-              style={{
-                fontFamily: "'Orbitron', ui-monospace, sans-serif",
-                filter: 'drop-shadow(0 0 8px rgba(34,211,238,0.42))',
-              }}
-            >
-              {GIFT_CONFIG.brandLine}
-            </span>
+            {renderAnimatedChars(
+              GIFT_CONFIG.brandLine,
+              'bg-gradient-to-r from-[#67e8f9] via-[#fef08a] to-[#34d399] bg-clip-text text-transparent',
+            )}
           </div>
 
           {/* 2. HAPPY NEW YEAR */}
           <h1
             data-firework-line="celebration"
-            className={`mt-1 sm:mt-2 transition-all duration-1000 ease-out ${
-              reveal.happyNewYear
-                ? 'opacity-100 translate-y-0 scale-100'
-                : 'opacity-0 translate-y-3 scale-95'
-            }`}
+            data-fw-group="title"
+            aria-label={GIFT_CONFIG.celebrationLine1}
+            className="mt-1 sm:mt-2 whitespace-nowrap font-extrabold uppercase tracking-[0.12em] sm:tracking-[0.18em] text-[clamp(1.4rem,6.1vw,3.35rem)] leading-tight"
+            style={{
+              fontFamily: "'Orbitron', system-ui, sans-serif",
+              filter: 'drop-shadow(0 2px 10px rgba(250,204,21,0.36))',
+            }}
           >
-            <span
-              className="block whitespace-nowrap font-extrabold uppercase tracking-[0.14em] sm:tracking-[0.2em] text-[clamp(1.45rem,6.4vw,3.35rem)] leading-tight bg-gradient-to-r from-[#fef9c3] via-[#fde047] to-[#67e8f9] bg-clip-text text-transparent"
-              style={{
-                fontFamily: "'Orbitron', system-ui, sans-serif",
-                filter: 'drop-shadow(0 2px 10px rgba(250,204,21,0.34))',
-              }}
-            >
-              {GIFT_CONFIG.celebrationLine1}
-            </span>
+            {renderAnimatedChars(
+              GIFT_CONFIG.celebrationLine1,
+              'bg-gradient-to-r from-[#fef9c3] via-[#fde047] to-[#67e8f9] bg-clip-text text-transparent',
+            )}
           </h1>
 
           {/* 3. 2027 */}
           <div
             data-firework-line="year"
-            className={`transition-all duration-1000 ease-out ${
-              reveal.year2027
-                ? 'opacity-100 translate-y-0 scale-100'
-                : 'opacity-0 translate-y-4 scale-90'
-            }`}
+            data-fw-group="year"
+            aria-label={GIFT_CONFIG.celebrationLine2}
+            className="font-black tracking-[0.16em] text-[clamp(3.3rem,16.5vw,6.75rem)] leading-none"
+            style={{
+              fontFamily: "'Orbitron', system-ui, sans-serif",
+              filter: 'drop-shadow(0 4px 14px rgba(245,158,11,0.45))',
+            }}
           >
-            <span
-              className="block font-black tracking-[0.18em] text-[clamp(3.3rem,17vw,6.75rem)] leading-none bg-gradient-to-b from-[#fffbeb] via-[#fde047] to-[#f59e0b] bg-clip-text text-transparent"
-              style={{
-                fontFamily: "'Orbitron', system-ui, sans-serif",
-                filter: 'drop-shadow(0 4px 14px rgba(245,158,11,0.42))',
-              }}
-            >
-              {GIFT_CONFIG.celebrationLine2}
-            </span>
+            {renderAnimatedChars(
+              GIFT_CONFIG.celebrationLine2,
+              'bg-gradient-to-b from-[#fffbeb] via-[#fde047] to-[#f59e0b] bg-clip-text text-transparent',
+            )}
           </div>
 
           {/* 4. A Special New Year Gift, Crafted Only for You */}
           <p
             data-firework-line="gift"
-            className={`mt-2 sm:mt-3 max-w-md sm:max-w-xl font-sans font-medium tracking-[0.04em] text-sm sm:text-lg md:text-xl leading-relaxed text-[#fef3c7] transition-all duration-1000 ease-out ${
-              reveal.giftMessage
-                ? 'opacity-100 translate-y-0'
-                : 'opacity-0 translate-y-3'
-            }`}
+            data-fw-group="gift"
+            className="mt-2 sm:mt-3 max-w-md sm:max-w-xl font-sans font-medium tracking-[0.04em] text-sm sm:text-lg md:text-xl leading-relaxed text-[#fef3c7]"
             style={{
-              textShadow: '0 2px 10px rgba(0,0,0,0.85), 0 0 12px rgba(253,224,71,0.28)',
+              textShadow: '0 2px 10px rgba(0,0,0,0.88), 0 0 12px rgba(253,224,71,0.3)',
             }}
           >
-            {GIFT_CONFIG.giftMessage}
+            {renderAnimatedWords(GIFT_CONFIG.giftMessage, '')}
           </p>
 
-          {/* 5. ❤️ Miss Raschadaphorn Lapa ❤️ */}
+          {/* 5. ❤️ Miss Rashadpon Lapa ❤️ */}
           <p
             data-firework-line="owner"
-            className={`mt-0.5 font-sans font-semibold tracking-[0.06em] text-base sm:text-xl md:text-2xl leading-snug text-[#fecdd3] transition-all duration-1000 ease-out ${
-              reveal.ownerLine
-                ? 'opacity-100 translate-y-0 scale-100'
-                : 'opacity-0 translate-y-3 scale-95'
-            }`}
+            data-fw-group="owner"
+            className="mt-0.5 font-sans font-semibold tracking-[0.06em] text-base sm:text-xl md:text-2xl leading-snug text-[#fecdd3]"
             style={{
-              textShadow: '0 2px 10px rgba(0,0,0,0.9), 0 0 14px rgba(251,113,133,0.42)',
+              textShadow: '0 2px 10px rgba(0,0,0,0.92), 0 0 14px rgba(251,113,133,0.45)',
             }}
           >
-            {GIFT_CONFIG.ownerDedication}
+            {renderAnimatedWords(GIFT_CONFIG.ownerDedication, '')}
           </p>
         </div>
       </div>
@@ -1107,7 +1229,7 @@ export default function FireworkShowClient() {
         )}
       </div>
 
-      {/* Ultra-Discreet Skip Option (Appears gently after 4s, hides once Gift CTA is revealed) */}
+      {/* Ultra-Discreet Skip Option (Appears gently after 3.8s, hides once Gift CTA is revealed) */}
       {showSkip && !showGiftCta && (
         <button
           type="button"

@@ -278,20 +278,21 @@ export default function HomePage() {
                   className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-5 sm:gap-9"
                 >
                   <EmbeddedRippleAction
-                    label="Launch My Mickey AI"
-                    href="/mint"
-                    iconName="sparkles"
+                    label="About Us"
+                    href="/about"
+                    iconName="compass"
                     accent="cyan"
                     size="lg"
-                    trackId="hero_launch_app"
+                    trackId="hero_about_us"
                   />
 
                   <EmbeddedRippleAction
-                    label="Explore Tools"
-                    href="#tools"
-                    iconName="terminal"
+                    label="Join Us"
+                    href="/login"
+                    iconName="user-plus"
                     accent="emerald"
                     size="lg"
+                    trackId="hero_join_us"
                   />
                 </div>
 
@@ -844,9 +845,9 @@ export default function HomePage() {
                 </p>
               </div>
               <EmbeddedRippleAction
-                label="Launch My Mickey AI"
+                label="Open App"
                 href="/mint"
-                iconName="sparkles"
+                iconName="smartphone"
                 accent="cyan"
                 size="lg"
                 trackId="home_footer_launch_app"
@@ -896,7 +897,7 @@ export default function HomePage() {
                 <EmbeddedRippleAction
                   label="Open App"
                   href="/mint"
-                  iconName="power"
+                  iconName="smartphone"
                   accent="cyan"
                   size="sm"
                   trackId="footer_open_app_cta"
@@ -904,7 +905,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Grouped Navigation Columns */}
+            {/* Grouped Navigation Columns (Clean Text-Only Footer Links) */}
             <nav
               aria-label="Footer Navigation"
               className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-8"
@@ -914,21 +915,54 @@ export default function HomePage() {
                 <h3 className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   Product
                 </h3>
-                <ul className="space-y-1.5 text-xs">
+                <ul className="space-y-2 text-xs">
                   <li>
-                    <EmbeddedRippleAction label="Home" href="/home" iconName="home" accent="cyan" size="xs" />
+                    <Link
+                      href="/home"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
+                    >
+                      Home
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Tools" href="#tools" iconName="wrench" accent="cyan" size="xs" />
+                    <Link
+                      href="/details-tools"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
+                    >
+                      AI Tools
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="AI Lab" href="#lab" iconName="flask" accent="violet" size="xs" />
+                    <Link
+                      href="/details-lab"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
+                    >
+                      AI Lab
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Pricing" href="/pricing" iconName="credit-card" accent="cyan" size="xs" />
+                    <Link
+                      href="/details-toolkit"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
+                    >
+                      Tools Kit
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Open App" href="/mint" iconName="sparkles" accent="cyan" size="xs" trackId="footer_nav_open_app" />
+                    <Link
+                      href="/pricing"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
+                    >
+                      Pricing
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/mint"
+                      className="inline-flex items-center py-0.5 font-semibold text-cyan-300 hover:text-white transition-colors"
+                    >
+                      Open App
+                    </Link>
                   </li>
                 </ul>
               </div>
@@ -938,18 +972,38 @@ export default function HomePage() {
                 <h3 className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-emerald-300">
                   Company
                 </h3>
-                <ul className="space-y-1.5 text-xs">
+                <ul className="space-y-2 text-xs">
                   <li>
-                    <EmbeddedRippleAction label="About" href="/about" iconName="compass" accent="emerald" size="xs" />
+                    <Link
+                      href="/about"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
+                    >
+                      About
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Dashboard" href="/dashboard" iconName="dashboard" accent="emerald" size="xs" />
+                    <Link
+                      href="/dashboard"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
+                    >
+                      Dashboard
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Login" href="/login" iconName="fingerprint" accent="cyan" size="xs" />
+                    <Link
+                      href="/login"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
+                    >
+                      Login
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Sign Up" href="/signup" iconName="user-plus" accent="emerald" size="xs" />
+                    <Link
+                      href="/signup"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
+                    >
+                      Sign Up
+                    </Link>
                   </li>
                 </ul>
               </div>
@@ -959,24 +1013,54 @@ export default function HomePage() {
                 <h3 className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-purple-300">
                   Legal &amp; Data
                 </h3>
-                <ul className="space-y-1.5 text-xs">
+                <ul className="space-y-2 text-xs">
                   <li>
-                    <EmbeddedRippleAction label="Terms of Service" href="/terms" iconName="file" accent="violet" size="xs" />
+                    <Link
+                      href="/terms"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
+                    >
+                      Terms of Service
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Privacy Policy" href="/privacy" iconName="lock" accent="emerald" size="xs" />
+                    <Link
+                      href="/privacy"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
+                    >
+                      Privacy Policy
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Cookie Policy" href="/cookies" iconName="cookie" accent="violet" size="xs" />
+                    <Link
+                      href="/cookies"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
+                    >
+                      Cookie Policy
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Payments & Refunds" href="/refunds" iconName="scale" accent="violet" size="xs" />
+                    <Link
+                      href="/refunds"
+                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
+                    >
+                      Payments &amp; Refunds
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Report an Issue" href="/reports" iconName="flag" accent="cyan" size="xs" />
+                    <Link
+                      href="/reports"
+                      className="inline-flex items-center py-0.5 text-cyan-200 hover:text-white transition-colors"
+                    >
+                      Report an Issue
+                    </Link>
                   </li>
                   <li>
-                    <EmbeddedRippleAction label="Delete Account" href="/delete-account" iconName="trash" accent="amber" size="xs" />
+                    <Link
+                      href="/delete-account"
+                      className="inline-flex items-center py-0.5 text-amber-200/95 hover:text-amber-100 transition-colors"
+                    >
+                      Delete Account / Data Control
+                    </Link>
                   </li>
                 </ul>
               </div>

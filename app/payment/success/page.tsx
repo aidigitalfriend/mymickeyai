@@ -47,9 +47,9 @@ export default function PaymentSuccessPage() {
             size="lg"
           />
           <EmbeddedRippleAction
-            label="Launch App"
+            label="Open App"
             href="/mint"
-            iconName="sparkles"
+            iconName="smartphone"
             accent="cyan"
             size="lg"
           />

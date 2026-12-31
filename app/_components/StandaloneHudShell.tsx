@@ -1,7 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
 import HomeNavActions from '../home/HomeNavActions';
-import EmbeddedRippleAction from './EmbeddedRippleAction';
 
 interface StandaloneHudShellProps {
   badge: string;
@@ -118,27 +117,62 @@ export default function StandaloneHudShell({
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm py-5 px-4 text-center text-[10px] text-slate-400 tracking-[0.14em] uppercase">
-        <div className="mx-auto max-w-6xl flex flex-col items-center gap-3">
-          <nav aria-label="Footer Links" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            <EmbeddedRippleAction label="Home" href="/home" iconName="home" accent="cyan" size="xs" />
-            <EmbeddedRippleAction label="About" href="/about" iconName="compass" accent="emerald" size="xs" />
-            <EmbeddedRippleAction label="Pricing" href="/pricing" iconName="credit-card" accent="cyan" size="xs" />
-            <EmbeddedRippleAction label="Terms" href="/terms" iconName="file" accent="violet" size="xs" />
-            <EmbeddedRippleAction label="Privacy" href="/privacy" iconName="lock" accent="emerald" size="xs" />
-            <EmbeddedRippleAction label="Cookies" href="/cookies" iconName="cookie" accent="violet" size="xs" />
-            <EmbeddedRippleAction label="Refunds" href="/refunds" iconName="scale" accent="violet" size="xs" />
-            <EmbeddedRippleAction label="Report" href="/reports" iconName="flag" accent="amber" size="xs" />
-            <EmbeddedRippleAction label="Delete Account" href="/delete-account" iconName="trash" accent="rose" size="xs" />
-          </nav>
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-            <span>&copy; 2026 My Mickey AI</span>
-            <span>·</span>
-            <a href="mailto:support@mymickey.ai" className="text-cyan-300 hover:text-white transition-colors">
-              support@mymickey.ai
-            </a>
-          </div>
+      {/* Footer (Clean Plain Text Links) */}
+      <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm py-4 px-4 text-center text-[10px] text-slate-400 tracking-[0.14em] uppercase">
+        <div className="mx-auto max-w-6xl flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5">
+          <span>&copy; 2026 My Mickey AI</span>
+          <span>·</span>
+          <Link href="/home" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            Home
+          </Link>
+          <span>·</span>
+          <Link href="/about" className="text-slate-300 hover:text-emerald-300 transition-colors">
+            About
+          </Link>
+          <span>·</span>
+          <Link href="/details-tools" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            AI Tools
+          </Link>
+          <span>·</span>
+          <Link href="/details-lab" className="text-slate-300 hover:text-purple-300 transition-colors">
+            AI Lab
+          </Link>
+          <span>·</span>
+          <Link href="/details-toolkit" className="text-slate-300 hover:text-emerald-300 transition-colors">
+            Tools Kit
+          </Link>
+          <span>·</span>
+          <Link href="/pricing" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            Pricing
+          </Link>
+          <span>·</span>
+          <Link href="/terms" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            Terms
+          </Link>
+          <span>·</span>
+          <Link href="/privacy" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            Privacy
+          </Link>
+          <span>·</span>
+          <Link href="/cookies" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            Cookies
+          </Link>
+          <span>·</span>
+          <Link href="/refunds" className="text-slate-300 hover:text-cyan-300 transition-colors">
+            Refunds
+          </Link>
+          <span>·</span>
+          <Link href="/reports" className="text-slate-300 hover:text-amber-300 transition-colors">
+            Report an Issue
+          </Link>
+          <span>·</span>
+          <Link href="/delete-account" className="text-slate-300 hover:text-rose-300 transition-colors">
+            Delete Account
+          </Link>
+          <span>·</span>
+          <a href="mailto:support@mymickey.ai" className="text-cyan-300 hover:text-white transition-colors">
+            support@mymickey.ai
+          </a>
         </div>
       </footer>
     </div>
