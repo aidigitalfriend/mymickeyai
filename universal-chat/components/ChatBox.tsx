@@ -141,6 +141,7 @@ import { Message, NeuralTool, SettingsState, WorkspaceMode, FileAttachment, Pend
 import { AGENT_VOICE_MAP } from '../constants';
 import { getAgentCatalog, normalizeAgentId } from '../../src/agents/catalog';
 import VoiceCallModal from './VoiceCallModal';
+import TokenVelocityEcgBar, { type EcgActivityKind } from './chat/TokenVelocityEcgBar';
 
 // ============================================================================
 // MARKDOWN & CODE HELPERS — zero raw artifacts, safe sandboxed previews
@@ -2261,6 +2262,50 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [inputText, isThinking, editingMessageId, onStopGeneration, closeAllInlinePanels, toggleInlinePanel]);
 
+  const displayAgentName = useMemo(() => {
+    const raw = (agentSettings.agentName || '').trim();
+    if (!raw || raw.toLowerCase() === 'my mickey ai assistant') return 'Mickey AI';
+    return raw;
+  }, [agentSettings.agentName]);
+
+  const ecgTelemetry = useMemo(() => {
+    let streamChars = 0;
+    let streamingMsg: Message | null = null;
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i];
+      if (m.sender === 'AGENT') {
+        streamChars += (m.text?.length || 0) + (m.reasoningTrace?.length || 0);
+        if (m.isStreaming) streamingMsg = m;
+      }
+    }
+    const isActive = Boolean(isThinking || streamingMsg || showVoiceCall || isRecordingSTT);
+    let activityKind: EcgActivityKind = 'idle';
+    if (isActive) {
+      if (showVoiceCall || isRecordingSTT) {
+        activityKind = 'voice';
+      } else if (
+        agentSettings.activeTool === 'image_gen' ||
+        Boolean(streamingMsg?.isImage) ||
+        streamingMsg?.toolEvents?.some((t) => t.name === 'generate_image')
+      ) {
+        activityKind = 'image';
+      } else if (streamingMsg?.text?.includes('```')) {
+        activityKind = 'code';
+      } else if (
+        (streamingMsg?.toolEvents && streamingMsg.toolEvents.length > 0) ||
+        streamingMsg?.mode === 'web-search' ||
+        streamingMsg?.mode === 'deep-search' ||
+        agentSettings.activeTool === 'web_search' ||
+        agentSettings.activeTool === 'deep_research'
+      ) {
+        activityKind = 'tool';
+      } else {
+        activityKind = 'text';
+      }
+    }
+    return { streamChars, isActive, activityKind };
+  }, [messages, isThinking, showVoiceCall, isRecordingSTT, agentSettings.activeTool]);
+
   const buildMarkdownExport = useCallback(
     (opts: ExportOptions) => {
       const chatName = agentSettings.agentName || 'Mickey AI';
@@ -3198,9 +3243,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     persona?.accentColor === 'violet' ? 'border-violet-400/40 bg-[#0c0614] text-violet-300' :
                     persona?.accentColor === 'slate' ? 'border-slate-500/40 bg-[#0a0f18] text-slate-300' :
                     'border-[#00f0ff]/35 bg-[#031018] text-[#00f0ff]';
-                  const label = persona?.label || agentSettings.agentName || 'My Mickey AI Assistant';
+                  const rawLabel = persona?.label || displayAgentName;
+                  const label = rawLabel.toLowerCase() === 'my mickey ai assistant' ? 'Mickey AI' : rawLabel;
                   return (
                     <span
+                      data-chat-persona-badge="true"
                       className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[9.5px] font-semibold tracking-wider truncate max-w-[160px] ${accentClass}`}
                       title={`Active persona: ${label}`}
                     >
@@ -3286,7 +3333,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               <div key={msg.id} className={`group mb-7 animate-in fade-in slide-in-from-bottom-2 duration-300 flex flex-col ${msg.sender === 'YOU' ? 'items-end' : 'items-start'}`}>
                 <div className={`flex items-center gap-2.5 mb-1.5 ${msg.sender === 'YOU' ? 'flex-row-reverse' : 'flex-row'}`}>
                   {msg.sender === 'AGENT' && (
-                    <MickeyCoinIcon size="sm" showOuterRing={false} spinMode="coin" alt={agentSettings.agentName || 'My Mickey AI'} />
+                    <MickeyCoinIcon size="sm" showOuterRing={false} spinMode="coin" alt={displayAgentName} />
                   )}
                   <span
                     className={`inline-flex items-center gap-1.5 font-mono font-bold text-[10px] tracking-[0.18em] uppercase px-2 py-0.5 rounded border ${
@@ -3311,7 +3358,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                       }`}
                       aria-hidden="true"
                     />
-                    {msg.sender === 'AGENT' ? agentSettings.agentName : msg.sender}
+                    {msg.sender === 'AGENT' ? displayAgentName : msg.sender}
                   </span>
                   <span className="font-mono text-[9.5px] text-[#64748b] select-none tabular-nums">[{msg.timestamp}]</span>
                   {msg.sender === 'AGENT' && msg.dataMode && (
@@ -3964,9 +4011,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       {/* Token Counter & Tools Bar — Pinned directly above Composer so switching panels never jumps */}
       <div className="chat-toolbar-surface flex-shrink-0 relative z-40 overflow-visible border-y border-slate-800/85 bg-[#020408]/95 text-[11px] shadow-[0_-6px_24px_rgba(0,0,0,0.8)]">
         {/* Thin animated electric light-trace along top border */}
-        <div className="pointer-events-none absolute top-0 inset-x-0 h-[1px] overflow-hidden" aria-hidden="true">
+        <div className="pointer-events-none absolute top-0 inset-x-0 h-[1px] overflow-hidden z-10" aria-hidden="true">
           <span className="chat-hud-beam block h-full w-1/3 bg-gradient-to-r from-transparent via-[#00f0ff]/65 to-transparent" />
         </div>
+
+        {/* Live HD Multi-Color Hospital ECG / Token-Velocity Waveform Monitor (Directly Above Progress Bar) */}
+        <TokenVelocityEcgBar
+          isActive={ecgTelemetry.isActive}
+          streamChars={ecgTelemetry.streamChars}
+          activityKind={ecgTelemetry.activityKind}
+        />
 
         {/* Mobile Fixed Toolbar (< 768px ONLY — zero horizontal scroll, rotating arrow triggers + upward popovers) */}
         <div
@@ -3998,12 +4052,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             />
           </button>
 
-          {/* Center: Always-Visible Token Value, Limit & Progress Line */}
+          {/* Center: Simplified Context Progress Bar (Percentage Only + Taller Bar) */}
           <div
             data-mobile-token-meter="true"
             role="button"
             tabIndex={0}
-            aria-label="Token usage breakdown"
+            aria-label={`Context usage ${tokenPercentage.toFixed(0)}%`}
             onClick={() => {
               setMobileToolbarMenu(null);
               setShowTokenInfo((prev) => !prev);
@@ -4015,40 +4069,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                 setShowTokenInfo((prev) => !prev);
               }
             }}
-            className="relative flex-1 min-w-0 flex flex-col justify-center gap-1 px-1.5 py-0.5 rounded-lg cursor-pointer select-none"
+            className="relative flex-1 min-w-0 flex items-center gap-2.5 px-1.5 py-1 rounded-lg cursor-pointer select-none"
           >
-            <div className="flex items-center justify-between gap-1.5 font-mono text-[10px] leading-none tabular-nums">
-              <span
-                className={`truncate tracking-[0.06em] ${
-                  tokenPercentage > 80
-                    ? 'text-red-400'
-                    : tokenPercentage > 50
-                      ? 'text-amber-300'
-                      : 'text-cyan-300/95'
-                }`}
-              >
-                {totalTokens.toLocaleString()} / {contextLimit.toLocaleString()} tok
-              </span>
-              <span
-                className={`flex-shrink-0 text-[9.5px] font-semibold tracking-[0.08em] ${
-                  tokenPercentage > 80
-                    ? 'text-red-400'
-                    : tokenPercentage > 50
-                      ? 'text-amber-300'
-                      : 'text-emerald-300/90'
-                }`}
-              >
-                {tokenPercentage.toFixed(0)}%
-              </span>
-            </div>
-            <div className="w-full h-1.5 bg-[#04080f] rounded-full overflow-hidden border border-slate-800/95">
+            <div className="flex-1 h-2.5 bg-[#04080f] rounded-full overflow-hidden border border-slate-700/90 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)]">
               <div
                 className={`relative overflow-hidden h-full transition-all duration-500 rounded-full ${
                   tokenPercentage > 80
-                    ? 'bg-gradient-to-r from-red-600 to-red-400'
+                    ? 'bg-gradient-to-r from-red-600 to-red-400 shadow-[0_0_8px_rgba(248,113,113,0.45)]'
                     : tokenPercentage > 50
-                      ? 'bg-gradient-to-r from-[#ffaa00] via-violet-500 to-[#00ff88]'
-                      : 'bg-gradient-to-r from-[#00f0ff] via-violet-500 to-[#00ff88]'
+                      ? 'bg-gradient-to-r from-[#ffaa00] via-violet-500 to-[#00ff88] shadow-[0_0_8px_rgba(255,170,0,0.35)]'
+                      : 'bg-gradient-to-r from-[#00f0ff] via-violet-500 to-[#00ff88] shadow-[0_0_8px_rgba(0,240,255,0.4)]'
                 }`}
                 style={{ width: `${tokenPercentage}%` }}
               >
@@ -4058,6 +4088,18 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                 />
               </div>
             </div>
+            <span
+              data-token-percent="true"
+              className={`flex-shrink-0 font-mono text-[11px] font-bold tracking-[0.08em] tabular-nums ${
+                tokenPercentage > 80
+                  ? 'text-red-400'
+                  : tokenPercentage > 50
+                    ? 'text-amber-300'
+                    : 'text-emerald-300'
+              }`}
+            >
+              {tokenPercentage.toFixed(0)}%
+            </span>
 
             {showTokenInfo && (
               <div className="cyber-popover absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-56 p-3 bg-[#03060b]/98 backdrop-blur-md border border-slate-700/80 rounded-lg shadow-[0_16px_40px_rgba(0,0,0,0.92)] z-50 animate-in fade-in slide-in-from-bottom-2">
@@ -4115,17 +4157,24 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             />
           </button>
 
-          {/* Left Pop-Up Menu (Opens Upward — Workspace Tools) */}
+          {/* Left Pop-Up Menu (Opens Upward — Workspace Tools — Solid Opaque Matching Select_Mode) */}
           {mobileToolbarMenu === 'left' && (
             <div
               role="menu"
               aria-label="Workspace tools"
               data-mobile-toolbar-menu="left"
-              className="absolute bottom-full left-2.5 mb-2 w-48 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-xl border border-cyan-400/35 bg-[#03060c]/96 backdrop-blur-md p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.94),0_0_24px_rgba(0,240,255,0.14)] z-50 origin-bottom-left animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-150"
+              className="mode-selector-menu absolute bottom-full left-2.5 mb-2 w-52 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-xl border border-slate-700/85 bg-[#070a0f] shadow-[0_-12px_36px_rgba(0,0,0,0.96)] z-50 origin-bottom-left animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-150"
+              style={{ backgroundColor: '#070a0f', backgroundImage: 'linear-gradient(150deg, #0f151e, #070a0f)' }}
             >
-              <div className="px-2.5 py-1 text-[9px] font-mono font-bold uppercase tracking-[0.18em] text-cyan-300/80 border-b border-white/10 mb-1">
-                Workspace Tools
+              <span className="pointer-events-none absolute top-0 left-0 h-2.5 w-2.5 border-t border-l border-[#00f0ff]/75 z-10" aria-hidden="true" />
+              <span className="pointer-events-none absolute top-0 right-0 h-2.5 w-2.5 border-t border-r border-violet-400/75 z-10" aria-hidden="true" />
+              <div className="px-3 py-2 border-b border-slate-800/90 flex items-center gap-2 bg-[#020408]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#00f0ff] shadow-[0_0_5px_#00f0ff]" aria-hidden="true" />
+                <span className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em] text-cyan-300/90">
+                  Workspace Tools
+                </span>
               </div>
+              <div className="p-1.5 space-y-0.5">
               <button
                 type="button"
                 role="menuitem"
@@ -4206,20 +4255,28 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                 <Brain size={14} strokeWidth={1.75} className="text-fuchsia-300 shrink-0" />
                 <span>Memory</span>
               </button>
+              </div>
             </div>
           )}
 
-          {/* Right Pop-Up Menu (Opens Upward — Input Actions) */}
+          {/* Right Pop-Up Menu (Opens Upward — Input Actions — Solid Opaque Matching Select_Mode) */}
           {mobileToolbarMenu === 'right' && (
             <div
               role="menu"
               aria-label="Input actions"
               data-mobile-toolbar-menu="right"
-              className="absolute bottom-full right-2.5 mb-2 w-48 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-xl border border-emerald-400/35 bg-[#03060c]/96 backdrop-blur-md p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.94),0_0_24px_rgba(0,255,136,0.14)] z-50 origin-bottom-right animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-150"
+              className="mode-selector-menu absolute bottom-full right-2.5 mb-2 w-52 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-xl border border-slate-700/85 bg-[#070a0f] shadow-[0_-12px_36px_rgba(0,0,0,0.96)] z-50 origin-bottom-right animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-150"
+              style={{ backgroundColor: '#070a0f', backgroundImage: 'linear-gradient(150deg, #0f151e, #070a0f)' }}
             >
-              <div className="px-2.5 py-1 text-[9px] font-mono font-bold uppercase tracking-[0.18em] text-emerald-300/80 border-b border-white/10 mb-1">
-                Input Actions
+              <span className="pointer-events-none absolute top-0 left-0 h-2.5 w-2.5 border-t border-l border-[#00ff88]/75 z-10" aria-hidden="true" />
+              <span className="pointer-events-none absolute top-0 right-0 h-2.5 w-2.5 border-t border-r border-[#00f0ff]/75 z-10" aria-hidden="true" />
+              <div className="px-3 py-2 border-b border-slate-800/90 flex items-center gap-2 bg-[#020408]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88] shadow-[0_0_5px_#00ff88]" aria-hidden="true" />
+                <span className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em] text-emerald-300/90">
+                  Input Actions
+                </span>
               </div>
+              <div className="p-1.5 space-y-0.5">
               <button
                 type="button"
                 role="menuitem"
@@ -4276,6 +4333,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                 <Paperclip size={14} strokeWidth={1.75} className="text-teal-300 shrink-0" />
                 <span>File Upload</span>
               </button>
+              </div>
             </div>
           )}
         </div>
@@ -4341,28 +4399,32 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             <span>Memory</span>
           </button>
 
-          {/* Token limit bar */}
+          {/* Simplified Context Progress Bar (Percentage Only + Taller Bar) */}
           <div
-            className="relative flex items-center gap-2 cursor-pointer group shrink-0 min-w-[112px] sm:min-w-[170px] md:flex-1 md:max-w-md"
+            data-desktop-token-meter="true"
+            className="relative flex items-center gap-2.5 cursor-pointer group shrink-0 min-w-[112px] sm:min-w-[170px] md:flex-1 md:max-w-md"
             onMouseEnter={() => setShowTokenInfo(true)}
             onMouseLeave={() => setShowTokenInfo(false)}
           >
-            <div className="flex-1 h-1.5 bg-[#04080f] rounded-full overflow-hidden border border-slate-800">
+            <div className="flex-1 h-2.5 bg-[#04080f] rounded-full overflow-hidden border border-slate-700/90 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)]">
               <div
-                className={`relative overflow-hidden h-full transition-all duration-500 rounded-full ${tokenPercentage > 80 ? 'bg-gradient-to-r from-red-600 to-red-400' :
-                  tokenPercentage > 50 ? 'bg-gradient-to-r from-[#ffaa00] via-violet-500 to-[#00ff88]' :
-                    'bg-gradient-to-r from-[#00f0ff] via-violet-500 to-[#00ff88]'
+                className={`relative overflow-hidden h-full transition-all duration-500 rounded-full ${tokenPercentage > 80 ? 'bg-gradient-to-r from-red-600 to-red-400 shadow-[0_0_8px_rgba(248,113,113,0.45)]' :
+                  tokenPercentage > 50 ? 'bg-gradient-to-r from-[#ffaa00] via-violet-500 to-[#00ff88] shadow-[0_0_8px_rgba(255,170,0,0.35)]' :
+                    'bg-gradient-to-r from-[#00f0ff] via-violet-500 to-[#00ff88] shadow-[0_0_8px_rgba(0,240,255,0.4)]'
                   }`}
                 style={{ width: `${tokenPercentage}%` }}
               >
                 <span className="chat-hud-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent" aria-hidden="true" />
               </div>
             </div>
-            <span className={`toolbar-indicator font-mono text-[10px] tracking-[0.15em] text-[#00f0ff]/85 tabular-nums ${tokenPercentage > 80 ? 'toolbar-indicator--danger' :
-              tokenPercentage > 50 ? 'toolbar-indicator--warning' :
-                'toolbar-indicator--cyan'
-              }`}>
-              {totalTokens.toLocaleString()} tok
+            <span
+              data-token-percent="true"
+              className={`toolbar-indicator font-mono text-[11px] font-bold tracking-[0.1em] tabular-nums ${tokenPercentage > 80 ? 'toolbar-indicator--danger text-red-400' :
+                tokenPercentage > 50 ? 'toolbar-indicator--warning text-amber-300' :
+                  'toolbar-indicator--cyan text-emerald-300'
+                }`}
+            >
+              {tokenPercentage.toFixed(0)}%
             </span>
             {showTokenInfo && (
               <div className="cyber-popover absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-56 p-3 bg-[#03060b]/98 backdrop-blur-md border border-slate-700/80 rounded-lg shadow-[0_16px_40px_rgba(0,0,0,0.92)] z-50 animate-in fade-in slide-in-from-bottom-2">
@@ -4731,24 +4793,17 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         </div>
       </div>
 
-      {/* Voice Call Modal */}
+      {/* Voice Call Modal — Pure Live Call experience (do NOT dump call transcript into chat stream) */}
       <VoiceCallModal
         isOpen={showVoiceCall}
         onClose={() => setShowVoiceCall(false)}
         agentId={normalizeAgentId(agentSettings.agentId)}
-        agentName={agentSettings.agentName || 'My Mickey AI Assistant'}
+        agentName={displayAgentName}
         customPrompt={
           normalizeAgentId(agentSettings.agentId) === 'default'
             ? agentSettings.customPrompt
             : undefined
         }
-        onSaveTranscript={(callTranscript) => {
-          // Inject voice call transcript as a summary message into chat
-          if (callTranscript.length > 0) {
-            const summary = callTranscript.map(t => `**${t.role === 'user' ? 'You' : agentSettings.agentName || 'Agent'}:** ${t.text}`).join('\n\n');
-            onSend(`📞 Voice call transcript:\n\n${summary}`);
-          }
-        }}
       />
 
       {/* Image Lightbox Modal */}

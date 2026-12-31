@@ -238,7 +238,7 @@ export const VoiceCallModal: React.FC<VoiceCallModalProps> = ({
   isOpen,
   onClose,
   agentId,
-  agentName = 'My Mickey AI Assistant',
+  agentName = 'Mickey AI',
   customPrompt,
   voice = 'shimmer',
   onSaveTranscript,

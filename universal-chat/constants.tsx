@@ -65,7 +65,7 @@ export const AGENT_VOICE_MAP: Record<string, { voiceId: string; name: string; ge
 
 export const DEFAULT_SETTINGS: SettingsState = {
   customPrompt: '',
-  agentName: 'My Mickey AI Assistant',
+  agentName: 'Mickey AI',
   agentId: 'default',
   temperature: 0.7,
   maxTokens: 8192,

@@ -21,7 +21,7 @@ export interface AgentCatalogEntry extends Omit<NeuralPresetConfig, 'prompt'> {
 export const AGENT_CATALOG_LIST: AgentCatalogEntry[] = [
   {
     id: 'default',
-    label: 'My Mickey AI Assistant',
+    label: 'Mickey AI',
     icon: 'sparkles',
     accentColor: 'cyan',
     badgeLabel: 'CORE',
