@@ -14,6 +14,7 @@ import {
   Fingerprint,
   Flag,
   FlaskConical,
+  Gift,
   Home,
   LayoutDashboard,
   Loader2,
@@ -50,6 +51,7 @@ export type RippleIconName =
   | 'fingerprint'
   | 'flag'
   | 'flask'
+  | 'gift'
   | 'home'
   | 'lock'
   | 'login'
@@ -84,6 +86,7 @@ const ICON_MAP: Record<RippleIconName, LucideIcon> = {
   fingerprint: Fingerprint,
   flag: Flag,
   flask: FlaskConical,
+  gift: Gift,
   home: Home,
   lock: Lock,
   login: LogIn,

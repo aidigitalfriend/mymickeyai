@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import gsap from 'gsap';
 import { CustomEase } from 'gsap/CustomEase';
-import { ArrowRight, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
+import EmbeddedRippleAction from '../_components/EmbeddedRippleAction';
 
 gsap.registerPlugin(CustomEase);
 
@@ -16,7 +17,7 @@ const GIFT_CONFIG = {
   celebrationLine1: 'HAPPY NEW YEAR',
   celebrationLine2: '2027',
   giftMessage: 'A Special New Year Gift, Crafted Only for You',
-  ownerDedication: '❤️ Miss Rashadpon Lapa ❤️',
+  ownerDedication: '❤️ Miss Raschadaphorn Lapa ❤️',
   ctaLabel: 'Open Your Gift',
   targetRoute: '/home',
 } as const;
@@ -121,19 +122,48 @@ interface CanvasEngineHandle {
 }
 
 /**
- * Pure Web Audio API Firework Synthesizer (zero external audio files).
+ * Rich Pure Web Audio API Firework Synthesizer (zero external audio files).
+ * - Soft rising rocket whistle/whoosh
+ * - Warm, deep aerial boom + atmospheric echo reflection
+ * - Crisp crackling glitter tail for golden/willow/crossette bursts
+ * - Attempts autoplay on load and cleanly unlocks on first user tap/click/key.
  */
 class FireworkSoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private enabled = false;
+  private enabled = true;
+  private userMuted = false;
   private lastBurstMs = 0;
+  private lastLaunchMs = 0;
 
-  public setEnabled(next: boolean): void {
+  public setEnabled(next: boolean, explicitUserAction = false): void {
     this.enabled = next;
-    if (next) {
-      this.ensureContext();
+    if (explicitUserAction) {
+      this.userMuted = !next;
     }
+    if (next) {
+      this.unlock();
+    }
+  }
+
+  public isRunning(): boolean {
+    return Boolean(this.enabled && this.ctx && this.ctx.state === 'running');
+  }
+
+  public tryAutoStart(): boolean {
+    if (this.userMuted || !this.enabled) return false;
+    const ctx = this.ensureContext();
+    return Boolean(ctx && ctx.state === 'running');
+  }
+
+  public unlock(): boolean {
+    if (this.userMuted || !this.enabled) return false;
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    return ctx.state === 'running';
   }
 
   private ensureContext(): AudioContext | null {
@@ -143,14 +173,18 @@ class FireworkSoundEngine {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+      try {
+        this.ctx = new AudioCtx();
+      } catch {
+        return null;
+      }
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
     if (!this.noiseBuffer && this.ctx) {
       const sampleRate = this.ctx.sampleRate;
-      const length = Math.floor(sampleRate * 1.4);
+      const length = Math.floor(sampleRate * 1.6);
       const buffer = this.ctx.createBuffer(1, length, sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < length; i++) {
@@ -163,95 +197,139 @@ class FireworkSoundEngine {
 
   public playLaunch(): void {
     if (!this.enabled) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastLaunchMs < 130) return;
+    this.lastLaunchMs = nowMs;
+
     const ctx = this.ensureContext();
-    if (!ctx || !this.noiseBuffer) return;
+    if (!ctx || ctx.state !== 'running' || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
+
+    // Airy rising rocket whoosh
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(680, now);
-    filter.frequency.exponentialRampToValueAtTime(2400, now + 0.32);
-    filter.Q.value = 3.5;
+    filter.frequency.setValueAtTime(520, now);
+    filter.frequency.exponentialRampToValueAtTime(2400, now + 0.36);
+    filter.Q.value = 3.2;
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.032, now + 0.05);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    gain.gain.linearRampToValueAtTime(0.036, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
     src.start(now);
-    src.stop(now + 0.38);
+    src.stop(now + 0.44);
+
+    // Subtle rising rocket whistle shimmer
+    const whistle = ctx.createOscillator();
+    whistle.type = 'sine';
+    whistle.frequency.setValueAtTime(580 + Math.random() * 140, now);
+    whistle.frequency.exponentialRampToValueAtTime(1650 + Math.random() * 350, now + 0.32);
+
+    const wGain = ctx.createGain();
+    wGain.gain.setValueAtTime(0.0005, now);
+    wGain.gain.linearRampToValueAtTime(0.011, now + 0.07);
+    wGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.34);
+
+    whistle.connect(wGain);
+    wGain.connect(ctx.destination);
+    whistle.start(now);
+    whistle.stop(now + 0.36);
   }
 
   public playBurst(intensity = 1, crackle = false): void {
     if (!this.enabled) return;
     const nowMs = performance.now();
-    if (nowMs - this.lastBurstMs < 95) return; // prevent audio clipping during grand barrages
+    if (nowMs - this.lastBurstMs < 85) return;
     this.lastBurstMs = nowMs;
 
     const ctx = this.ensureContext();
-    if (!ctx || !this.noiseBuffer) return;
+    if (!ctx || ctx.state !== 'running' || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
-    const vol = Math.min(0.22, 0.12 * intensity);
+    const vol = Math.min(0.26, 0.14 * intensity);
 
+    // 1. Warm, deep sub-bass aerial boom
     const osc = ctx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(118 + Math.random() * 32, now);
-    osc.frequency.exponentialRampToValueAtTime(30, now + 0.38);
+    osc.frequency.setValueAtTime(125 + Math.random() * 30, now);
+    osc.frequency.exponentialRampToValueAtTime(28, now + 0.44);
 
     const oscGain = ctx.createGain();
-    oscGain.gain.setValueAtTime(vol * 1.1, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    oscGain.gain.setValueAtTime(vol * 1.25, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
 
     osc.connect(oscGain);
     oscGain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.45);
+    osc.stop(now + 0.5);
 
+    // 2. Main filtered explosion pop & warm rumble tail
     const noise = ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
 
     const lowpass = ctx.createBiquadFilter();
     lowpass.type = 'lowpass';
-    lowpass.frequency.setValueAtTime(1900 * intensity, now);
-    lowpass.frequency.exponentialRampToValueAtTime(220, now + 0.72);
+    lowpass.frequency.setValueAtTime(2200 * intensity, now);
+    lowpass.frequency.exponentialRampToValueAtTime(180, now + 0.85);
 
     const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(vol, now);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.82);
+    noiseGain.gain.setValueAtTime(vol * 1.05, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
 
     noise.connect(lowpass);
     lowpass.connect(noiseGain);
     noiseGain.connect(ctx.destination);
     noise.start(now);
-    noise.stop(now + 0.86);
+    noise.stop(now + 1.0);
 
+    // 3. Soft atmospheric sky echo (+150ms)
+    const echo = ctx.createBufferSource();
+    echo.buffer = this.noiseBuffer;
+    const echoLp = ctx.createBiquadFilter();
+    echoLp.type = 'lowpass';
+    echoLp.frequency.setValueAtTime(520, now + 0.15);
+    echoLp.frequency.exponentialRampToValueAtTime(120, now + 0.95);
+    const echoGain = ctx.createGain();
+    echoGain.gain.setValueAtTime(0.001, now + 0.15);
+    echoGain.gain.linearRampToValueAtTime(vol * 0.28, now + 0.21);
+    echoGain.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+    echo.connect(echoLp);
+    echoLp.connect(echoGain);
+    echoGain.connect(ctx.destination);
+    echo.start(now + 0.15);
+    echo.stop(now + 1.08);
+
+    // 4. Sparkling diamond crackle tail
     if (crackle) {
-      for (let i = 0; i < 4; i++) {
-        const delay = 0.16 + Math.random() * 0.42;
+      const popCount = 7;
+      for (let i = 0; i < popCount; i++) {
+        const delay = 0.14 + Math.random() * 0.58;
         const popSrc = ctx.createBufferSource();
         popSrc.buffer = this.noiseBuffer;
 
         const hp = ctx.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.value = 3400 + Math.random() * 2000;
+        hp.type = 'bandpass';
+        hp.frequency.value = 3400 + Math.random() * 2600;
+        hp.Q.value = 2.0;
 
         const popGain = ctx.createGain();
         popGain.gain.setValueAtTime(0.001, now + delay);
-        popGain.gain.linearRampToValueAtTime(0.035 * intensity, now + delay + 0.008);
-        popGain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.05);
+        popGain.gain.linearRampToValueAtTime(0.042 * intensity, now + delay + 0.007);
+        popGain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.055);
 
         popSrc.connect(hp);
         hp.connect(popGain);
         popGain.connect(ctx.destination);
         popSrc.start(now + delay);
-        popSrc.stop(now + delay + 0.06);
+        popSrc.stop(now + delay + 0.065);
       }
     }
   }
@@ -295,7 +373,7 @@ export default function FireworkShowClient() {
   const soundRef = useRef<FireworkSoundEngine | null>(null);
   const engineRef = useRef<CanvasEngineHandle | null>(null);
 
-  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const [showSkip, setShowSkip] = useState(false);
   const [showGiftCta, setShowGiftCta] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
@@ -313,9 +391,9 @@ export default function FireworkShowClient() {
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev;
-      soundRef.current?.setEnabled(next);
+      soundRef.current?.setEnabled(next, true);
       if (next) {
-        soundRef.current?.playBurst(0.65, true);
+        soundRef.current?.playBurst(0.75, true);
       }
       return next;
     });
@@ -328,6 +406,13 @@ export default function FireworkShowClient() {
 
     const sound = new FireworkSoundEngine();
     soundRef.current = sound;
+    // Attempt autoplay immediately on load; also unlock cleanly on the user's very first tap/click/key
+    sound.tryAutoStart();
+    const handleFirstGestureUnlock = () => {
+      sound.unlock();
+    };
+    window.addEventListener('pointerdown', handleFirstGestureUnlock, { passive: true });
+    window.addEventListener('keydown', handleFirstGestureUnlock, { passive: true });
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -412,6 +497,8 @@ export default function FireworkShowClient() {
 
       return () => {
         window.removeEventListener('resize', resize);
+        window.removeEventListener('pointerdown', handleFirstGestureUnlock);
+        window.removeEventListener('keydown', handleFirstGestureUnlock);
         sound.dispose();
       };
     }
@@ -772,7 +859,7 @@ export default function FireworkShowClient() {
         );
       });
 
-      // 17.4s: Phase 3B — Rose-gold celebration + spark-write "❤️ Miss Rashadpon Lapa ❤️"
+      // 17.4s: Phase 3B — Rose-gold celebration + spark-write "❤️ Miss Raschadaphorn Lapa ❤️"
       tl.call(() => {
         launchRocket(width * 0.16, height * 0.65, 'roseGold', 'doubleRing', 1.1);
         launchRocket(width * 0.84, height * 0.65, 'roseGold', 'doubleRing', 1.1);
@@ -1042,6 +1129,8 @@ export default function FireworkShowClient() {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointerdown', handleCanvasPointer);
+      window.removeEventListener('pointerdown', handleFirstGestureUnlock);
+      window.removeEventListener('keydown', handleFirstGestureUnlock);
       sound.dispose();
     };
   }, []);
@@ -1162,7 +1251,7 @@ export default function FireworkShowClient() {
             {renderAnimatedWords(GIFT_CONFIG.giftMessage, '')}
           </p>
 
-          {/* 5. ❤️ Miss Rashadpon Lapa ❤️ */}
+          {/* 5. ❤️ Miss Raschadaphorn Lapa ❤️ */}
           <p
             data-firework-line="owner"
             data-fw-group="owner"
@@ -1193,37 +1282,27 @@ export default function FireworkShowClient() {
         </button>
       </div>
 
-      {/* Lower-Center Gift Reveal Button (Smooth Fade/Glow after Fireworks Sequence) */}
+      {/* Lower-Center Gift Reveal Action (Minimalist Plain Text + Rotating Color-Ring Gift Icon) */}
       <div
         className={`pointer-events-none fixed inset-x-0 bottom-5 sm:bottom-9 z-20 flex flex-col items-center justify-center px-4 transition-all duration-1000 ease-out ${
           showGiftCta ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-5'
         }`}
       >
-        <button
-          type="button"
-          onClick={navigateHome}
-          disabled={!showGiftCta || isLeaving}
-          tabIndex={showGiftCta ? 0 : -1}
-          aria-hidden={!showGiftCta}
-          className={`group relative inline-flex items-center justify-center gap-2.5 rounded-full border border-amber-300/55 bg-black/55 backdrop-blur-md px-7 py-3.5 text-xs sm:text-sm font-mono font-bold uppercase tracking-[0.22em] text-amber-100 shadow-[0_0_28px_rgba(251,191,36,0.26),0_0_52px_rgba(34,211,238,0.14)] transition-all duration-300 hover:scale-[1.03] hover:border-cyan-300/80 hover:text-white hover:shadow-[0_0_36px_rgba(34,211,238,0.38),0_0_64px_rgba(251,191,36,0.24)] active:scale-[0.97] ${
-            showGiftCta ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'
-          }`}
-        >
-          <span
-            className="pointer-events-none absolute -inset-[1px] rounded-full bg-gradient-to-r from-amber-300/25 via-cyan-300/25 to-rose-300/25 opacity-60 blur-[5px] group-hover:opacity-100 transition-opacity"
-            aria-hidden="true"
+        <div className={showGiftCta ? 'pointer-events-auto' : 'pointer-events-none'}>
+          <EmbeddedRippleAction
+            label={GIFT_CONFIG.ctaLabel}
+            onClick={navigateHome}
+            iconName="gift"
+            accent="amber"
+            size="lg"
+            disabled={!showGiftCta || isLeaving}
+            trackId="firework_open_gift"
+            ariaLabel="Open Your Gift"
           />
-          <Sparkles size={15} className="relative text-amber-300 group-hover:text-cyan-200 transition-colors" aria-hidden="true" />
-          <span className="relative">{GIFT_CONFIG.ctaLabel}</span>
-          <ArrowRight
-            size={15}
-            className="relative text-cyan-300 transition-transform duration-300 group-hover:translate-x-1"
-            aria-hidden="true"
-          />
-        </button>
+        </div>
 
         {!reducedMotion && showGiftCta && (
-          <span className="mt-2 text-[9.5px] font-mono uppercase tracking-[0.18em] text-zinc-400/80">
+          <span className="mt-2.5 text-[9.5px] font-mono uppercase tracking-[0.18em] text-zinc-400/80">
             Tap anywhere in the sky for more fireworks
           </span>
         )}
