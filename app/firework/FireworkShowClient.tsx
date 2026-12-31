@@ -453,15 +453,15 @@ export default function FireworkShowClient() {
       const isShort = height < 680;
       return {
         isCompact,
-        brandY: height * (isCompact ? 0.16 : 0.17),
-        titleY: height * (isCompact ? 0.37 : 0.38),
-        yearY: height * (isCompact ? 0.51 : 0.53),
-        gift1Y: height * (isCompact ? 0.66 : 0.69),
-        gift2Y: height * (isCompact ? 0.725 : 0.755),
-        brandFont: isCompact ? 34 : isShort ? 44 : 58,
-        titleFont: isCompact ? 42 : isShort ? 56 : 76,
-        yearFont: isCompact ? 76 : isShort ? 104 : 138,
-        giftFont: isCompact ? 21 : isShort ? 26 : 33,
+        brandY: height * (isCompact ? 0.14 : 0.16),
+        titleY: height * (isCompact ? 0.30 : 0.36),
+        yearY: height * (isCompact ? 0.44 : 0.51),
+        gift1Y: height * (isCompact ? 0.59 : 0.66),
+        gift2Y: height * (isCompact ? 0.655 : 0.725),
+        brandFont: isCompact ? 32 : isShort ? 44 : 58,
+        titleFont: isCompact ? 38 : isShort ? 54 : 76,
+        yearFont: isCompact ? 68 : isShort ? 98 : 138,
+        giftFont: isCompact ? 19 : isShort ? 25 : 33,
         stepDense: isCompact ? 2 : 3,
         stepBig: isCompact ? 3 : 4,
         stepGift: 2,
@@ -1311,7 +1311,7 @@ export default function FireworkShowClient() {
 
       {/* Lower-Center Gift Reveal Button (Smooth Fade/Glow after Fireworks Sequence) */}
       <div
-        className={`pointer-events-none fixed inset-x-0 bottom-8 sm:bottom-11 z-20 flex flex-col items-center justify-center px-4 transition-all duration-1000 ease-out ${
+        className={`pointer-events-none fixed inset-x-0 bottom-5 sm:bottom-10 z-20 flex flex-col items-center justify-center px-4 transition-all duration-1000 ease-out ${
           showGiftCta
             ? 'opacity-100 translate-y-0'
             : 'opacity-0 translate-y-5'
