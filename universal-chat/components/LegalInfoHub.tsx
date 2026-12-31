@@ -1007,7 +1007,7 @@ const LegalInfoHub: React.FC<LegalInfoHubProps> = ({ isOpen, onClose }) => {
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-8 py-8 sm:py-10">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-5 sm:gap-6 justify-items-center">
             {HUB_ITEMS.map((item, idx) => (
-              <PanelCardReveal key={item.id} index={idx} label={item.label} accent={item.accent} className="w-full h-full flex items-center justify-center">
+              <PanelCardReveal key={item.id} index={idx} label={item.label} accent={item.accent} group="legal" className="w-full h-full flex items-center justify-center">
                 <GaugeActionButton item={item} onSelect={openSubView} />
               </PanelCardReveal>
             ))}

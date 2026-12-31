@@ -331,7 +331,7 @@ export const ToolsHub: React.FC<ToolsHubProps> = ({ onCloseAll }) => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredTools.map((tool, idx) => (
-            <PanelCardReveal key={tool.id} index={idx} label={tool.name} accent={tool.accent} className="h-full">
+            <PanelCardReveal key={tool.id} index={idx} label={tool.name} accent={tool.accent} group="tools" className="h-full">
               <CircularToolGauge tool={tool} onSelect={openTool} />
             </PanelCardReveal>
           ))}

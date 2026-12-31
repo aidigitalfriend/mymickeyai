@@ -142,6 +142,12 @@ import { AGENT_VOICE_MAP } from '../constants';
 import { getAgentCatalog, normalizeAgentId } from '../../src/agents/catalog';
 import VoiceCallModal from './VoiceCallModal';
 import TokenVelocityEcgBar, { type EcgActivityKind } from './chat/TokenVelocityEcgBar';
+import {
+  getInlineWordSuggestions,
+  applyInlineWordSuggestion,
+  extractContextVocabulary,
+  type InlineWordSuggestion,
+} from './chat/smartAutocomplete';
 
 // ============================================================================
 // MARKDOWN & CODE HELPERS — zero raw artifacts, safe sandboxed previews
@@ -2263,10 +2269,47 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   }, [inputText, isThinking, editingMessageId, onStopGeneration, closeAllInlinePanels, toggleInlinePanel]);
 
   const displayAgentName = useMemo(() => {
-    const raw = (agentSettings.agentName || '').trim();
+    const persona = getAgentCatalog(normalizeAgentId(agentSettings.agentId || ''));
+    const raw = (persona?.label || agentSettings.agentName || '').trim();
     if (!raw || raw.toLowerCase() === 'my mickey ai assistant') return 'Mickey AI';
     return raw;
-  }, [agentSettings.agentName]);
+  }, [agentSettings.agentId, agentSettings.agentName]);
+
+  // Smart inline word suggestions (Tab on desktop / direct tap on mobile)
+  const [composerCursorPos, setComposerCursorPos] = useState(0);
+  const recentContextWords = useMemo(
+    () => extractContextVocabulary(messages.slice(-16).map((m) => m.text || ''), 140),
+    [messages],
+  );
+  const wordSuggestions = useMemo(() => {
+    if (isThinking || isRecordingSTT) return [];
+    const activeCursor = composerCursorPos > 0 ? Math.min(composerCursorPos, inputText.length) : inputText.length;
+    return getInlineWordSuggestions(inputText, activeCursor, recentContextWords, 3);
+  }, [inputText, composerCursorPos, recentContextWords, isThinking, isRecordingSTT]);
+
+  const handleAcceptWordSuggestion = useCallback(
+    (suggestion: InlineWordSuggestion) => {
+      const el = inputRef.current;
+      const currentCursor =
+        el && typeof el.selectionStart === 'number'
+          ? el.selectionStart
+          : composerCursorPos > 0
+            ? Math.min(composerCursorPos, inputText.length)
+            : inputText.length;
+      const { nextText, nextCursor } = applyInlineWordSuggestion(inputText, currentCursor, suggestion);
+      setInputText(nextText);
+      setComposerCursorPos(nextCursor);
+      requestAnimationFrame(() => {
+        if (inputRef.current) {
+          inputRef.current.focus();
+          inputRef.current.setSelectionRange(nextCursor, nextCursor);
+          inputRef.current.style.height = '38px';
+          inputRef.current.style.height = Math.min(inputRef.current.scrollHeight, 240) + 'px';
+        }
+      });
+    },
+    [inputText, composerCursorPos],
+  );
 
   const ecgTelemetry = useMemo(() => {
     let streamChars = 0;
@@ -3361,7 +3404,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     {msg.sender === 'AGENT' ? displayAgentName : msg.sender}
                   </span>
                   <span className="font-mono text-[9.5px] text-[#64748b] select-none tabular-nums">[{msg.timestamp}]</span>
-                  {msg.sender === 'AGENT' && msg.dataMode && (
+                  {msg.sender === 'AGENT' && msg.dataMode && msg.dataMode !== 'live' && (
                     <DataModeBadge dataMode={msg.dataMode} provider={msg.provider} />
                   )}
                 </div>
@@ -4729,11 +4772,56 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
         {/* typer / input field container */}
         <div className="flex-1 min-w-0 relative group">
+          {/* Smart Inline Word Suggestions (Tab on desktop / Tap on mobile) */}
+          {wordSuggestions.length > 0 && (
+            <div
+              data-word-suggestions="true"
+              role="listbox"
+              aria-label="Word suggestions"
+              className="absolute bottom-full left-0 right-0 mb-1.5 z-40 flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto"
+            >
+              {wordSuggestions.map((sug, idx) => (
+                <button
+                  key={`${sug.kind}-${sug.word}`}
+                  type="button"
+                  role="option"
+                  aria-selected={idx === 0}
+                  data-suggestion-chip="true"
+                  onMouseDown={(e) => {
+                    // Prevent textarea blur & virtual keyboard jump on mobile/desktop
+                    e.preventDefault();
+                  }}
+                  onClick={() => handleAcceptWordSuggestion(sug)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-[11px] leading-none whitespace-nowrap transition-all duration-150 shrink-0 ${
+                    idx === 0
+                      ? 'bg-[#04101a]/98 border-[#00f0ff]/55 text-[#e2e8f0] shadow-[0_4px_16px_rgba(0,0,0,0.85),0_0_10px_rgba(0,240,255,0.16)] hover:border-[#00f0ff]'
+                      : 'bg-[#03060c]/96 border-slate-700/85 text-slate-300 shadow-[0_4px_14px_rgba(0,0,0,0.8)] hover:border-[#00f0ff]/45 hover:text-white'
+                  }`}
+                >
+                  {sug.kind === 'completion' ? (
+                    <span>
+                      <span className="text-[#00f0ff]">{sug.prefix}</span>
+                      <span>{sug.remainder}</span>
+                    </span>
+                  ) : (
+                    <span>{sug.word}</span>
+                  )}
+                  {idx === 0 && (
+                    <span className="hidden sm:inline-flex items-center px-1 py-0.5 rounded bg-[#02050a] border border-slate-700/90 text-[8.5px] uppercase tracking-wider text-[#00f0ff]/85">
+                      Tab
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+
           <textarea
             ref={inputRef}
             value={inputText}
             onChange={(e) => {
               setInputText(e.target.value);
+              setComposerCursorPos(e.target.selectionStart ?? e.target.value.length);
               // Auto-resize: set height smoothly without causing layout shifts
               requestAnimationFrame(() => {
                 if (inputRef.current) {
@@ -4743,7 +4831,21 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                 }
               });
             }}
+            onSelect={(e) => {
+              setComposerCursorPos(e.currentTarget.selectionStart ?? e.currentTarget.value.length);
+            }}
+            onKeyUp={(e) => {
+              setComposerCursorPos(e.currentTarget.selectionStart ?? e.currentTarget.value.length);
+            }}
+            onClick={(e) => {
+              setComposerCursorPos(e.currentTarget.selectionStart ?? e.currentTarget.value.length);
+            }}
             onKeyDown={(e) => {
+              if (e.key === 'Tab' && !e.shiftKey && wordSuggestions.length > 0) {
+                e.preventDefault();
+                handleAcceptWordSuggestion(wordSuggestions[0]);
+                return;
+              }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 handleSend();

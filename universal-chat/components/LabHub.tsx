@@ -304,7 +304,7 @@ export const LabHub: React.FC<LabHubProps> = ({ onCloseAll }) => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredLabs.map((lab, idx) => (
-            <PanelCardReveal key={lab.id} index={idx} label={lab.name} accent={lab.accent} className="h-full">
+            <PanelCardReveal key={lab.id} index={idx} label={lab.name} accent={lab.accent} group="lab" className="h-full">
               <CircularLabGauge lab={lab} onSelect={openLab} />
             </PanelCardReveal>
           ))}

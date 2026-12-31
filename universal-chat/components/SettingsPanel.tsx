@@ -565,8 +565,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
 
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className={`p-1.5 rounded-lg border bg-[#04080f] shrink-0 ${accent.active}`}>
-                      <PersonaIcon size={13} className={accent.text} />
+                    <div className={`p-1 rounded-md border bg-[#04080f] shrink-0 ${accent.active}`}>
+                      <PersonaIcon size={11} className={accent.text} />
                     </div>
                     <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#e2f1ff] truncate">
                       {persona.label}
@@ -625,6 +625,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
                   index={idx}
                   label={preset.label}
                   accent={preset.accentColor}
+                  group="personas"
                   roundedClass="rounded-xl"
                   compact
                   className="h-full"
@@ -649,8 +650,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onChange, onApp
                     </>
                   )}
                   <div className="w-full flex items-center justify-between gap-1">
-                    <Icon size={13} className={isActive ? accent.text : 'text-[#64748b] group-hover:text-current'} />
-                    <span className={`text-[7.5px] font-bold tracking-[0.14em] uppercase ${isActive ? accent.text : 'text-[#475569]'}`}>
+                    <Icon size={10} className={isActive ? accent.text : 'text-[#64748b] group-hover:text-current'} />
+                    <span className={`text-[7px] font-bold tracking-[0.14em] uppercase ${isActive ? accent.text : 'text-[#475569]'}`}>
                       {preset.badgeLabel}
                     </span>
                   </div>
