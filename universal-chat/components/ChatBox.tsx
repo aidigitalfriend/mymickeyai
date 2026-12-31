@@ -4015,13 +4015,6 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           <span className="chat-hud-beam block h-full w-1/3 bg-gradient-to-r from-transparent via-[#00f0ff]/65 to-transparent" />
         </div>
 
-        {/* Live HD Multi-Color Hospital ECG / Token-Velocity Waveform Monitor (Directly Above Progress Bar) */}
-        <TokenVelocityEcgBar
-          isActive={ecgTelemetry.isActive}
-          streamChars={ecgTelemetry.streamChars}
-          activityKind={ecgTelemetry.activityKind}
-        />
-
         {/* Mobile Fixed Toolbar (< 768px ONLY — zero horizontal scroll, rotating arrow triggers + upward popovers) */}
         <div
           ref={mobileToolbarRef}
@@ -4052,7 +4045,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             />
           </button>
 
-          {/* Center: Simplified Context Progress Bar (Percentage Only + Taller Bar) */}
+          {/* Center: Combined Compact Live ECG Waveform (top) + Slim Context Progress Bar & % (bottom) */}
           <div
             data-mobile-token-meter="true"
             role="button"
@@ -4069,37 +4062,45 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                 setShowTokenInfo((prev) => !prev);
               }
             }}
-            className="relative flex-1 min-w-0 flex items-center gap-2.5 px-1.5 py-1 rounded-lg cursor-pointer select-none"
+            className="relative flex-1 min-w-0 flex flex-col justify-center gap-0.5 px-1 cursor-pointer select-none"
           >
-            <div className="flex-1 h-2.5 bg-[#04080f] rounded-full overflow-hidden border border-slate-700/90 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)]">
-              <div
-                className={`relative overflow-hidden h-full transition-all duration-500 rounded-full ${
-                  tokenPercentage > 80
-                    ? 'bg-gradient-to-r from-red-600 to-red-400 shadow-[0_0_8px_rgba(248,113,113,0.45)]'
-                    : tokenPercentage > 50
-                      ? 'bg-gradient-to-r from-[#ffaa00] via-violet-500 to-[#00ff88] shadow-[0_0_8px_rgba(255,170,0,0.35)]'
-                      : 'bg-gradient-to-r from-[#00f0ff] via-violet-500 to-[#00ff88] shadow-[0_0_8px_rgba(0,240,255,0.4)]'
-                }`}
-                style={{ width: `${tokenPercentage}%` }}
-              >
-                <span
-                  className="chat-hud-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent"
-                  aria-hidden="true"
-                />
+            <TokenVelocityEcgBar
+              compact
+              isActive={ecgTelemetry.isActive}
+              streamChars={ecgTelemetry.streamChars}
+              activityKind={ecgTelemetry.activityKind}
+            />
+            <div className="flex items-center gap-2 w-full">
+              <div className="flex-1 h-1.5 bg-[#04080f] rounded-full overflow-hidden border border-slate-700/85">
+                <div
+                  className={`relative overflow-hidden h-full transition-all duration-500 rounded-full ${
+                    tokenPercentage > 80
+                      ? 'bg-gradient-to-r from-red-600 to-red-400 shadow-[0_0_6px_rgba(248,113,113,0.45)]'
+                      : tokenPercentage > 50
+                        ? 'bg-gradient-to-r from-[#ffaa00] via-violet-500 to-[#00ff88] shadow-[0_0_6px_rgba(255,170,0,0.35)]'
+                        : 'bg-gradient-to-r from-[#00f0ff] via-violet-500 to-[#00ff88] shadow-[0_0_6px_rgba(0,240,255,0.4)]'
+                  }`}
+                  style={{ width: `${tokenPercentage}%` }}
+                >
+                  <span
+                    className="chat-hud-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+                    aria-hidden="true"
+                  />
+                </div>
               </div>
+              <span
+                data-token-percent="true"
+                className={`flex-shrink-0 font-mono text-[10px] font-bold leading-none tracking-[0.06em] tabular-nums ${
+                  tokenPercentage > 80
+                    ? 'text-red-400'
+                    : tokenPercentage > 50
+                      ? 'text-amber-300'
+                      : 'text-emerald-300'
+                }`}
+              >
+                {tokenPercentage.toFixed(0)}%
+              </span>
             </div>
-            <span
-              data-token-percent="true"
-              className={`flex-shrink-0 font-mono text-[11px] font-bold tracking-[0.08em] tabular-nums ${
-                tokenPercentage > 80
-                  ? 'text-red-400'
-                  : tokenPercentage > 50
-                    ? 'text-amber-300'
-                    : 'text-emerald-300'
-              }`}
-            >
-              {tokenPercentage.toFixed(0)}%
-            </span>
 
             {showTokenInfo && (
               <div className="cyber-popover absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-56 p-3 bg-[#03060b]/98 backdrop-blur-md border border-slate-700/80 rounded-lg shadow-[0_16px_40px_rgba(0,0,0,0.92)] z-50 animate-in fade-in slide-in-from-bottom-2">
@@ -4399,33 +4400,41 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             <span>Memory</span>
           </button>
 
-          {/* Simplified Context Progress Bar (Percentage Only + Taller Bar) */}
+          {/* Combined Compact Live ECG Waveform (top) + Slim Context Progress Bar & % (bottom) */}
           <div
             data-desktop-token-meter="true"
-            className="relative flex items-center gap-2.5 cursor-pointer group shrink-0 min-w-[112px] sm:min-w-[170px] md:flex-1 md:max-w-md"
+            className="relative flex flex-col justify-center gap-0.5 cursor-pointer group shrink-0 min-w-[140px] sm:min-w-[190px] md:flex-1 md:max-w-md"
             onMouseEnter={() => setShowTokenInfo(true)}
             onMouseLeave={() => setShowTokenInfo(false)}
           >
-            <div className="flex-1 h-2.5 bg-[#04080f] rounded-full overflow-hidden border border-slate-700/90 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)]">
-              <div
-                className={`relative overflow-hidden h-full transition-all duration-500 rounded-full ${tokenPercentage > 80 ? 'bg-gradient-to-r from-red-600 to-red-400 shadow-[0_0_8px_rgba(248,113,113,0.45)]' :
-                  tokenPercentage > 50 ? 'bg-gradient-to-r from-[#ffaa00] via-violet-500 to-[#00ff88] shadow-[0_0_8px_rgba(255,170,0,0.35)]' :
-                    'bg-gradient-to-r from-[#00f0ff] via-violet-500 to-[#00ff88] shadow-[0_0_8px_rgba(0,240,255,0.4)]'
-                  }`}
-                style={{ width: `${tokenPercentage}%` }}
-              >
-                <span className="chat-hud-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent" aria-hidden="true" />
+            <TokenVelocityEcgBar
+              compact
+              isActive={ecgTelemetry.isActive}
+              streamChars={ecgTelemetry.streamChars}
+              activityKind={ecgTelemetry.activityKind}
+            />
+            <div className="flex items-center gap-2 w-full">
+              <div className="flex-1 h-1.5 bg-[#04080f] rounded-full overflow-hidden border border-slate-700/85">
+                <div
+                  className={`relative overflow-hidden h-full transition-all duration-500 rounded-full ${tokenPercentage > 80 ? 'bg-gradient-to-r from-red-600 to-red-400 shadow-[0_0_6px_rgba(248,113,113,0.45)]' :
+                    tokenPercentage > 50 ? 'bg-gradient-to-r from-[#ffaa00] via-violet-500 to-[#00ff88] shadow-[0_0_6px_rgba(255,170,0,0.35)]' :
+                      'bg-gradient-to-r from-[#00f0ff] via-violet-500 to-[#00ff88] shadow-[0_0_6px_rgba(0,240,255,0.4)]'
+                    }`}
+                  style={{ width: `${tokenPercentage}%` }}
+                >
+                  <span className="chat-hud-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent" aria-hidden="true" />
+                </div>
               </div>
+              <span
+                data-token-percent="true"
+                className={`flex-shrink-0 font-mono text-[10px] font-bold leading-none tracking-[0.08em] tabular-nums ${tokenPercentage > 80 ? 'text-red-400' :
+                  tokenPercentage > 50 ? 'text-amber-300' :
+                    'text-emerald-300'
+                  }`}
+              >
+                {tokenPercentage.toFixed(0)}%
+              </span>
             </div>
-            <span
-              data-token-percent="true"
-              className={`toolbar-indicator font-mono text-[11px] font-bold tracking-[0.1em] tabular-nums ${tokenPercentage > 80 ? 'toolbar-indicator--danger text-red-400' :
-                tokenPercentage > 50 ? 'toolbar-indicator--warning text-amber-300' :
-                  'toolbar-indicator--cyan text-emerald-300'
-                }`}
-            >
-              {tokenPercentage.toFixed(0)}%
-            </span>
             {showTokenInfo && (
               <div className="cyber-popover absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-56 p-3 bg-[#03060b]/98 backdrop-blur-md border border-slate-700/80 rounded-lg shadow-[0_16px_40px_rgba(0,0,0,0.92)] z-50 animate-in fade-in slide-in-from-bottom-2">
                 <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#00f0ff]/75" aria-hidden="true" />

@@ -11,6 +11,8 @@ interface TokenVelocityEcgBarProps {
   streamChars: number;
   /** Activity type influences spike crispness & waveform energy */
   activityKind?: EcgActivityKind;
+  /** Slim inline mode fitted tightly inside the single composer toolbar row */
+  compact?: boolean;
 }
 
 /**
@@ -50,6 +52,7 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
   isActive,
   streamChars,
   activityKind = 'idle',
+  compact = false,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -91,17 +94,17 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    let width = container.clientWidth || 320;
-    let height = container.clientHeight || 34;
+    let width = container.clientWidth || 200;
+    let height = container.clientHeight || (compact ? 18 : 34);
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     // Circular buffer of normalized Y offsets [-1 .. 1] across pixel columns
-    let samples = new Float32Array(Math.max(120, Math.floor(width)));
+    let samples = new Float32Array(Math.max(80, Math.floor(width)));
     let writeHead = 0;
 
     const resize = () => {
-      width = Math.max(120, container.clientWidth || 320);
-      height = Math.max(28, container.clientHeight || 34);
+      width = Math.max(80, container.clientWidth || 200);
+      height = Math.max(compact ? 14 : 28, container.clientHeight || (compact ? 18 : 34));
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
@@ -109,7 +112,7 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const nextLen = Math.max(120, Math.floor(width));
+      const nextLen = Math.max(80, Math.floor(width));
       if (nextLen !== samples.length) {
         const nextSamples = new Float32Array(nextLen);
         const copyCount = Math.min(samples.length, nextLen);
@@ -211,17 +214,19 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
       ctx.clearRect(0, 0, width, height);
 
       // Subtle medical oscilloscope micro-grid
-      ctx.strokeStyle = 'rgba(0, 240, 255, 0.055)';
+      ctx.strokeStyle = compact ? 'rgba(0, 240, 255, 0.045)' : 'rgba(0, 240, 255, 0.055)';
       ctx.lineWidth = 1;
-      const midY = height * 0.6;
-      const ampPx = height * 0.48;
+      const midY = height * (compact ? 0.58 : 0.6);
+      const ampPx = height * (compact ? 0.44 : 0.48);
 
       ctx.beginPath();
       ctx.moveTo(0, Math.round(midY) + 0.5);
       ctx.lineTo(width, Math.round(midY) + 0.5);
-      for (let gx = 28; gx < width; gx += 28) {
-        ctx.moveTo(gx + 0.5, 2);
-        ctx.lineTo(gx + 0.5, height - 2);
+      if (!compact) {
+        for (let gx = 28; gx < width; gx += 28) {
+          ctx.moveTo(gx + 0.5, 2);
+          ctx.lineTo(gx + 0.5, height - 2);
+        }
       }
       ctx.stroke();
 
@@ -264,7 +269,8 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
             continue;
           }
           const px = (x / (len - 1)) * width;
-          const py = Math.max(3, Math.min(height - 3, midY - samples[x] * ampPx));
+          const pad = compact ? 1.5 : 3;
+          const py = Math.max(pad, Math.min(height - pad, midY - samples[x] * ampPx));
           if (!drawing) {
             ctx.moveTo(px, py);
             drawing = true;
@@ -277,14 +283,15 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
       };
 
       // Soft neon bloom under-trace + razor-sharp HD primary trace
-      drawTrace(energy > 0.04 ? 4.2 : 2.6, energy > 0.04 ? 0.24 : 0.16);
-      drawTrace(energy > 0.04 ? 1.85 : 1.35, energy > 0.04 ? 0.98 : 0.78);
+      drawTrace(energy > 0.04 ? (compact ? 3.2 : 4.2) : (compact ? 2.2 : 2.6), energy > 0.04 ? 0.26 : 0.18);
+      drawTrace(energy > 0.04 ? (compact ? 1.55 : 1.85) : (compact ? 1.2 : 1.35), energy > 0.04 ? 0.98 : 0.8);
 
       // Luminous leading phosphor scanner dot right at the writeHead
       const headIdx = (writeHead - 1 + len) % len;
       const headX = (headIdx / (len - 1)) * width;
-      const headY = Math.max(3, Math.min(height - 3, midY - samples[headIdx] * ampPx));
-      const dotR = energy > 0.04 ? 6.5 : 4.2;
+      const headPad = compact ? 1.5 : 3;
+      const headY = Math.max(headPad, Math.min(height - headPad, midY - samples[headIdx] * ampPx));
+      const dotR = energy > 0.04 ? (compact ? 4.5 : 6.5) : (compact ? 3.2 : 4.2);
       const glow = ctx.createRadialGradient(headX, headY, 0, headX, headY, dotR);
       glow.addColorStop(0, '#ffffff');
       glow.addColorStop(0.35, energy > 0.04 ? '#00ff88' : '#00f0ff');
@@ -303,7 +310,22 @@ export const TokenVelocityEcgBar: React.FC<TokenVelocityEcgBarProps> = ({
       window.cancelAnimationFrame(rafId);
       ro?.disconnect();
     };
-  }, []);
+  }, [compact]);
+
+  if (compact) {
+    return (
+      <div
+        ref={containerRef}
+        data-ecg-velocity-bar="true"
+        data-ecg-compact="true"
+        data-ecg-active={isActive ? 'true' : 'false'}
+        aria-label={isActive ? 'AI generation waveform active' : 'AI generation waveform idle'}
+        className="relative w-full h-[18px] rounded bg-[#02060c]/85 overflow-hidden select-none"
+      >
+        <canvas ref={canvasRef} className="block w-full h-full" aria-hidden="true" />
+      </div>
+    );
+  }
 
   return (
     <div
