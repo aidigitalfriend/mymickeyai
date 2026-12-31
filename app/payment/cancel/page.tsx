@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
-import { ArrowLeft, Home, RefreshCw, XCircle } from 'lucide-react';
+import { XCircle } from 'lucide-react';
 import StandaloneHudShell from '@/app/_components/StandaloneHudShell';
+import EmbeddedRippleAction from '@/app/_components/EmbeddedRippleAction';
 
 export default function PaymentCancelPage() {
   return (
@@ -27,23 +27,21 @@ export default function PaymentCancelPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <Link
+        <div className="flex flex-wrap items-center justify-center gap-7 pt-2">
+          <EmbeddedRippleAction
+            label="Return to Pricing"
             href="/pricing"
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-400/60 bg-[#042334] hover:border-cyan-300 text-cyan-100 hover:text-white py-3 px-4 text-xs font-bold uppercase tracking-[0.16em] transition-all"
-          >
-            <RefreshCw size={14} />
-            <span>Return to Pricing</span>
-          </Link>
-
-          <Link
+            iconName="refresh"
+            accent="cyan"
+            size="lg"
+          />
+          <EmbeddedRippleAction
+            label="Back to Home"
             href="/home"
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] hover:border-white/30 text-slate-200 hover:text-white py-3 px-4 text-xs font-bold uppercase tracking-[0.16em] transition-all"
-          >
-            <Home size={14} />
-            <span>Back to Home</span>
-            <ArrowLeft size={14} className="hidden" />
-          </Link>
+            iconName="home"
+            accent="emerald"
+            size="lg"
+          />
         </div>
       </div>
     </StandaloneHudShell>

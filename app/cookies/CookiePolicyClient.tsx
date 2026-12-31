@@ -568,21 +568,21 @@ export default function CookiePolicyClient() {
                 />
               </label>
             </div>
-            <div className="px-5 py-3.5 border-t border-white/10 bg-black/35 flex flex-wrap items-center justify-end gap-2.5">
-              <button
-                type="button"
+            <div className="px-5 py-3.5 border-t border-white/10 bg-black/35 flex flex-wrap items-center justify-end gap-5">
+              <EmbeddedRippleAction
+                label="Essential Only"
                 onClick={() => persistPrefs({ necessary: true, analytics: false, functional: false })}
-                className="px-3.5 py-2 rounded-lg border border-white/15 bg-white/[0.04] text-[11px] font-bold uppercase tracking-[0.12em] text-slate-200 hover:border-amber-400/50 hover:text-white"
-              >
-                Essential Only
-              </button>
-              <button
-                type="button"
+                iconName="shield"
+                accent="amber"
+                size="sm"
+              />
+              <EmbeddedRippleAction
+                label="Save Preferences"
                 onClick={() => persistPrefs(prefs)}
-                className="px-4 py-2 rounded-lg border border-cyan-400/60 bg-cyan-500/20 hover:bg-cyan-400/30 text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-100 hover:text-white"
-              >
-                Save Preferences
-              </button>
+                iconName="check"
+                accent="cyan"
+                size="sm"
+              />
             </div>
           </div>
         </div>

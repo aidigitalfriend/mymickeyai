@@ -1,20 +1,20 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
 import {
   AlertCircle,
-  ArrowRight,
   Check,
   Clock,
   Gift,
-  Loader2,
   ShieldCheck,
-  Sparkles,
   Zap,
 } from 'lucide-react';
 import { useSubscriptions } from '@/contexts/SubscriptionContext';
 import analytics from '@/lib/analytics';
+import EmbeddedRippleAction, {
+  type RippleAccent,
+  type RippleIconName,
+} from '../_components/EmbeddedRippleAction';
 
 type PlanKey = '1d' | '1m' | '3m' | '6m' | '1y';
 
@@ -42,7 +42,8 @@ interface PricingPlan {
   titleClass: string;
   badgeClass: string;
   priceClass: string;
-  buttonClass: string;
+  rippleAccent: RippleAccent;
+  rippleIcon: RippleIconName;
 }
 
 const PLANS: PricingPlan[] = [
@@ -60,8 +61,8 @@ const PLANS: PricingPlan[] = [
     titleClass: 'text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.24)]',
     badgeClass: 'border-amber-400/45 bg-amber-950/30 text-amber-300',
     priceClass: 'text-amber-200',
-    buttonClass:
-      'border-amber-400/45 bg-amber-950/25 hover:border-amber-300 hover:text-white text-amber-100',
+    rippleAccent: 'amber',
+    rippleIcon: 'zap',
   },
   {
     planKey: '1m',
@@ -76,8 +77,8 @@ const PLANS: PricingPlan[] = [
     titleClass: 'text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.24)]',
     badgeClass: 'border-white/15 bg-black/25 text-slate-200',
     priceClass: 'text-cyan-200',
-    buttonClass:
-      'border-white/15 bg-white/[0.04] hover:border-cyan-400/60 hover:text-cyan-200 text-slate-100',
+    rippleAccent: 'cyan',
+    rippleIcon: 'credit-card',
   },
   {
     planKey: '3m',
@@ -93,8 +94,8 @@ const PLANS: PricingPlan[] = [
     titleClass: 'text-purple-300 drop-shadow-[0_0_10px_rgba(167,139,250,0.24)]',
     badgeClass: 'border-violet-400/45 bg-violet-950/30 text-violet-300',
     priceClass: 'text-purple-200',
-    buttonClass:
-      'border-violet-400/45 bg-violet-950/25 hover:border-violet-300 hover:text-white text-violet-100',
+    rippleAccent: 'violet',
+    rippleIcon: 'credit-card',
   },
   {
     planKey: '6m',
@@ -110,8 +111,8 @@ const PLANS: PricingPlan[] = [
     titleClass: 'text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.24)]',
     badgeClass: 'border-emerald-400/45 bg-emerald-950/30 text-emerald-300',
     priceClass: 'text-emerald-200',
-    buttonClass:
-      'border-emerald-400/45 bg-emerald-950/25 hover:border-emerald-300 hover:text-white text-emerald-100',
+    rippleAccent: 'emerald',
+    rippleIcon: 'credit-card',
   },
   {
     planKey: '1y',
@@ -128,8 +129,8 @@ const PLANS: PricingPlan[] = [
     titleClass: 'bg-gradient-to-r from-cyan-300 via-sky-200 to-emerald-300 bg-clip-text text-transparent',
     badgeClass: 'border-cyan-400/55 bg-cyan-950/35 text-cyan-200',
     priceClass: 'text-cyan-300',
-    buttonClass:
-      'border-cyan-400/65 bg-cyan-950/40 hover:bg-cyan-500/20 hover:border-cyan-300 text-cyan-100 hover:text-white shadow-[0_0_22px_rgba(0,240,255,0.2)]',
+    rippleAccent: 'cyan',
+    rippleIcon: 'crown',
   },
 ];
 
@@ -210,13 +211,13 @@ export default function PricingPlansClient() {
               {user?.email ? ` (${user.email})` : ''}.
             </p>
           </div>
-          <Link
+          <EmbeddedRippleAction
+            label="Manage in Dashboard"
             href="/dashboard"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-400/60 bg-[#031c12] hover:border-emerald-300 text-emerald-100 hover:text-white text-[11px] font-bold uppercase tracking-[0.16em] transition-all shrink-0"
-          >
-            <span>Manage in Dashboard</span>
-            <ArrowRight size={14} aria-hidden="true" />
-          </Link>
+            iconName="dashboard"
+            accent="emerald"
+            size="md"
+          />
         </div>
       )}
 
@@ -282,23 +283,17 @@ export default function PricingPlansClient() {
           </div>
 
           <div className="w-full sm:w-auto flex flex-col items-center justify-center gap-2 shrink-0">
-            <button
-              type="button"
-              data-track="pricing_trial_cta"
+            <EmbeddedRippleAction
+              label={activePlanLoading === 'trial' ? 'Opening Checkout' : 'Start 7-Day Free Trial'}
               onClick={() => startCheckout('1m', 'trial')}
+              iconName="sparkles"
+              accent="emerald"
+              size="lg"
+              loading={activePlanLoading === 'trial'}
               disabled={loading || activePlanLoading !== null}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-emerald-400/65 bg-gradient-to-r from-[#032417] via-[#052f1e] to-[#032417] hover:border-emerald-300 text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-emerald-100 hover:text-white shadow-[0_0_24px_rgba(0,255,136,0.2)] transition-all disabled:opacity-55"
-            >
-              {activePlanLoading === 'trial' ? (
-                <Loader2 size={15} className="animate-spin text-emerald-300" aria-hidden="true" />
-              ) : (
-                <Sparkles size={15} className="text-emerald-300" aria-hidden="true" />
-              )}
-              <span>
-                {activePlanLoading === 'trial' ? 'Opening Checkout...' : 'Start 7-Day Free Trial'}
-              </span>
-              {activePlanLoading !== 'trial' && <ArrowRight size={15} aria-hidden="true" />}
-            </button>
+              trackId="pricing_trial_cta"
+              ariaLabel="Start 7-Day Free Trial"
+            />
             <span className="text-[10px] text-slate-400 text-center">
               {authenticated
                 ? `Signed in as ${user?.email}`
@@ -397,18 +392,18 @@ export default function PricingPlansClient() {
                     </ul>
                   </div>
 
-                  <div className="w-full space-y-2 pt-2">
-                    <button
-                      type="button"
-                      data-track={`pricing_plan_${plan.planKey}`}
+                  <div className="w-full space-y-2 pt-2 flex flex-col items-center">
+                    <EmbeddedRippleAction
+                      label={isBusy ? 'Redirecting' : plan.ctaLabel}
                       onClick={() => startCheckout(plan.planKey, plan.planKey)}
+                      iconName={plan.rippleIcon}
+                      accent={plan.rippleAccent}
+                      size="md"
+                      loading={isBusy}
                       disabled={loading || activePlanLoading !== null}
-                      className={`w-full inline-flex items-center justify-center gap-2 rounded-xl border py-2.5 px-4 text-xs font-bold uppercase tracking-[0.15em] transition-all disabled:opacity-55 ${plan.buttonClass}`}
-                    >
-                      {isBusy && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
-                      <span>{isBusy ? 'Redirecting...' : plan.ctaLabel}</span>
-                      {!isBusy && <ArrowRight size={13} aria-hidden="true" />}
-                    </button>
+                      trackId={`pricing_plan_${plan.planKey}`}
+                      ariaLabel={`${plan.ctaLabel} — ${plan.name}`}
+                    />
                     <p className="text-center text-[10px] text-slate-500">
                       Starts with 7-day free trial
                     </p>

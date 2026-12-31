@@ -1956,15 +1956,33 @@ select {
   }
 }
 
-/* ─── Embedded Glass Icon Trigger: Idle Sensor Pulse & Radial Press Ripple ─── */
+/* ─── Embedded Glass Icon Trigger: Rotating Color Ring, Breathing Pulse & Press Ripple ─── */
 @keyframes hudSensorIdle {
   0%, 100% {
-    opacity: 0.45;
-    transform: scale(0.86);
+    opacity: 0.42;
+    transform: scale(0.88);
   }
   50% {
-    opacity: 0.92;
+    opacity: 0.88;
     transform: scale(1.12);
+  }
+}
+
+@keyframes hudSensorRingSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hudSensorIconBreathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.11);
   }
 }
 
@@ -1991,8 +2009,23 @@ select {
 }
 
 .hud-sensor-idle {
-  animation: hudSensorIdle 2.8s ease-in-out infinite;
+  animation: hudSensorIdle 2.6s ease-in-out infinite;
   will-change: transform, opacity;
+}
+
+.hud-sensor-ring {
+  padding: 1.5px;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: hudSensorRingSpin 2.8s linear infinite;
+  will-change: transform;
+}
+
+.hud-sensor-icon-breathe {
+  animation: hudSensorIconBreathe 2.5s ease-in-out infinite;
+  will-change: transform;
 }
 
 .hud-sensor-ripple {
@@ -2007,6 +2040,8 @@ select {
 
 @media (prefers-reduced-motion: reduce) {
   .hud-sensor-idle,
+  .hud-sensor-ring,
+  .hud-sensor-icon-breathe,
   .hud-sensor-ripple,
   .hud-sensor-ripple-outer {
     animation: none !important;

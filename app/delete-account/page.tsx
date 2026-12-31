@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import StandaloneHudShell from '../_components/StandaloneHudShell';
+import EmbeddedRippleAction from '../_components/EmbeddedRippleAction';
 import DeleteAccountActionCard from '@/components/DeleteAccountActionCard';
 
 export const metadata: Metadata = {
@@ -148,27 +149,20 @@ export default function DeleteAccountPage() {
         </section>
 
         {/* Navigation Links */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10 text-[11px] uppercase tracking-[0.14em]">
-          <div className="flex flex-wrap items-center gap-4">
-            <Link href="/home" className="text-cyan-300 hover:text-white transition-colors">
-              Home
-            </Link>
-            <Link href="/dashboard" className="text-emerald-300 hover:text-white transition-colors">
-              Dashboard
-            </Link>
-            <Link href="/privacy" className="text-purple-300 hover:text-white transition-colors">
-              Privacy Policy
-            </Link>
-            <Link href="/terms" className="text-amber-300 hover:text-white transition-colors">
-              Terms of Service
-            </Link>
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-white/10">
+          <div className="flex flex-wrap items-center gap-5">
+            <EmbeddedRippleAction label="Home" href="/home" iconName="home" accent="cyan" size="xs" />
+            <EmbeddedRippleAction label="Dashboard" href="/dashboard" iconName="dashboard" accent="emerald" size="xs" />
+            <EmbeddedRippleAction label="Privacy Policy" href="/privacy" iconName="lock" accent="violet" size="xs" />
+            <EmbeddedRippleAction label="Terms of Service" href="/terms" iconName="file" accent="amber" size="xs" />
           </div>
-          <a
+          <EmbeddedRippleAction
+            label="support@mymickey.ai"
             href="mailto:support@mymickey.ai"
-            className="text-zinc-300 hover:text-cyan-300 transition-colors"
-          >
-            support@mymickey.ai
-          </a>
+            iconName="mail"
+            accent="cyan"
+            size="xs"
+          />
         </div>
       </div>
     </StandaloneHudShell>

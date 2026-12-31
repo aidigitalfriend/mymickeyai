@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, Loader2, LogIn, Mail, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, Trash2 } from 'lucide-react';
 import { clearUserMeCache, useSubscriptions } from '@/contexts/SubscriptionContext';
+import EmbeddedRippleAction from '@/app/_components/EmbeddedRippleAction';
 
 export default function DeleteAccountActionCard() {
   const { loading, authenticated, user, refresh } = useSubscriptions();
@@ -57,12 +57,13 @@ export default function DeleteAccountActionCard() {
           browser or app storage on your device to remove any locally cached preferences.
         </p>
         <div className="pt-1">
-          <Link
+          <EmbeddedRippleAction
+            label="Return to Home"
             href="/home"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-cyan-400/45 bg-cyan-950/30 text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-200 hover:text-white transition-colors"
-          >
-            Return to Home
-          </Link>
+            iconName="home"
+            accent="cyan"
+            size="sm"
+          />
         </div>
       </div>
     );
@@ -105,14 +106,16 @@ export default function DeleteAccountActionCard() {
                 autoComplete="off"
                 className="flex-1 rounded-xl bg-black/30 border border-white/15 px-3.5 py-2.5 text-xs text-[#e2f1ff] placeholder-zinc-500 focus:border-rose-400/65 focus:outline-none"
               />
-              <button
+              <EmbeddedRippleAction
                 type="submit"
+                label={submitting ? 'Deleting' : 'Delete Account Permanently'}
+                iconName="trash"
+                accent="rose"
+                size="md"
+                loading={submitting}
                 disabled={submitting || confirmation.trim().toUpperCase() !== 'DELETE'}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-rose-400/55 bg-rose-950/35 hover:border-rose-300 text-xs font-bold uppercase tracking-[0.14em] text-rose-200 hover:text-white transition-all disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
-              >
-                {submitting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                <span>{submitting ? 'Deleting...' : 'Delete Account Permanently'}</span>
-              </button>
+                className="shrink-0"
+              />
             </div>
           </div>
 
@@ -129,21 +132,21 @@ export default function DeleteAccountActionCard() {
             Sign in to delete your account immediately via self-service, or send a direct deletion
             request from your registered email address if you no longer have access to sign in.
           </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
+          <div className="flex flex-wrap items-center gap-6 pt-1">
+            <EmbeddedRippleAction
+              label="Sign In to Delete Account"
               href="/login?next=/delete-account"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-cyan-400/50 bg-cyan-950/30 hover:border-cyan-300 text-xs font-bold uppercase tracking-[0.14em] text-cyan-200 hover:text-white transition-all"
-            >
-              <LogIn size={14} />
-              <span>Sign In to Delete Account</span>
-            </Link>
-            <a
+              iconName="fingerprint"
+              accent="cyan"
+              size="sm"
+            />
+            <EmbeddedRippleAction
+              label="Email support@mymickey.ai"
               href="mailto:support@mymickey.ai?subject=Account%20Deletion%20Request%20%E2%80%94%20My%20Mickey%20AI"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-amber-400/45 bg-amber-950/25 hover:border-amber-300 text-xs font-bold uppercase tracking-[0.14em] text-amber-200 hover:text-white transition-all"
-            >
-              <Mail size={14} />
-              <span>Email support@mymickey.ai</span>
-            </a>
+              iconName="mail"
+              accent="amber"
+              size="sm"
+            />
           </div>
         </div>
       )}

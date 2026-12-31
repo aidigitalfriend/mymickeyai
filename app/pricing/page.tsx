@@ -130,25 +130,13 @@ export default function PricingPage() {
       <footer className="relative z-10 border-t border-white/10 bg-black/35 backdrop-blur-sm">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10.5px] uppercase tracking-[0.15em] text-slate-400">
           <span>&copy; 2026 My Mickey AI — mymickey.ai</span>
-          <nav aria-label="Footer Links" className="flex flex-wrap items-center gap-5">
-            <Link href="/home" className="hover:text-cyan-300 transition-colors">
-              Home
-            </Link>
-            <Link href="/dashboard" className="hover:text-emerald-300 transition-colors">
-              Dashboard
-            </Link>
-            <Link href="/login" className="hover:text-cyan-300 transition-colors">
-              Login
-            </Link>
-            <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
-              Privacy
-            </Link>
-            <Link href="/terms" className="hover:text-cyan-300 transition-colors">
-              Terms
-            </Link>
-            <Link href="/mint" className="text-cyan-300 hover:text-white font-semibold transition-colors">
-              Open App
-            </Link>
+          <nav aria-label="Footer Links" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <EmbeddedRippleAction label="Home" href="/home" iconName="home" accent="cyan" size="xs" />
+            <EmbeddedRippleAction label="Dashboard" href="/dashboard" iconName="dashboard" accent="emerald" size="xs" />
+            <EmbeddedRippleAction label="Login" href="/login" iconName="fingerprint" accent="cyan" size="xs" />
+            <EmbeddedRippleAction label="Privacy" href="/privacy" iconName="lock" accent="emerald" size="xs" />
+            <EmbeddedRippleAction label="Terms" href="/terms" iconName="file" accent="violet" size="xs" />
+            <EmbeddedRippleAction label="Open App" href="/mint" iconName="sparkles" accent="cyan" size="xs" />
           </nav>
         </div>
       </footer>

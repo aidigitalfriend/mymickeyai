@@ -914,47 +914,21 @@ export default function HomePage() {
                 <h3 className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-cyan-300">
                   Product
                 </h3>
-                <ul className="space-y-2 text-xs">
+                <ul className="space-y-1.5 text-xs">
                   <li>
-                    <Link
-                      href="/home"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
-                    >
-                      Home
-                    </Link>
+                    <EmbeddedRippleAction label="Home" href="/home" iconName="home" accent="cyan" size="xs" />
                   </li>
                   <li>
-                    <a
-                      href="#tools"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
-                    >
-                      Tools
-                    </a>
+                    <EmbeddedRippleAction label="Tools" href="#tools" iconName="wrench" accent="cyan" size="xs" />
                   </li>
                   <li>
-                    <a
-                      href="#lab"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
-                    >
-                      AI Lab
-                    </a>
+                    <EmbeddedRippleAction label="AI Lab" href="#lab" iconName="flask" accent="violet" size="xs" />
                   </li>
                   <li>
-                    <Link
-                      href="/pricing"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-cyan-200 transition-colors"
-                    >
-                      Pricing
-                    </Link>
+                    <EmbeddedRippleAction label="Pricing" href="/pricing" iconName="credit-card" accent="cyan" size="xs" />
                   </li>
                   <li>
-                    <Link
-                      href="/mint"
-                      className="inline-flex items-center gap-1 py-0.5 font-semibold text-cyan-300 hover:text-white transition-colors"
-                    >
-                      <span>Open App</span>
-                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                    </Link>
+                    <EmbeddedRippleAction label="Open App" href="/mint" iconName="sparkles" accent="cyan" size="xs" trackId="footer_nav_open_app" />
                   </li>
                 </ul>
               </div>
@@ -964,38 +938,18 @@ export default function HomePage() {
                 <h3 className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-emerald-300">
                   Company
                 </h3>
-                <ul className="space-y-2 text-xs">
+                <ul className="space-y-1.5 text-xs">
                   <li>
-                    <Link
-                      href="/about"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
-                    >
-                      About
-                    </Link>
+                    <EmbeddedRippleAction label="About" href="/about" iconName="compass" accent="emerald" size="xs" />
                   </li>
                   <li>
-                    <Link
-                      href="/dashboard"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
-                    >
-                      Dashboard
-                    </Link>
+                    <EmbeddedRippleAction label="Dashboard" href="/dashboard" iconName="dashboard" accent="emerald" size="xs" />
                   </li>
                   <li>
-                    <Link
-                      href="/login"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
-                    >
-                      Login
-                    </Link>
+                    <EmbeddedRippleAction label="Login" href="/login" iconName="fingerprint" accent="cyan" size="xs" />
                   </li>
                   <li>
-                    <Link
-                      href="/signup"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-emerald-200 transition-colors"
-                    >
-                      Sign Up
-                    </Link>
+                    <EmbeddedRippleAction label="Sign Up" href="/signup" iconName="user-plus" accent="emerald" size="xs" />
                   </li>
                 </ul>
               </div>
@@ -1005,54 +959,24 @@ export default function HomePage() {
                 <h3 className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-purple-300">
                   Legal &amp; Data
                 </h3>
-                <ul className="space-y-2 text-xs">
+                <ul className="space-y-1.5 text-xs">
                   <li>
-                    <Link
-                      href="/terms"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
-                    >
-                      Terms of Service
-                    </Link>
+                    <EmbeddedRippleAction label="Terms of Service" href="/terms" iconName="file" accent="violet" size="xs" />
                   </li>
                   <li>
-                    <Link
-                      href="/privacy"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
-                    >
-                      Privacy Policy
-                    </Link>
+                    <EmbeddedRippleAction label="Privacy Policy" href="/privacy" iconName="lock" accent="emerald" size="xs" />
                   </li>
                   <li>
-                    <Link
-                      href="/cookies"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
-                    >
-                      Cookie Policy
-                    </Link>
+                    <EmbeddedRippleAction label="Cookie Policy" href="/cookies" iconName="cookie" accent="violet" size="xs" />
                   </li>
                   <li>
-                    <Link
-                      href="/refunds"
-                      className="inline-flex items-center py-0.5 text-slate-200 hover:text-purple-200 transition-colors"
-                    >
-                      Payments &amp; Refunds
-                    </Link>
+                    <EmbeddedRippleAction label="Payments & Refunds" href="/refunds" iconName="scale" accent="violet" size="xs" />
                   </li>
                   <li>
-                    <Link
-                      href="/reports"
-                      className="inline-flex items-center py-0.5 text-cyan-200 hover:text-white transition-colors"
-                    >
-                      Report an Issue
-                    </Link>
+                    <EmbeddedRippleAction label="Report an Issue" href="/reports" iconName="flag" accent="cyan" size="xs" />
                   </li>
                   <li>
-                    <Link
-                      href="/delete-account"
-                      className="inline-flex items-center py-0.5 text-amber-200/95 hover:text-amber-100 transition-colors"
-                    >
-                      Delete Account / Data Control
-                    </Link>
+                    <EmbeddedRippleAction label="Delete Account" href="/delete-account" iconName="trash" accent="amber" size="xs" />
                   </li>
                 </ul>
               </div>

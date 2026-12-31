@@ -1,17 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
   FileText,
-  Loader2,
   Mail,
   Shield,
 } from 'lucide-react';
 import { LegalCallout, LegalSection } from '../_components/LegalHudPrimitives';
+import EmbeddedRippleAction from '../_components/EmbeddedRippleAction';
 
 interface ReportFormData {
   name: string;
@@ -467,23 +466,18 @@ export default function ReportsFormClient() {
           </div>
 
           {/* Submit */}
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full py-3.5 px-6 rounded-xl border border-rose-400/65 bg-gradient-to-r from-rose-950/60 via-amber-950/50 to-rose-950/60 hover:border-rose-300 hover:brightness-125 disabled:opacity-55 text-xs font-bold uppercase tracking-[0.18em] text-rose-100 hover:text-white shadow-[0_0_24px_rgba(244,63,94,0.2)] transition-all flex items-center justify-center gap-2"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin text-rose-200" aria-hidden="true" />
-                <span>Submitting Report...</span>
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="h-4 w-4 text-rose-300" aria-hidden="true" />
-                <span>Submit Report</span>
-              </>
-            )}
-          </button>
+          <div className="flex justify-center pt-1">
+            <EmbeddedRippleAction
+              type="submit"
+              label={isSubmitting ? 'Submitting Report' : 'Submit Report'}
+              iconName="send"
+              accent="rose"
+              size="lg"
+              loading={isSubmitting}
+              disabled={isSubmitting}
+              ariaLabel="Submit Trust and Safety Report"
+            />
+          </div>
 
           <p className="text-center text-[11px] text-slate-400">
             Reports are reviewed by our Trust &amp; Safety team within 24–48 hours.
@@ -522,26 +516,28 @@ export default function ReportsFormClient() {
           </a>
           .
         </p>
-        <div className="flex flex-wrap gap-3 pt-1">
-          <a
+        <div className="flex flex-wrap items-center gap-6 pt-2">
+          <EmbeddedRippleAction
+            label="Email Trust & Safety"
             href="mailto:support@mymickey.ai?subject=Trust%20%26%20Safety%20Inquiry%20%E2%80%94%20My%20Mickey%20AI"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-cyan-400/55 bg-cyan-500/15 hover:bg-cyan-400/25 text-xs font-bold uppercase tracking-[0.14em] text-cyan-100 hover:text-white transition-all"
-          >
-            <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Email Trust &amp; Safety</span>
-          </a>
-          <Link
+            iconName="mail"
+            accent="cyan"
+            size="sm"
+          />
+          <EmbeddedRippleAction
+            label="Read Privacy Policy"
             href="/privacy"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/15 bg-white/[0.04] hover:border-purple-400/55 text-xs font-bold uppercase tracking-[0.14em] text-slate-200 hover:text-purple-200 transition-all"
-          >
-            <span>Read Privacy Policy</span>
-          </Link>
-          <Link
+            iconName="lock"
+            accent="violet"
+            size="sm"
+          />
+          <EmbeddedRippleAction
+            label="Terms of Service"
             href="/terms"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/15 bg-white/[0.04] hover:border-emerald-400/55 text-xs font-bold uppercase tracking-[0.14em] text-slate-200 hover:text-emerald-200 transition-all"
-          >
-            <span>Terms of Service</span>
-          </Link>
+            iconName="file"
+            accent="emerald"
+            size="sm"
+          />
         </div>
       </LegalSection>
     </div>

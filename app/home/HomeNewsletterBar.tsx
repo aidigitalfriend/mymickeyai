@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, Loader2, Mail, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Mail, AlertCircle } from 'lucide-react';
 import analytics from '@/lib/analytics';
+import EmbeddedRippleAction from '../_components/EmbeddedRippleAction';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -112,21 +113,18 @@ export default function HomeNewsletterBar() {
               disabled={loading}
               className="flex-1 min-w-0 sm:flex-none sm:w-56 md:w-64 rounded-lg border border-white/15 bg-black/45 px-3 py-1.5 text-xs text-[#e2f1ff] placeholder:text-slate-500 focus:border-cyan-400/65 focus:outline-none transition-colors disabled:opacity-60"
             />
-            <button
+            <EmbeddedRippleAction
               type="submit"
-              data-track="home_footer_newsletter_submit"
+              label={loading ? 'Sending' : 'Subscribe'}
+              iconName="send"
+              accent="emerald"
+              size="sm"
+              loading={loading}
               disabled={loading}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-emerald-400/50 bg-emerald-950/35 hover:border-emerald-300 hover:bg-emerald-500/20 text-[10.5px] font-bold uppercase tracking-[0.15em] text-emerald-200 hover:text-white shadow-[0_0_16px_rgba(0,255,136,0.14)] transition-all shrink-0 disabled:opacity-55"
-            >
-              {loading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-300" aria-hidden="true" />
-              ) : (
-                <>
-                  <span>Subscribe</span>
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                </>
-              )}
-            </button>
+              trackId="home_footer_newsletter_submit"
+              ariaLabel="Subscribe to My Mickey AI updates"
+              className="shrink-0"
+            />
           </form>
 
           {feedback && (
